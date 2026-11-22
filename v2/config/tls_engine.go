@@ -2,6 +2,7 @@ package config
 
 import (
 	"slices"
+	"strings"
 
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
@@ -14,6 +15,10 @@ import (
 //     cipher_suites, curve_preferences, a client certificate, ECH, TLS fragment or record fragment, spoof, kTLS,
 //     TLS tricks, or the dialer's TLS fragment or finalmask, which all shape the ClientHello themselves;
 //   - otherwise uTLS with Chrome's fingerprint.
+//
+// VLESS with a Vision flow always gets uTLS: Vision reads the TLS records out of Go's or uTLS's connection
+// (sing-vmess/vless/vision.go, tlsRegistry), and the system's TLS connection has none to read, so every dial
+// failed with "vision: not a valid supported TLS connection".
 //
 // Only TLS over a TCP stream is changed (VLESS, VMess, Trojan, AnyTLS, HTTP): QUIC (HTTP/3, the quic transport,
 // Hysteria, TUIC) needs Go's TLS. "fingerprint": "unsafe" keeps Go's TLS, as in Xray, and REALITY has its own.
@@ -40,11 +45,22 @@ func chooseTLSEngines(outbounds []option.Outbound, systemEngine string) {
 		if transport != nil && transport.Type == C.V2RayTransportTypeQUIC {
 			continue
 		}
-		chooseTLSEngine(wrapper.TakeOutboundTLSOptions(), dialer, systemEngine)
+		mainEngine := systemEngine
+		if vlessVision(outbound) {
+			mainEngine = ""
+		}
+		chooseTLSEngine(wrapper.TakeOutboundTLSOptions(), dialer, mainEngine)
 		if transport != nil && transport.Type == C.V2RayTransportTypeXHTTP && transport.XHTTPOptions.Download != nil {
 			chooseTLSEngine(transport.XHTTPOptions.Download.TakeOutboundTLSOptions(), dialer, systemEngine)
 		}
 	}
+}
+
+// vlessVision reports whether outbound is VLESS with a Vision flow (xtls-rprx-vision, xtls-rprx-vision-udp443),
+// which needs Go's or uTLS's TLS connection.
+func vlessVision(outbound option.Outbound) bool {
+	options, ok := outbound.Options.(*option.VLESSOutboundOptions)
+	return ok && strings.HasPrefix(options.Flow, "xtls-rprx-vision")
 }
 
 func chooseTLSEngine(tls *option.OutboundTLSOptions, dialer option.DialerOptions, systemEngine string) {
