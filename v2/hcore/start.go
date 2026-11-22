@@ -317,6 +317,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 		return cancelledStart(err)
 	}
 	static.startedService.Store(instance)
+	beat() // the heartbeat of this run starts with it (heartbeat.go)
 	engineApplied(true)
 	rememberProxyDetails(options)
 	recordDelegatedSystemProxy(delegatedProxy)

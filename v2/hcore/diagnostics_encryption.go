@@ -104,6 +104,10 @@ goroutines/, crash_reports/ and app/
     Not encrypted. Stack traces: the previous run's goroutines, the core's crashes and the app's
     own exceptions. They show which code ran, not your config or servers.
 
+unclean_exits/
+    Not encrypted. Runs that ended while the core ran, without a stop: when, and how much memory
+    the core used. No config, server or address.
+
 `)
 	if encrypted {
 		b.WriteString(encryptedSensitive + `

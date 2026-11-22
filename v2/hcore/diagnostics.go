@@ -147,6 +147,15 @@ func listCrashReports(workingPath string) []*CrashReport {
 			reports = append(reports, report)
 		}
 	}
+	// a run that ended while its core ran, with no stop (heartbeat.go): ended by the system or
+	// crashed, which the report has to tell
+	if entries, err := os.ReadDir(filepath.Join(workingPath, uncleanExitsDirectory)); err == nil {
+		for _, entry := range entries {
+			if entry.IsDir() {
+				reports = append(reports, &CrashReport{Name: entry.Name(), Source: uncleanExitsDirectory, IsCrash: true, CrashedAt: reportTime(entry.Name())})
+			}
+		}
+	}
 	for _, name := range liveCrashFiles {
 		path := filepath.Join(workingPath, name)
 		content, err := os.ReadFile(path)
@@ -230,6 +239,8 @@ func reportTime(name string) string {
 // the core's crash reports and the caller's generic files.
 func writeGenericFiles(workingPath, directory string, appFiles map[string][]byte) {
 	copyNewestReports(filepath.Join(workingPath, "crash_reports"), filepath.Join(directory, "crash_reports"))
+	// times and memory only: nothing private
+	copyNewestReports(filepath.Join(workingPath, uncleanExitsDirectory), filepath.Join(directory, uncleanExitsDirectory))
 	for _, mode := range []SetupMode{SetupMode_OLD, SetupMode_GRPC_NORMAL, SetupMode_GRPC_BACKGROUND, SetupMode_GRPC_NORMAL_INSECURE, SetupMode_GRPC_BACKGROUND_INSECURE} {
 		// the previous run's goroutines of every core that shares this working directory
 		copyLogTail(goroutinePreviousPath(workingPath, mode), filepath.Join(directory, "goroutines", filepath.Base(goroutinePreviousPath(workingPath, mode))))
@@ -280,6 +291,8 @@ func writeAppFiles(directory string, files map[string][]byte) {
 //	                           connection state and the settings without secrets
 //	  goroutines/              generic: the previous run's goroutine snapshots, stacks of code
 //	  crash_reports/           generic: the core's panics and fatal errors with their stacks
+//	  unclean_exits/           generic: runs that ended while the core ran, with no stop (ended
+//	                           by the system, or a crash): their last memory use (heartbeat.go)
 //	  app/                     generic: what the caller adds as GenericFiles, the app's own
 //	                           exceptions with their stack traces
 //	  sensitive.encrypted.age  an age-encrypted zip of what may say who the user is or where they

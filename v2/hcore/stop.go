@@ -55,6 +55,7 @@ func stopLocked() (*CoreInfoResponse, error) {
 	if ss == nil {
 		return SetCoreStatus(CoreStates_STOPPED, MessageType_ALREADY_STOPPED, ""), nil
 	}
+	heartbeatStopped() // a stop asked for: not an end to report at the next start
 
 	err := closeService(ss)
 	watch.step("closing the service")

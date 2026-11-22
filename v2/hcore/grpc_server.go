@@ -124,6 +124,7 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 		return E.Cause(err, "create logger")
 	}
 	startOOMRecorder()
+	startHeartbeat(sWorkingPath)
 
 	Log(LogLevel_DEBUG, LogType_CORE, fmt.Sprintf("StartGrpcServerByMode %s %d\n", params.Listen, params.Mode))
 	switch params.Mode {

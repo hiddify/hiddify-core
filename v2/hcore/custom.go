@@ -19,7 +19,9 @@ func errorWrapper(state MessageType, err error) (*CoreInfoResponse, error) {
 // told once the service is closed: told before, the app could start again while it closed.
 func StopAndAlert(msgType MessageType, message string) *CoreInfoResponse {
 	stopConnectivityWatcher()
-	if ss := static.startedService.Swap(nil); ss != nil {
+	ss := static.startedService.Swap(nil)
+	heartbeatStopped() // the core stops itself, and says why: not an unclean end
+	if ss != nil {
 		if err := closeService(ss); err == nil {
 			engineClosed()
 		}
