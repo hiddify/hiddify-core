@@ -741,7 +741,12 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	// proxy turns out not to carry them. The rule goes before the sniff rule: the TUN judges a
 	// TCP connection before its handshake only up to the first rule that needs the stream, and a
 	// reject after the handshake is the very "connection closed" the browser gives up on. The TUN
-	// keeps ::/0, so nothing leaks around the VPN. The LAN keeps its IPv6 when the LAN is bypassed.
+	// keeps ::/0, so nothing leaks around the VPN. The LAN keeps its IPv6 when the LAN is bypassed,
+	// and with ipv6_unavailable_via a connection the route rules send direct keeps its native IPv6
+	// (hiddify-app #2641). The reject never turns into a silent drop (no_drop): the refusal is
+	// what makes the app fall back, and one app retrying a server's IPv6 address (WeChat dials the
+	// addresses of its own DNS) would otherwise pass the flood limit and make every IPv6 connection
+	// of every app hang until it times out.
 	{
 		if hopt.BypassLAN && (hopt.RouteRule == nil || hopt.RouteRule.RouteRule == nil) {
 			routeRules = append(routeRules, option.Rule{
@@ -761,7 +766,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 				RawDefaultRule: option.RawDefaultRule{IPVersion: 6, IPv6UnavailableVia: ipv6ByOutbound(hopt, OutboundMainDetour)},
 				RuleAction: option.RuleAction{
 					Action:        C.RuleActionTypeReject,
-					RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault},
+					RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault, NoDrop: true},
 				},
 			},
 		})
