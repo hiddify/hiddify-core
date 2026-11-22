@@ -466,6 +466,10 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 	defer monitor.UnsubscribeGroup("", urltestch)
 	speedch, unsubscribeSpeedTests := subscribeSpeedTests()
 	defer unsubscribeSpeedTests()
+	// a search gave up, or a deep search began: the app asks the user for one from this list, and
+	// the monitoring may not test again for minutes
+	deepch, unsubscribeDeepSearch := adapter.SubscribeDeepSearch()
+	defer unsubscribeDeepSearch()
 
 	// Debounce URL-test / traffic bursts; selection events (GroupEvent.Priority) flush at once.
 	const debounceWindow = 1000 * time.Millisecond
@@ -498,6 +502,11 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 			monitor.Touch()
 		case <-speedch:
 			// a speed test began or ended: shown with the next send
+			if timer == nil {
+				timer = time.NewTimer(debounceWindow)
+				timerCh = timer.C
+			}
+		case <-deepch:
 			if timer == nil {
 				timer = time.NewTimer(debounceWindow)
 				timerCh = timer.C
