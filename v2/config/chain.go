@@ -129,7 +129,7 @@ type ChainWarpScannerOptions struct {
 // scanner's defaults.
 type ChainSearchOptions struct {
 	// SearchTimeout is how long a search goes on before it offers a deep search, in seconds
-	// (180). A deep search has no limit, or a long one: -1 is a deep search from the start, a
+	// (60). A deep search has no limit, or a long one: -1 is a deep search from the start, a
 	// value above 180 one with that limit.
 	SearchTimeout int `json:"search-timeout,omitempty"`
 	// DeepConcurrency is the probes a deep search runs at once (twice the scanner's concurrency).
