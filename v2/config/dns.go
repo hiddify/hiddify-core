@@ -96,25 +96,27 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	if err != nil {
 		return err
 	}
-	// Behind extra security every remote server answers through the hop. When the hop is down or
-	// still coming up, names must still resolve (for the hop itself, among others), so the group
-	// ends with DoH at Google, RethinkDNS and Cloudflare through the profile alone, past the hop. The
-	// subscription's own resolver is not used then (the app drops it): it is reachable through
-	// the profile, not through the hop.
-	if opt.ChainStatus == ChainStatusExtraSecurity {
-		for _, fallback := range []struct{ name, address string }{
-			{"google", "https://8.8.8.8/dns-query"},
-			{"rethinkdns", "https://sky.rethinkdns.com/dns-query"},
-			{"cloudflare", "https://1.1.1.1/dns-query"},
-		} {
-			server, err := getDNSServerOptions(DNSRemoteViaProfileTag+"-"+fallback.name, fallback.address, DNSDirectTag, OutboundSelectTag)
-			if err != nil {
-				return err
-			}
-			remoteMembers = append(remoteMembers, *server)
-			group := remoteGroup.Options.(*option.GroupDNSServerOptions)
-			group.Servers = append(group.Servers, server.Tag)
+	// The group always ends with DoH on port 443 at Google, RethinkDNS and Cloudflare through the
+	// profile alone; the group's scores move the one that answers to the front.
+	//   - Every member above speaks DNS on port 53 or 853, or over UDP. A proxy that carries only
+	//     TCP to ports 80 and 443, as a Soar server does by default, refuses them all, and names
+	//     the app does not answer with a fake IP never resolved through it (hiddify-app#2634).
+	//   - Behind extra security every member above answers through the hop. When the hop is down
+	//     or still coming up, names must still resolve (for the hop itself, among others), so
+	//     these go past the hop. The subscription's own resolver is not used then (the app drops
+	//     it): it is reachable through the profile, not through the hop.
+	for _, fallback := range []struct{ name, address string }{
+		{"google", "https://8.8.8.8/dns-query"},
+		{"rethinkdns", "https://sky.rethinkdns.com/dns-query"},
+		{"cloudflare", "https://1.1.1.1/dns-query"},
+	} {
+		server, err := getDNSServerOptions(DNSRemoteViaProfileTag+"-"+fallback.name, fallback.address, DNSDirectTag, OutboundSelectTag)
+		if err != nil {
+			return err
 		}
+		remoteMembers = append(remoteMembers, *server)
+		group := remoteGroup.Options.(*option.GroupDNSServerOptions)
+		group.Servers = append(group.Servers, server.Tag)
 	}
 	directGroup, directMembers, err := getDNSGroupOptions(DNSMultiDirectTag, *direct_dns, opt.DirectDnsAddress, DNSLocalTag, false, func(address string) string {
 		if strings.HasPrefix(address, "udp://") {

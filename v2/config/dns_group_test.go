@@ -72,7 +72,8 @@ func TestBuildConfigDNSGroups(t *testing.T) {
 		selected int
 		types    []string
 	}{
-		DNSMultiRemoteTag: {2, []string{C.DNSTypeTCP, C.DNSTypeTCP, C.DNSTypeUDP, C.DNSTypeUDP, C.DNSTypeTLS, C.DNSTypeTLS}},
+		// and ends with DoH on 443, all a proxy that carries only ports 80 and 443 can reach
+		DNSMultiRemoteTag: {2, []string{C.DNSTypeTCP, C.DNSTypeTCP, C.DNSTypeUDP, C.DNSTypeUDP, C.DNSTypeTLS, C.DNSTypeTLS, C.DNSTypeHTTPS, C.DNSTypeHTTPS, C.DNSTypeHTTPS}},
 		DNSMultiDirectTag: {0, []string{C.DNSTypeUDP, C.DNSTypeTCP, C.DNSTypeTLS, C.DNSTypeUDP, C.DNSTypeTCP, C.DNSTypeTLS}},
 	}
 	selectedTags := map[string]string{DNSMultiRemoteTag: DNSRemoteTag, DNSMultiDirectTag: DNSDirectTag}
@@ -93,8 +94,8 @@ func TestBuildConfigDNSGroups(t *testing.T) {
 				t.Fatalf("%s: ignore ranges %v do not have %s", tag, g.IgnoreRanges, injected)
 			}
 		}
-		if len(g.Servers) != 6 || g.Servers[want.selected] != selectedTags[tag] {
-			t.Fatalf("%s: members %v, want 6 with %s at %d", tag, g.Servers, selectedTags[tag], want.selected)
+		if len(g.Servers) != len(want.types) || g.Servers[want.selected] != selectedTags[tag] {
+			t.Fatalf("%s: members %v, want %d with %s at %d", tag, g.Servers, len(want.types), selectedTags[tag], want.selected)
 		}
 		for i, member := range g.Servers {
 			if servers[member].Type != want.types[i] {
@@ -102,9 +103,19 @@ func TestBuildConfigDNSGroups(t *testing.T) {
 			}
 		}
 	}
-	// remote members dial through the main selector
+	// remote members dial through the main selector, the DoH on 443 too (hiddify-app#2634)
 	if d := servers[DNSMultiRemoteTag+"-1"].Options.(*option.RemoteDNSServerOptions).Detour; d != OutboundSelectTag {
 		t.Fatalf("remote tcp member detour = %q, want %q", d, OutboundSelectTag)
+	}
+	// the DoH members too, on 443, with extra security off (hiddify-app#2634)
+	for _, name := range []string{"google", "rethinkdns", "cloudflare"} {
+		doh := servers[DNSRemoteViaProfileTag+"-"+name].Options.(*option.RemoteHTTPSDNSServerOptions)
+		if doh.Detour != OutboundSelectTag {
+			t.Fatalf("remote DoH member %s detour = %q, want %q", name, doh.Detour, OutboundSelectTag)
+		}
+		if doh.ServerPort != 0 && doh.ServerPort != 443 {
+			t.Fatalf("remote DoH member %s port %d, want 443", name, doh.ServerPort)
+		}
 	}
 }
 
@@ -130,8 +141,8 @@ func TestBuildConfigRemoteDNSLocal(t *testing.T) {
 		t.Fatalf("remote server type %q, want the system resolver", remote.Type)
 	}
 	group := servers[DNSMultiRemoteTag].Options.(*option.GroupDNSServerOptions)
-	if len(group.Servers) != 4 || group.Servers[0] != DNSRemoteTag {
-		t.Fatalf("remote group %v, want the system resolver and the three fallbacks", group.Servers)
+	if len(group.Servers) != 7 || group.Servers[0] != DNSRemoteTag || group.Servers[6] != DNSRemoteViaProfileTag+"-cloudflare" {
+		t.Fatalf("remote group %v, want the system resolver, the three fallbacks and the three DoH", group.Servers)
 	}
 	if got := getDnsAddress("local"); got != "local" {
 		t.Fatalf("getDnsAddress(local) = %q", got)
