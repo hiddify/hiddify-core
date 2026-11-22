@@ -179,6 +179,9 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 	var outbounds []option.Outbound
 	var endpoints []option.Endpoint
 	var tags []string
+	// balancerTags are the tags the "lowest" and "balance" groups pick from: every selectable one
+	// but a plain direct, which only the select group offers
+	var balancerTags []string
 	// OutboundMainProxyTag = OutboundSelectTag
 	// inbound==warp over proxies
 	// outbound==proxies over warp
@@ -197,6 +200,9 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		if isDNSOutbound(out) {
 			continue
 		}
+		// read before patching: the app's own fragment setting would make every direct look
+		// fragmented
+		plainDirect := isPlainDirect(out)
 		outbound, err := patchOutbound(out, *opt, staticIPs)
 		if err != nil {
 			return err
@@ -226,6 +232,9 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 			}
 			if !strings.Contains(out.Tag, "§hide§") {
 				tags = append(tags, out.Tag)
+				if !plainDirect {
+					balancerTags = append(balancerTags, out.Tag)
+				}
 			}
 			outbounds = append(outbounds, out)
 		}
@@ -242,6 +251,7 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 
 		if !strings.Contains(out.Tag, "§hide§") {
 			tags = append(tags, out.Tag)
+			balancerTags = append(balancerTags, out.Tag)
 		}
 
 		endpoints = append(endpoints, *out)
@@ -281,7 +291,7 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		Type: C.TypeBalancer,
 		Tag:  OutboundURLTestTag,
 		Options: &option.BalancerOutboundOptions{
-			Outbounds:            tags,
+			Outbounds:            balancerTags,
 			Strategy:             "lowest-delay",
 			DelayAcceptableRatio: 2,
 			// URL:       opt.ConnectionTestUrl,
@@ -299,7 +309,7 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		Type: C.TypeBalancer,
 		Tag:  OutboundRoundRobinTag,
 		Options: &option.BalancerOutboundOptions{
-			Outbounds:            tags,
+			Outbounds:            balancerTags,
 			Strategy:             opt.BalancerStrategy,
 			DelayAcceptableRatio: 2,
 			// URL:       opt.ConnectionTestUrl,
@@ -316,6 +326,9 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		return fmt.Errorf("profile has no usable outbound")
 	}
 	defaultSelect := tags[0]
+	if len(balancerTags) > 0 {
+		defaultSelect = balancerTags[0]
+	}
 
 	for _, tag := range tags {
 		if strings.Contains(tag, "§default§") {
@@ -324,7 +337,7 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 	}
 
 	selectorTags := tags
-	if len(tags) > 1 {
+	if len(balancerTags) > 1 {
 		outbounds = append([]option.Outbound{balancer, urlTest}, outbounds...)
 		selectorTags = append([]string{urlTest.Tag, balancer.Tag}, selectorTags...)
 		switch opt.DefaultProxy {
@@ -1382,4 +1395,19 @@ func generateRandomString(length int) string {
 
 	// Trim padding characters and return the string
 	return randomString[:length]
+}
+
+// isPlainDirect reports whether out is a direct outbound with neither a TLS fragment nor a
+// finalmask of its own. Its delay is the network's, never a proxy's, so a lowest-delay balancer
+// would pick it over every proxy and send the traffic around them; it stays in the select group,
+// where it is picked on purpose.
+func isPlainDirect(out option.Outbound) bool {
+	if out.Type != C.TypeDirect {
+		return false
+	}
+	direct, ok := out.Options.(*option.DirectOutboundOptions)
+	if !ok || direct == nil {
+		return true
+	}
+	return !direct.TLSFragment.Enabled && direct.FinalMask.IsEmpty()
 }
