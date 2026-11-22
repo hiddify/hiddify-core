@@ -35,6 +35,7 @@ func NewService(ctx context.Context, options option.Options, stop <-chan struct{
 			&hiddifyMainServiceManager{},
 		},
 	}
+	withOOMKiller(ctx, &bopts)
 	watch := newStopwatch("start/service")
 	err := libbox.CheckConfigOptions(&options)
 	if err != nil {

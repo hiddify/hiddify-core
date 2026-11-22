@@ -78,6 +78,10 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 			LogMaxLines:     100,
 			Debug:           params.Debug,
 			OomMemoryLimit:  deviceMemoryLimit,
+			// iOS: the OOM killer of the network extension, as sing-box for Apple (oom.go)
+			OomKillerEnabled:    oomKillerEnabled(),
+			AppVersion:          appVersion,
+			AppMarketingVersion: appMarketingVersion,
 		})
 
 	hutils.RedirectStderr(fmt.Sprint(params.WorkingDir, "/data/stderr", params.Mode, ".log"))
@@ -119,6 +123,7 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 	if err != nil {
 		return E.Cause(err, "create logger")
 	}
+	startOOMRecorder()
 
 	Log(LogLevel_DEBUG, LogType_CORE, fmt.Sprintf("StartGrpcServerByMode %s %d\n", params.Listen, params.Mode))
 	switch params.Mode {

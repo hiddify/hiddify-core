@@ -22,10 +22,15 @@ type SetupOptions struct {
 	MemoryLimit int64
 	// LowMemory is set on a device short of memory (a low-RAM TV): relaying trades speed for memory.
 	LowMemory bool
+	// AppVersion and AppMarketingVersion name the app's build and version: an OOM report left by
+	// another build is not taken for this one's.
+	AppVersion          string
+	AppMarketingVersion string
 }
 
 func Setup(opt *SetupOptions, platformInterface libbox.PlatformInterface) error {
 	hcore.SetDeviceMemory(opt.MemoryLimit, opt.LowMemory)
+	hcore.SetAppVersion(opt.AppVersion, opt.AppMarketingVersion)
 	return hcore.Setup(&hcore.SetupRequest{
 		BasePath:          opt.BasePath,
 		WorkingDir:        opt.WorkingDir,
