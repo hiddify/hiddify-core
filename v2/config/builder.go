@@ -466,6 +466,25 @@ func setLog(options *option.Options, opt *HiddifyOptions) {
 		DisableColor: true,
 	}
 }
+
+// iosMaxTunMTU is the largest MTU of an iOS network extension's TUN: above it (4096 less the
+// utun headroom) iOS slows the TUN down, and sing-box picks it when none is set.
+const iosMaxTunMTU = 4064
+
+// tunMTU is the TUN's MTU for the app's setting. On iOS a larger one gives way to sing-box's 4064,
+// as sing-box for Apple runs: the app's default of 9000 was slow there, and each packet buffer of
+// the network extension, which iOS holds to 50 MB, was twice as large.
+func tunMTU(mtu uint32) uint32 {
+	return tunMTUOn(C.IsIos, mtu)
+}
+
+func tunMTUOn(ios bool, mtu uint32) uint32 {
+	if ios && mtu > iosMaxTunMTU {
+		return 0
+	}
+	return mtu
+}
+
 func isIPv6Supported() bool {
 	if C.IsIos || C.IsDarwin {
 		return true
@@ -551,7 +570,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 
 		opts := option.TunInboundOptions{
 			Stack:       TunStack(hopt.TUNStack),
-			MTU:         hopt.MTU,
+			MTU:         tunMTU(hopt.MTU),
 			AutoRoute:   true,
 			StrictRoute: hopt.StrictRoute,
 			// nftables routing on Linux, with pre-matching through nfqueue: better routing and
