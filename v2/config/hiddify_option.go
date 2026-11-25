@@ -67,6 +67,9 @@ type HiddifyOptions struct {
 	// UseSystemTLSEngine lets a TLS client without a fingerprint use the system's TLS (Apple, Windows) when it
 	// passed its check on this device; else it gets Chrome's uTLS. On unless false.
 	UseSystemTLSEngine *bool `json:"use-system-tls-engine,omitempty"`
+	// CertificateStore is the root certificates the core's TLS trusts: "chrome" (or empty) for
+	// Chrome's root list, "mozilla" for Mozilla's, "system" for this device's (see certificateStore).
+	CertificateStore string `json:"certificate-store,omitempty"`
 
 	DNSOptions
 	InboundOptions

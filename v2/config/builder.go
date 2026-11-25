@@ -94,6 +94,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	declareIPv6FromInput(&options, input)
 
 	setLog(&options, hopts)
+	setCertificateStore(&options, input, hopts)
 	setInbound(&options, hopts)
 	staticIPs := make(map[string][]string)
 	// staticIPs["api.cloudflareclient.com"] = []string{"104.16.192.82", "2606:4700::6810:1854", getRandomWarpIP()}
