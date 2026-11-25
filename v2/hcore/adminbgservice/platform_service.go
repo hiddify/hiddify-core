@@ -173,6 +173,12 @@ func StartAdminBgService(goArg string) (int, string) {
 		Option: map[string]interface{}{
 			"RunAtLoad":     true,
 			"SystemdScript": systemdUnit,
+			// Windows: a crashed service starts again, as systemd's Restart= and launchd's KeepAlive
+			// do. The kill switch needs it: its firewall rule outlives a crash, and only a running
+			// service takes the app's request to remove it when the user turns the kill switch off.
+			"OnFailure":              "restart",
+			"OnFailureDelayDuration": "2s",
+			"OnFailureResetPeriod":   60,
 		},
 	}
 

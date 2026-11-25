@@ -161,11 +161,16 @@ func (g *killSwitchGuard) engageLocked(options killswitch.Options) {
 	log.Printf("admin_bgservice: kill switch: the firewall blocks everything outside the tunnel (local network allowed: %v)", options.AllowLAN)
 }
 
-// releaseLocked removes the rule, when the state file says it may be in place.
+// releaseLocked removes the rule. It does so also without a state file: a rule whose file was lost
+// (deleted, or the data folder moved) must still go when the user turns the kill switch off, and
+// removing a rule that is not there is harmless.
 func (g *killSwitchGuard) releaseLocked(reason string) error {
 	g.failure.Store("")
-	if _, found := g.firewall.Saved(); !found {
-		return nil
+	_, found := g.firewall.Saved()
+	if !found {
+		if active, err := g.firewall.Active(); err == nil && !active {
+			return nil
+		}
 	}
 	err := g.firewall.Release()
 	g.forgetCheck()
