@@ -148,3 +148,60 @@ func TestBuildConfigRemoteDNSLocal(t *testing.T) {
 		t.Fatalf("getDnsAddress(local) = %q", got)
 	}
 }
+
+// dnsDialer is the dialer of a DNS server that dials one.
+func dnsDialer(server option.DNSServerOptions) *option.DialerOptions {
+	switch o := server.Options.(type) {
+	case *option.RemoteDNSServerOptions:
+		return &o.DialerOptions
+	case *option.RemoteTLSDNSServerOptions:
+		return &o.DialerOptions
+	case *option.RemoteHTTPSDNSServerOptions:
+		return &o.DialerOptions
+	}
+	return nil
+}
+
+// A remote DNS server given by name was looked up with the direct DNS: plain UDP outside the
+// tunnel, so the ISP saw which DoH server the user hides behind (hiddify-app#2682). Every server
+// that dials through the proxy looks its name up through the proxy too.
+func TestBuildConfigRemoteDNSNameResolvedThroughProxy(t *testing.T) {
+	for _, remote := range []string{"https://dns.example.com/dns-query", "tls://dns.example.com", "https://8.8.8.8/dns-query", "tcp://1.1.1.1"} {
+		opts := DefaultHiddifyOptions()
+		opts.RemoteDnsAddress = remote
+		options, err := BuildConfig(libbox.BaseContext(nil), opts, &ReadOptions{Content: chainTestProfile})
+		if err != nil {
+			t.Fatalf("%s: BuildConfig: %v", remote, err)
+		}
+		if err := libbox.CheckConfigOptions(options); err != nil {
+			t.Fatalf("%s: sing-box rejected the config: %v", remote, err)
+		}
+		servers := map[string]option.DNSServerOptions{}
+		for _, server := range options.DNS.Servers {
+			servers[server.Tag] = server
+		}
+		for _, server := range options.DNS.Servers {
+			dialer := dnsDialer(server)
+			// the WARP config's own lookup goes its own way, before any proxy is up
+			if dialer == nil || dialer.Detour == "" || server.Tag == DNSRemoteNoWarpTag {
+				continue
+			}
+			if dialer.DomainResolver == nil || dialer.DomainResolver.Server == "" {
+				continue
+			}
+			resolver, ok := servers[dialer.DomainResolver.Server]
+			if !ok {
+				t.Fatalf("%s: %s resolves its name with %q, which is not a server", remote, server.Tag, dialer.DomainResolver.Server)
+			}
+			if d := dnsDialer(resolver); d == nil || d.Detour == "" {
+				t.Fatalf("%s: %s dials through %q but resolves its name with %s, outside the tunnel", remote, server.Tag, dialer.Detour, resolver.Tag)
+			}
+		}
+		if name := remote == "https://dns.example.com/dns-query"; name {
+			d := dnsDialer(servers[DNSRemoteTag])
+			if d.DomainResolver == nil || d.DomainResolver.Server != DNSRemoteTagFallback {
+				t.Fatalf("%s: remote resolves its name with %+v, want %s", remote, d.DomainResolver, DNSRemoteTagFallback)
+			}
+		}
+	}
+}

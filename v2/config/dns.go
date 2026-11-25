@@ -54,11 +54,16 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// 	remoteAddr = strings.Replace(remoteAddr, "udp://", "tcp://", 1)
 	// }
 
-	remote_dns, err := getDNSServerOptions(DNSRemoteTag, remoteAddr, DNSDirectTag, OutboundMainDetour)
+	// A remote server given by name (DoH at dns.example, say) is looked up through the proxy too,
+	// by DoH at an address, the fallback below. Looked up with the direct DNS, its name went out
+	// in plain UDP outside the tunnel, for the ISP to see which resolver the user hides behind
+	// (hiddify-app#2682).
+	remoteResolver := DNSRemoteTagFallback
+	remote_dns, err := getDNSServerOptions(DNSRemoteTag, remoteAddr, remoteResolver, OutboundMainDetour)
 	if err != nil {
 		return err
 	}
-	remote_dns_fallback, err := getDNSServerOptions(DNSRemoteTagFallback, fallbackAddr, DNSDirectTag, OutboundMainDetour)
+	remote_dns_fallback, err := getDNSServerOptions(DNSRemoteTagFallback, fallbackAddr, "", OutboundMainDetour)
 	if err != nil {
 		return err
 	}
@@ -90,7 +95,7 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	}
 	// through a blocked proxy a UDP query only times out, while TCP fails at once, so every TCP
 	// server goes first, then UDP, then TLS
-	remoteGroup, remoteMembers, err := getDNSGroupOptions(DNSMultiRemoteTag, *remote_dns, remoteAddr, DNSDirectTag, true, func(string) string {
+	remoteGroup, remoteMembers, err := getDNSGroupOptions(DNSMultiRemoteTag, *remote_dns, remoteAddr, remoteResolver, true, func(string) string {
 		return OutboundMainDetour
 	})
 	if err != nil {
@@ -105,12 +110,15 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	//     or still coming up, names must still resolve (for the hop itself, among others), so
 	//     these go past the hop. The subscription's own resolver is not used then (the app drops
 	//     it): it is reachable through the profile, not through the hop.
+	// RethinkDNS, given by name, is looked up the way it goes: through the profile, by Google's DoH
+	// at its address.
+	viaProfileResolver := DNSRemoteViaProfileTag + "-google"
 	for _, fallback := range []struct{ name, address string }{
 		{"google", "https://8.8.8.8/dns-query"},
 		{"rethinkdns", "https://sky.rethinkdns.com/dns-query"},
 		{"cloudflare", "https://1.1.1.1/dns-query"},
 	} {
-		server, err := getDNSServerOptions(DNSRemoteViaProfileTag+"-"+fallback.name, fallback.address, DNSDirectTag, OutboundSelectTag)
+		server, err := getDNSServerOptions(DNSRemoteViaProfileTag+"-"+fallback.name, fallback.address, viaProfileResolver, OutboundSelectTag)
 		if err != nil {
 			return err
 		}
