@@ -41,6 +41,8 @@ type hiddifyAdminBG struct {
 	// took mutex, which a start or a hot reload holds for as long as it runs: a reload of more
 	// than ten seconds made two probes time out, and the app gave up on a VPN that ran.
 	running atomic.Bool
+	// killSwitch keeps the kill switch's firewall rule (see kill_switch.go); nil in tests
+	killSwitch *killSwitchGuard
 }
 
 // setRunning records whether an engine runs; mutex is held.
@@ -59,9 +61,9 @@ func (s *hiddifyAdminBG) Start(ctx context.Context, in *AdminBgStartRequest) (re
 	}()
 	if in.GetConfigContent() != "" {
 		if err := s.startFullCore(in); err != nil {
-			return &AdminBgResponse{Message: err.Error()}, err
+			return s.withKillSwitch(&AdminBgResponse{Message: err.Error()}), err
 		}
-		return &AdminBgResponse{Message: "OK"}, nil
+		return s.withKillSwitch(&AdminBgResponse{Message: "OK"}), nil
 	}
 	return s.startBridge(in)
 }
@@ -138,6 +140,8 @@ func (s *hiddifyAdminBG) startFullCore(in *AdminBgStartRequest) error {
 	if err != nil {
 		return err
 	}
+	// before the engine opens its first connection, and kept if it fails to start
+	s.killSwitch.apply(options.SettingsJSON)
 	if err := adminbg.Apply(options, nil); err != nil {
 		return err
 	}
@@ -189,6 +193,8 @@ func (s *hiddifyAdminBG) Reload(ctx context.Context, in *AdminBgStartRequest) (r
 	}
 	options, err := fullCoreOptions(in)
 	if err == nil {
+		// the kill switch turned on or off with the other settings
+		s.killSwitch.apply(options.SettingsJSON)
 		err = adminbg.Reload(options, nil)
 	}
 	if err != nil {
@@ -369,16 +375,40 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 	}
 }
 
+// Stop is the user's stop: the kill switch's firewall goes with the engine (see kill_switch.go).
+// Without an engine there is nothing the user stopped: the app cleans up after a start that failed,
+// and the rule stays.
 func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.box == nil && !s.fullCore {
-		return &AdminBgResponse{Message: "Not Started"}, nil
+		return s.withKillSwitch(&AdminBgResponse{Message: "Not Started"}), nil
 	}
-	if err := s.closeRunning(); err != nil {
-		return &AdminBgResponse{Message: err.Error()}, err
+	fullCore := s.fullCore
+	err := s.closeRunning()
+	if fullCore {
+		s.killSwitch.userStopped()
 	}
-	return &AdminBgResponse{Message: "OK"}, nil
+	if err != nil {
+		return s.withKillSwitch(&AdminBgResponse{Message: err.Error()}), err
+	}
+	return s.withKillSwitch(&AdminBgResponse{Message: "OK"}), nil
+}
+
+// stopKeepingKillSwitch stops the engine when the system stops the service: not the user's stop,
+// so the kill switch's firewall stays.
+func (s *hiddifyAdminBG) stopKeepingKillSwitch() error {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.closeRunning()
+}
+
+// ReleaseKillSwitch removes the kill switch's firewall now. A running engine keeps running.
+func (s *hiddifyAdminBG) ReleaseKillSwitch(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
+	if err := s.killSwitch.release("asked for"); err != nil {
+		return s.withKillSwitch(&AdminBgResponse{Message: err.Error()}), err
+	}
+	return s.withKillSwitch(&AdminBgResponse{Message: "OK"}), nil
 }
 
 // Status answers at once, without waiting for a start, a stop or a reload under way (see running).
@@ -390,11 +420,13 @@ func (s *hiddifyAdminBG) Status(ctx context.Context, _ *hcommon.Empty) (*AdminBg
 			response.SystemProxy = target.Address
 			response.SystemProxySocks = target.SupportSOCKS
 		}
-		return response, nil
+		return s.withKillSwitch(response), nil
 	}
-	return &AdminBgResponse{Message: "stopped"}, nil
+	return s.withKillSwitch(&AdminBgResponse{Message: "stopped"}), nil
 }
 
+// Exit stops the engine and the service: the app replacing the service, or a script. The app does
+// not call it when it quits, so it is not the user's stop, and the kill switch's firewall stays.
 func (s *hiddifyAdminBG) Exit(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
 	s.mutex.Lock()
 	s.closeRunning()

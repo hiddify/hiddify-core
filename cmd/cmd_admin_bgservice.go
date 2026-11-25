@@ -13,11 +13,11 @@ import (
 
 var commandService = &cobra.Command{
 	Aliases: []string{"tunnel"},
-	Use:   "admin_bgservice run/start/stop/install/uninstall/activate/deactivate/exit/connect/disconnect/build-id",
-	Short: "Admin background service run/start/stop/install/uninstall/activate/deactivate/exit/connect/disconnect/build-id",
+	Use:   "admin_bgservice run/start/stop/install/uninstall/activate/deactivate/exit/connect/disconnect/build-id/killswitch",
+	Short: "Admin background service run/start/stop/install/uninstall/activate/deactivate/exit/connect/disconnect/build-id/killswitch",
 	ValidArgs: []string{
 		"run", "start", "stop", "install", "uninstall",
-		"activate", "deactivate", "exit", "connect", "disconnect", "build-id",
+		"activate", "deactivate", "exit", "connect", "disconnect", "build-id", "killswitch",
 	},
 	Args: cobra.RangeArgs(1, 2),
 	Run: func(cmd *cobra.Command, args []string) {
@@ -50,6 +50,18 @@ var commandService = &cobra.Command{
 				fmt.Fprintln(os.Stderr, err.Error())
 				os.Exit(1)
 			}
+		case "killswitch":
+			// the way out of a kill switch firewall the app cannot remove: release, or status
+			action := "status"
+			if len(args) == 2 {
+				action = args[1]
+			}
+			line, err := adminbgservice.KillSwitchCommand(action)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err.Error())
+				os.Exit(1)
+			}
+			fmt.Println(line)
 		case "install":
 			// pkexec clears most of the environment; pass the owner as the second argument.
 			if len(args) >= 2 && args[1] != "" {

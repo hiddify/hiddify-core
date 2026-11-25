@@ -128,6 +128,14 @@ type InboundOptions struct {
 	// connections from outside (to the router, or port forwarded) and their replies pass. It turns
 	// the TUN on (see forRouterMode).
 	RouterMode bool `json:"router-mode,omitempty"`
+	// KillSwitch is the app's kill switch: the app sends VPN mode with strict routes, and the
+	// privileged service keeps a system firewall rule while KillSwitchFirewall is on too (see
+	// v2/killswitch), which lets the local network through while KillSwitchAllowLAN is on. On
+	// Linux the TUN and the core's sockets then carry what the rule knows them by (see
+	// killSwitchFirewall).
+	KillSwitch         bool `json:"kill-switch,omitempty"`
+	KillSwitchAllowLAN bool `json:"kill-switch-allow-lan"`
+	KillSwitchFirewall bool `json:"kill-switch-firewall"`
 }
 
 type URLTestOptions struct {
@@ -202,6 +210,9 @@ func DefaultHiddifyOptions() *HiddifyOptions {
 			StrictRoute:    true,
 			TUNStack:       "sing15",
 			AutoRedirect:   true,
+			// the app's defaults
+			KillSwitchAllowLAN: true,
+			KillSwitchFirewall: true,
 		},
 		URLTestOptions: URLTestOptions{
 			ConnectionTestUrl: "http://cp.cloudflare.com/",

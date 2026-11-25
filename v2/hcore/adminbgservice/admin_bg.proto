@@ -31,4 +31,10 @@ message AdminBgResponse {
     // service runs as root and cannot set the user's system proxy: the app's own core sets it.
     string system_proxy = 2;
     bool system_proxy_socks = 3;
+    // Whether the kill switch's firewall rule (WFP, nftables, pf) is in place: nothing leaves the
+    // computer outside the tunnel. It stays when the engine or the service dies, and goes when the
+    // user stops, the kill switch is turned off, or ReleaseKillSwitch is called.
+    bool kill_switch_firewall = 4;
+    // A line on the rule for the user: what it lets through, or why it is not in place.
+    string kill_switch_detail = 5;
 }

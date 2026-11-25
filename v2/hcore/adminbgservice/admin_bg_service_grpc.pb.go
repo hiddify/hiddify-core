@@ -20,12 +20,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	HiddifyAdminBG_Start_FullMethodName   = "/adminbgservice.HiddifyAdminBG/Start"
-	HiddifyAdminBG_Reload_FullMethodName  = "/adminbgservice.HiddifyAdminBG/Reload"
-	HiddifyAdminBG_Restart_FullMethodName = "/adminbgservice.HiddifyAdminBG/Restart"
-	HiddifyAdminBG_Stop_FullMethodName    = "/adminbgservice.HiddifyAdminBG/Stop"
-	HiddifyAdminBG_Status_FullMethodName  = "/adminbgservice.HiddifyAdminBG/Status"
-	HiddifyAdminBG_Exit_FullMethodName    = "/adminbgservice.HiddifyAdminBG/Exit"
+	HiddifyAdminBG_Start_FullMethodName             = "/adminbgservice.HiddifyAdminBG/Start"
+	HiddifyAdminBG_Reload_FullMethodName            = "/adminbgservice.HiddifyAdminBG/Reload"
+	HiddifyAdminBG_Restart_FullMethodName           = "/adminbgservice.HiddifyAdminBG/Restart"
+	HiddifyAdminBG_Stop_FullMethodName              = "/adminbgservice.HiddifyAdminBG/Stop"
+	HiddifyAdminBG_Status_FullMethodName            = "/adminbgservice.HiddifyAdminBG/Status"
+	HiddifyAdminBG_Exit_FullMethodName              = "/adminbgservice.HiddifyAdminBG/Exit"
+	HiddifyAdminBG_ReleaseKillSwitch_FullMethodName = "/adminbgservice.HiddifyAdminBG/ReleaseKillSwitch"
 )
 
 // HiddifyAdminBGClient is the client API for HiddifyAdminBG service.
@@ -42,6 +43,9 @@ type HiddifyAdminBGClient interface {
 	Stop(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error)
 	Status(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error)
 	Exit(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error)
+	// Removes the kill switch's firewall rule now, whether or not an engine runs: the user turned
+	// the kill switch or its firewall off while disconnected.
+	ReleaseKillSwitch(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error)
 }
 
 type hiddifyAdminBGClient struct {
@@ -112,6 +116,16 @@ func (c *hiddifyAdminBGClient) Exit(ctx context.Context, in *hcommon.Empty, opts
 	return out, nil
 }
 
+func (c *hiddifyAdminBGClient) ReleaseKillSwitch(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminBgResponse)
+	err := c.cc.Invoke(ctx, HiddifyAdminBG_ReleaseKillSwitch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // HiddifyAdminBGServer is the server API for HiddifyAdminBG service.
 // All implementations must embed UnimplementedHiddifyAdminBGServer
 // for forward compatibility.
@@ -126,6 +140,9 @@ type HiddifyAdminBGServer interface {
 	Stop(context.Context, *hcommon.Empty) (*AdminBgResponse, error)
 	Status(context.Context, *hcommon.Empty) (*AdminBgResponse, error)
 	Exit(context.Context, *hcommon.Empty) (*AdminBgResponse, error)
+	// Removes the kill switch's firewall rule now, whether or not an engine runs: the user turned
+	// the kill switch or its firewall off while disconnected.
+	ReleaseKillSwitch(context.Context, *hcommon.Empty) (*AdminBgResponse, error)
 	mustEmbedUnimplementedHiddifyAdminBGServer()
 }
 
@@ -153,6 +170,9 @@ func (UnimplementedHiddifyAdminBGServer) Status(context.Context, *hcommon.Empty)
 }
 func (UnimplementedHiddifyAdminBGServer) Exit(context.Context, *hcommon.Empty) (*AdminBgResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Exit not implemented")
+}
+func (UnimplementedHiddifyAdminBGServer) ReleaseKillSwitch(context.Context, *hcommon.Empty) (*AdminBgResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReleaseKillSwitch not implemented")
 }
 func (UnimplementedHiddifyAdminBGServer) mustEmbedUnimplementedHiddifyAdminBGServer() {}
 func (UnimplementedHiddifyAdminBGServer) testEmbeddedByValue()                        {}
@@ -283,6 +303,24 @@ func _HiddifyAdminBG_Exit_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HiddifyAdminBG_ReleaseKillSwitch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(hcommon.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HiddifyAdminBGServer).ReleaseKillSwitch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HiddifyAdminBG_ReleaseKillSwitch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HiddifyAdminBGServer).ReleaseKillSwitch(ctx, req.(*hcommon.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // HiddifyAdminBG_ServiceDesc is the grpc.ServiceDesc for HiddifyAdminBG service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -313,6 +351,10 @@ var HiddifyAdminBG_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Exit",
 			Handler:    _HiddifyAdminBG_Exit_Handler,
+		},
+		{
+			MethodName: "ReleaseKillSwitch",
+			Handler:    _HiddifyAdminBG_ReleaseKillSwitch_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

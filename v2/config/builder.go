@@ -614,13 +614,9 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 		// default:
 
 		// }
-		opts.Address = []netip.Prefix{
-			netip.MustParsePrefix("172.19.0.1/28"),
-			// Always on the TUN when auto-routing. Without it, sing-tun installs no ::/0
-			// and IPv6 bypasses the VPN (NE builds guard this in Swift; admin_bgservice /
-			// desktop TUN must do it here). ipv6Mode only affects DNS strategy below.
-			netip.MustParsePrefix("fdfe:dcba:9876::1/126"),
-		}
+		// both families, always (see TunAddresses)
+		opts.Address = append([]netip.Prefix(nil), TunAddresses...)
+		setKillSwitchTun(&opts, hopt)
 
 		options.Inbounds = append(options.Inbounds, tunInbound)
 
@@ -1172,6 +1168,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		// 	Path: opt.GeoSitePath,
 		// },
 	}
+	setKillSwitchMark(options, hopt)
 	// if opt.EnableDNSRouting {
 	if hopt.EnableFakeDNS {
 		// inbounds := []string{InboundTUNTag}

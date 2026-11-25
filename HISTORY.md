@@ -7,6 +7,13 @@ Changelog
 
 New
 ~~~
+- Kill switch firewall on Windows, Linux and macOS: while the app's kill
+  switch and its firewall option are on, the VPN service keeps a system
+  firewall rule (WFP, nftables, pf) that blocks everything outside the tunnel
+  but the core's own connections, loopback, DHCP and, if allowed, the local
+  network. It outlives a crash of the service and goes when the user stops
+  the VPN or turns the kill switch off; `admin_bgservice killswitch release`
+  removes it by hand. [hiddify]
 - The proxy list shows each VLESS, VMess and Trojan proxy's transport and
   security after its protocol, as "VLESS · XHTTP · REALITY" or
   "VMess · WS · TLS", also for the proxies keep top leaves at rest. [hiddify]

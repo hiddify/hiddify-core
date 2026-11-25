@@ -1496,6 +1496,7 @@ Elevated background core control API (Windows/Linux OS service, macOS root daemo
 | Stop | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
 | Status | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
 | Exit | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
+| ReleaseKillSwitch | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Removes the kill switch&#39;s firewall rule now, whether or not an engine runs: the user turned the kill switch or its firewall off while disconnected. |
 
  
 
@@ -1519,6 +1520,8 @@ Elevated background core control API (Windows/Linux OS service, macOS root daemo
 | message | [string](#string) |  |  |
 | system_proxy | [string](#string) |  | Where the running engine&#39;s system proxy points (host:port), empty when it has none. The service runs as root and cannot set the user&#39;s system proxy: the app&#39;s own core sets it. |
 | system_proxy_socks | [bool](#bool) |  |  |
+| kill_switch_firewall | [bool](#bool) |  | Whether the kill switch&#39;s firewall rule (WFP, nftables, pf) is in place: nothing leaves the computer outside the tunnel. It stays when the engine or the service dies, and goes when the user stops, the kill switch is turned off, or ReleaseKillSwitch is called. |
+| kill_switch_detail | [string](#string) |  | A line on the rule for the user: what it lets through, or why it is not in place. |
 
 
 

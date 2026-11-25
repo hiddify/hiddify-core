@@ -1,0 +1,295 @@
+package adminbgservice
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/hiddify/hiddify-core/v2/config"
+	"github.com/hiddify/hiddify-core/v2/killswitch"
+)
+
+// The kill switch's firewall (see v2/killswitch) is kept by this service, which runs the core:
+// a crash of the core is a crash of this process, and the rule outlives it. When the rule goes
+// is decided here, by why the engine stops:
+//
+//   - a start, reload or restart sets the rule before the engine starts when the app's settings
+//     have the kill switch and its firewall on, and removes it when they have either off;
+//   - the user's stop (the Stop call while an engine runs) removes it, a few seconds later: the
+//     app stops the engine before every connect as well, and the start that follows keeps it;
+//   - ReleaseKillSwitch (the app, when the user turns the kill switch off while disconnected) and
+//     `admin_bgservice killswitch release` remove it at once, as does uninstalling the service;
+//   - the app gone (watchOwner), Exit, the service stopped by the system, a crash of the service
+//     or of the core, and a start that failed keep it: the user did not stop the VPN.
+//
+// The rule is set before anything else of a start: Engage writes the state file first, so a
+// service that starts again (systemd and Windows restart it, macOS at boot) sets it again from the
+// state file, also after a reboot, which clears it on Linux and macOS.
+
+// userStopReleaseDelay is how long the rule stays after the user's stop: the app stops the engine
+// before every connect too, and the start that follows within it keeps the rule in place.
+const userStopReleaseDelay = 5 * time.Second
+
+// killSwitchStatusAge is how long Status reuses a look at the system's firewall: the app asks for
+// the status every two seconds, and on macOS a look runs pfctl.
+const killSwitchStatusAge = 3 * time.Second
+
+// killSwitchFirewall is the system's firewall (killswitch.Firewall; a fake in the tests).
+type killSwitchFirewall interface {
+	Engage(killswitch.Options) error
+	Release() error
+	Active() (bool, error)
+	Saved() (killswitch.State, bool)
+	SetReleasePending(bool) error
+}
+
+type killSwitchGuard struct {
+	access   sync.Mutex
+	firewall killSwitchFirewall
+	delay    time.Duration
+	// pending is the release after the user's stop, and generation tells a timer replaced since.
+	pending    *time.Timer
+	generation uint64
+	// failure is why the last Engage failed, empty when it did not: Status reports it.
+	failure atomic.Value
+
+	checkAccess sync.Mutex
+	checkedAt   time.Time
+	checked     bool
+	checkErr    error
+}
+
+func newKillSwitchGuard() *killSwitchGuard {
+	return newKillSwitchGuardWith(killswitch.New(controlDataDir()), userStopReleaseDelay)
+}
+
+func newKillSwitchGuardWith(firewall killSwitchFirewall, delay time.Duration) *killSwitchGuard {
+	guard := &killSwitchGuard{firewall: firewall, delay: delay}
+	guard.failure.Store("")
+	return guard
+}
+
+// killSwitchSettings is what the app's settings say of the kill switch.
+type killSwitchSettings struct {
+	firewall bool
+	allowLAN bool
+}
+
+// killSwitchOf reads the app's settings as the core does, over the core's defaults; false when
+// they cannot be read, and the rule then stays as it is.
+func killSwitchOf(settingsJSON string) (killSwitchSettings, bool) {
+	options := config.DefaultHiddifyOptions()
+	if settingsJSON == "" {
+		settingsJSON = "{}"
+	}
+	if err := json.Unmarshal([]byte(settingsJSON), options); err != nil {
+		return killSwitchSettings{}, false
+	}
+	return killSwitchSettings{
+		firewall: options.KillSwitch && options.KillSwitchFirewall,
+		allowLAN: options.KillSwitchAllowLAN,
+	}, true
+}
+
+// killSwitchOptions is what the rule lets out besides loopback, DHCP and neighbour discovery: the
+// TUN and the core's sockets as the builder makes them (see config.TunAddresses), and the local
+// network if allowed. The core runs in this process, whose program is the one that passes on
+// Windows.
+func killSwitchOptions(allowLAN bool) killswitch.Options {
+	return killswitch.Options{
+		AllowLAN:     allowLAN,
+		TunAddresses: config.TunAddresses,
+		TunInterface: config.KillSwitchTunName,
+		Marks:        config.KillSwitchMarks,
+	}
+}
+
+// apply sets or removes the rule as a start, reload or restart with settingsJSON wants it.
+func (g *killSwitchGuard) apply(settingsJSON string) {
+	if g == nil {
+		return
+	}
+	settings, ok := killSwitchOf(settingsJSON)
+	if !ok {
+		log.Printf("admin_bgservice: kill switch: the settings cannot be read, the firewall stays as it is")
+		return
+	}
+	g.access.Lock()
+	defer g.access.Unlock()
+	g.cancelPendingLocked()
+	if !settings.firewall {
+		g.releaseLocked("the kill switch or its firewall is off")
+		return
+	}
+	options := killSwitchOptions(settings.allowLAN)
+	if g.inPlaceLocked(options) {
+		return
+	}
+	g.engageLocked(options)
+}
+
+// inPlaceLocked says whether the rule is set with options already: a reload does not set it again.
+func (g *killSwitchGuard) inPlaceLocked(options killswitch.Options) bool {
+	state, found := g.firewall.Saved()
+	if !found || !state.Engaged || state.ReleasePending || g.failure.Load().(string) != "" || !sameOptions(state.Options, options) {
+		return false
+	}
+	active, err := g.firewall.Active()
+	return err == nil && active
+}
+
+func sameOptions(a, b killswitch.Options) bool {
+	return a.AllowLAN == b.AllowLAN && a.TunInterface == b.TunInterface && a.Executable == b.Executable &&
+		slices.Equal(a.TunAddresses, b.TunAddresses) && slices.Equal(a.Marks, b.Marks)
+}
+
+// engageLocked sets the rule. A rule that cannot be set does not stop the start: the VPN runs with
+// its strict routes, and Status tells the app that the firewall is not in place.
+func (g *killSwitchGuard) engageLocked(options killswitch.Options) {
+	err := g.firewall.Engage(options)
+	g.forgetCheck()
+	if err != nil {
+		g.failure.Store(err.Error())
+		log.Printf("admin_bgservice: kill switch: the firewall could not be set: %v", err)
+		return
+	}
+	g.failure.Store("")
+	log.Printf("admin_bgservice: kill switch: the firewall blocks everything outside the tunnel (local network allowed: %v)", options.AllowLAN)
+}
+
+// releaseLocked removes the rule, when the state file says it may be in place.
+func (g *killSwitchGuard) releaseLocked(reason string) error {
+	g.failure.Store("")
+	if _, found := g.firewall.Saved(); !found {
+		return nil
+	}
+	err := g.firewall.Release()
+	g.forgetCheck()
+	if err != nil {
+		log.Printf("admin_bgservice: kill switch: the firewall could not be removed (%s): %v", reason, err)
+		return err
+	}
+	log.Printf("admin_bgservice: kill switch: the firewall is removed: %s", reason)
+	return nil
+}
+
+func (g *killSwitchGuard) cancelPendingLocked() {
+	if g.pending == nil {
+		return
+	}
+	g.pending.Stop()
+	g.pending = nil
+	g.generation++
+	_ = g.firewall.SetReleasePending(false)
+}
+
+// userStopped removes the rule after userStopReleaseDelay, unless a start comes first. The state
+// file says so meanwhile: a service that ends before (the computer shut down) removes the rule
+// when it starts again.
+func (g *killSwitchGuard) userStopped() {
+	if g == nil {
+		return
+	}
+	g.access.Lock()
+	defer g.access.Unlock()
+	state, found := g.firewall.Saved()
+	if !found || !state.Engaged {
+		return
+	}
+	g.cancelPendingLocked()
+	_ = g.firewall.SetReleasePending(true)
+	generation := g.generation
+	g.pending = time.AfterFunc(g.delay, func() {
+		g.access.Lock()
+		defer g.access.Unlock()
+		if g.generation != generation {
+			return
+		}
+		g.pending = nil
+		g.generation++
+		_ = g.releaseLocked("the user stopped the VPN")
+	})
+}
+
+// release removes the rule now: the user turned the kill switch off, or asked for it.
+func (g *killSwitchGuard) release(reason string) error {
+	if g == nil {
+		return nil
+	}
+	g.access.Lock()
+	defer g.access.Unlock()
+	g.cancelPendingLocked()
+	return g.releaseLocked(reason)
+}
+
+// restore runs when the service starts: it sets the rule again from the state file (a reboot
+// clears it on Linux and macOS, and an update may have moved the program on Windows), or removes
+// it when the user had stopped the VPN just before the service ended.
+func (g *killSwitchGuard) restore() {
+	if g == nil {
+		return
+	}
+	g.access.Lock()
+	defer g.access.Unlock()
+	state, found := g.firewall.Saved()
+	switch {
+	case !found:
+	case state.ReleasePending || !state.Engaged:
+		_ = g.releaseLocked("the user stopped the VPN before the service ended")
+	default:
+		g.engageLocked(killSwitchOptions(state.Options.AllowLAN))
+	}
+}
+
+// status is whether the rule is in place, and a line on it for the app. It never waits for a
+// start: the look at the system's firewall is kept for killSwitchStatusAge.
+func (g *killSwitchGuard) status() (bool, string) {
+	if g == nil {
+		return false, ""
+	}
+	active, err := g.check()
+	failure := g.failure.Load().(string)
+	state, found := g.firewall.Saved()
+	switch {
+	case err != nil:
+		return false, fmt.Sprintf("the firewall could not be read: %v", err)
+	case active && found && state.ReleasePending:
+		return true, "blocking everything outside the tunnel until the stop completes"
+	case active && found && state.Options.AllowLAN:
+		return true, "blocking everything outside the tunnel, the local network allowed"
+	case active:
+		return true, "blocking everything outside the tunnel"
+	case failure != "":
+		return false, "not in place: " + failure
+	case found && state.Engaged:
+		return false, "not in place, though the kill switch set it: removed by someone else"
+	}
+	return false, ""
+}
+
+func (g *killSwitchGuard) check() (bool, error) {
+	g.checkAccess.Lock()
+	defer g.checkAccess.Unlock()
+	if !g.checkedAt.IsZero() && time.Since(g.checkedAt) < killSwitchStatusAge {
+		return g.checked, g.checkErr
+	}
+	g.checked, g.checkErr = g.firewall.Active()
+	g.checkedAt = time.Now()
+	return g.checked, g.checkErr
+}
+
+func (g *killSwitchGuard) forgetCheck() {
+	g.checkAccess.Lock()
+	g.checkedAt = time.Time{}
+	g.checkAccess.Unlock()
+}
+
+// withKillSwitch adds the firewall's state to an answer of the service.
+func (s *hiddifyAdminBG) withKillSwitch(response *AdminBgResponse) *AdminBgResponse {
+	response.KillSwitchFirewall, response.KillSwitchDetail = s.killSwitch.status()
+	return response
+}

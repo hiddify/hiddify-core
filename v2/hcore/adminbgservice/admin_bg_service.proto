@@ -16,4 +16,7 @@ service HiddifyAdminBG {
     rpc Stop(hcommon.Empty) returns (AdminBgResponse);
     rpc Status(hcommon.Empty) returns (AdminBgResponse);
     rpc Exit(hcommon.Empty) returns (AdminBgResponse);
+    // Removes the kill switch's firewall rule now, whether or not an engine runs: the user turned
+    // the kill switch or its firewall off while disconnected.
+    rpc ReleaseKillSwitch(hcommon.Empty) returns (AdminBgResponse);
 }

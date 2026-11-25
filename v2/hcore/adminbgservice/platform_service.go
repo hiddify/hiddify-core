@@ -13,6 +13,7 @@ import (
 	"github.com/hiddify/hiddify-core/v2/hcore"
 	"github.com/hiddify/hiddify-core/v2/hcore/adminbg"
 	"github.com/hiddify/hiddify-core/v2/hcore/hprocess"
+	"github.com/hiddify/hiddify-core/v2/killswitch"
 	"github.com/kardianos/service"
 	"google.golang.org/grpc"
 )
@@ -30,7 +31,7 @@ func allowAdminBgMethod(method string) error {
 	switch method {
 	case HiddifyAdminBG_Start_FullMethodName, HiddifyAdminBG_Reload_FullMethodName, HiddifyAdminBG_Restart_FullMethodName,
 		HiddifyAdminBG_Stop_FullMethodName, HiddifyAdminBG_Status_FullMethodName,
-		HiddifyAdminBG_Exit_FullMethodName:
+		HiddifyAdminBG_Exit_FullMethodName, HiddifyAdminBG_ReleaseKillSwitch_FullMethodName:
 		return nil
 	}
 	return adminbg.AllowCoreMethod(method)
@@ -44,6 +45,10 @@ func CleanupLeftovers() {
 }
 
 func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Server, error) {
+	// the kill switch's firewall first: a service that died with it, or a reboot, must not leave a
+	// moment without it (see kill_switch.go)
+	m.adminBg = &hiddifyAdminBG{killSwitch: newKillSwitchGuard()}
+	m.adminBg.killSwitch.restore()
 	// an engine killed with the service (a crash, SIGKILL) left its TUN's routing behind: the host
 	// has no network until the app connects again, so undo it before waiting for the app
 	CleanupLeftovers()
@@ -57,7 +62,6 @@ func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Serve
 		serverOptions = adminbg.ServerOptions(m.secret, allowAdminBgMethod)
 	}
 	s := grpc.NewServer(serverOptions...)
-	m.adminBg = &hiddifyAdminBG{}
 	RegisterHiddifyAdminBGServer(s, m.adminBg)
 	if m.secret != "" {
 		adminbg.RegisterControl(s)
@@ -92,10 +96,8 @@ func (m *hiddifyNext) Stop(s service.Service) error {
 	if m.adminBg == nil {
 		return nil
 	}
-	_, err := m.adminBg.Stop(nil, nil)
-	if err != nil {
-		return nil
-	}
+	// the system stops the service (shutdown, update): the kill switch's firewall stays
+	_ = m.adminBg.stopKeepingKillSwitch()
 	return nil
 }
 
@@ -225,6 +227,10 @@ func control(s service.Service, goArg string) (int, string) {
 	case "uninstall":
 		if status == service.StatusRunning {
 			s.Stop()
+		}
+		// nothing would remove the kill switch's firewall once the service is gone
+		if releaseErr := killswitch.New(controlDataDir()).Release(); releaseErr != nil {
+			log.Printf("admin_bgservice: kill switch: the firewall could not be removed: %v", releaseErr)
 		}
 		err = s.Uninstall()
 	case "start":
