@@ -1,0 +1,328 @@
+package adminbgservice
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/hiddify/hiddify-core/v2/config"
+	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
+	"github.com/hiddify/hiddify-core/v2/killswitch"
+)
+
+// fakeFirewall is the system's firewall in memory, with its state file.
+type fakeFirewall struct {
+	access   sync.Mutex
+	in       bool
+	state    *killswitch.State
+	engages  int
+	releases int
+	failNext error
+}
+
+func (f *fakeFirewall) Engage(options killswitch.Options) error {
+	f.access.Lock()
+	defer f.access.Unlock()
+	f.state = &killswitch.State{Engaged: true, Options: options}
+	f.engages++
+	if err := f.failNext; err != nil {
+		f.failNext = nil
+		return err
+	}
+	f.in = true
+	return nil
+}
+
+func (f *fakeFirewall) Release() error {
+	f.access.Lock()
+	defer f.access.Unlock()
+	f.releases++
+	f.in = false
+	f.state = nil
+	return nil
+}
+
+func (f *fakeFirewall) Active() (bool, error) {
+	f.access.Lock()
+	defer f.access.Unlock()
+	return f.in, nil
+}
+
+func (f *fakeFirewall) Saved() (killswitch.State, bool) {
+	f.access.Lock()
+	defer f.access.Unlock()
+	if f.state == nil {
+		return killswitch.State{}, false
+	}
+	return *f.state, true
+}
+
+func (f *fakeFirewall) SetReleasePending(pending bool) error {
+	f.access.Lock()
+	defer f.access.Unlock()
+	if f.state != nil && f.state.Engaged {
+		f.state.ReleasePending = pending
+	}
+	return nil
+}
+
+func (f *fakeFirewall) counts() (bool, int, int) {
+	f.access.Lock()
+	defer f.access.Unlock()
+	return f.in, f.engages, f.releases
+}
+
+const (
+	killSwitchOn     = `{"kill-switch":true,"kill-switch-allow-lan":false,"kill-switch-firewall":true,"enable-tun":true}`
+	killSwitchNoWall = `{"kill-switch":true,"kill-switch-firewall":false}`
+	killSwitchOff    = `{"kill-switch":false}`
+)
+
+func TestKillSwitchOf(t *testing.T) {
+	for settings, want := range map[string]killSwitchSettings{
+		killSwitchOn:     {firewall: true, allowLAN: false},
+		killSwitchNoWall: {firewall: false, allowLAN: true},
+		killSwitchOff:    {firewall: false, allowLAN: true},
+		// the app's defaults when it leaves the options out
+		`{"kill-switch":true}`: {firewall: true, allowLAN: true},
+		"":                     {firewall: false, allowLAN: true},
+	} {
+		got, ok := killSwitchOf(settings)
+		if !ok || got != want {
+			t.Errorf("killSwitchOf(%s) = %+v %v, want %+v", settings, got, ok, want)
+		}
+	}
+	if _, ok := killSwitchOf("{not json"); ok {
+		t.Error("settings that cannot be read were read")
+	}
+}
+
+func TestKillSwitchOptionsFollowTheBuilder(t *testing.T) {
+	options := killSwitchOptions(true)
+	if !options.AllowLAN || options.TunInterface != config.KillSwitchTunName || len(options.TunAddresses) != 2 || len(options.Marks) != 2 {
+		t.Fatalf("options %+v", options)
+	}
+}
+
+func newTestGuard(delay time.Duration) (*killSwitchGuard, *fakeFirewall) {
+	firewall := &fakeFirewall{}
+	return newKillSwitchGuardWith(firewall, delay), firewall
+}
+
+func TestKillSwitchApply(t *testing.T) {
+	guard, firewall := newTestGuard(time.Hour)
+	guard.apply(killSwitchOn)
+	if in, engages, _ := firewall.counts(); !in || engages != 1 {
+		t.Fatalf("not engaged by a start with the kill switch on: in=%v engages=%d", in, engages)
+	}
+	if active, detail := guard.status(); !active || detail == "" {
+		t.Fatalf("status %v %q", active, detail)
+	}
+	// a reload with the same settings leaves the rule alone
+	guard.apply(killSwitchOn)
+	if _, engages, _ := firewall.counts(); engages != 1 {
+		t.Fatalf("engaged again with the same options: %d", engages)
+	}
+	// the local network allowed now: set again
+	guard.apply(`{"kill-switch":true}`)
+	if _, engages, _ := firewall.counts(); engages != 2 {
+		t.Fatalf("not engaged again with new options: %d", engages)
+	}
+	// the firewall option turned off
+	guard.apply(killSwitchNoWall)
+	if in, _, releases := firewall.counts(); in || releases != 1 {
+		t.Fatalf("not released with the firewall off: in=%v releases=%d", in, releases)
+	}
+	// nothing to release
+	guard.apply(killSwitchOff)
+	if _, _, releases := firewall.counts(); releases != 1 {
+		t.Fatalf("released without a rule: %d", releases)
+	}
+	// settings that cannot be read leave the rule as it is
+	guard.apply(killSwitchOn)
+	guard.apply("{not json")
+	if in, _, _ := firewall.counts(); !in {
+		t.Fatal("released by settings that cannot be read")
+	}
+}
+
+func TestKillSwitchEngageFails(t *testing.T) {
+	guard, firewall := newTestGuard(time.Hour)
+	firewall.failNext = errors.New("no nftables")
+	guard.apply(killSwitchOn)
+	if active, detail := guard.status(); active || detail != "not in place: no nftables" {
+		t.Fatalf("status %v %q", active, detail)
+	}
+	// the next start tries again, though the options did not change
+	guard.apply(killSwitchOn)
+	if in, engages, _ := firewall.counts(); !in || engages != 2 {
+		t.Fatalf("not tried again: in=%v engages=%d", in, engages)
+	}
+	if _, detail := guard.status(); detail == "" || detail[:3] == "not" {
+		t.Fatalf("detail %q after it worked", detail)
+	}
+}
+
+func TestKillSwitchUserStopReleasesLater(t *testing.T) {
+	guard, firewall := newTestGuard(50 * time.Millisecond)
+	guard.apply(killSwitchOn)
+	guard.userStopped()
+	if state, _ := firewall.Saved(); !state.ReleasePending {
+		t.Fatal("the pending release is not in the state file")
+	}
+	if in, _, _ := firewall.counts(); !in {
+		t.Fatal("released at once")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if in, _, _ := firewall.counts(); !in {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("not released after the user's stop")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The app stops the engine before every connect: the start that follows keeps the rule.
+func TestKillSwitchStopThenStartKeeps(t *testing.T) {
+	guard, firewall := newTestGuard(100 * time.Millisecond)
+	guard.apply(killSwitchOn)
+	guard.userStopped()
+	guard.apply(killSwitchOn)
+	time.Sleep(300 * time.Millisecond)
+	if in, _, releases := firewall.counts(); !in || releases != 0 {
+		t.Fatalf("a stop and a start released the rule: in=%v releases=%d", in, releases)
+	}
+	if state, _ := firewall.Saved(); state.ReleasePending {
+		t.Fatal("still pending after the start")
+	}
+}
+
+func TestKillSwitchExplicitRelease(t *testing.T) {
+	guard, firewall := newTestGuard(time.Hour)
+	guard.apply(killSwitchOn)
+	guard.userStopped()
+	if err := guard.release("asked for"); err != nil {
+		t.Fatal(err)
+	}
+	if in, _, releases := firewall.counts(); in || releases != 1 {
+		t.Fatalf("in=%v releases=%d", in, releases)
+	}
+}
+
+func TestKillSwitchRestore(t *testing.T) {
+	// a service that starts again (a crash, a reboot) sets the rule again
+	guard, firewall := newTestGuard(time.Hour)
+	firewall.state = &killswitch.State{Engaged: true, Options: killswitch.Options{AllowLAN: true}}
+	guard.restore()
+	if in, engages, _ := firewall.counts(); !in || engages != 1 {
+		t.Fatalf("not set again: in=%v engages=%d", in, engages)
+	}
+	if state, _ := firewall.Saved(); !state.Options.AllowLAN || state.Options.TunInterface != config.KillSwitchTunName {
+		t.Fatalf("set again with %+v", state.Options)
+	}
+	// the user stopped just before the service ended: released
+	guard, firewall = newTestGuard(time.Hour)
+	firewall.state = &killswitch.State{Engaged: true, ReleasePending: true}
+	firewall.in = true
+	guard.restore()
+	if in, engages, releases := firewall.counts(); in || engages != 0 || releases != 1 {
+		t.Fatalf("pending release not done: in=%v engages=%d releases=%d", in, engages, releases)
+	}
+	// nothing saved: nothing done
+	guard, firewall = newTestGuard(time.Hour)
+	guard.restore()
+	if _, engages, releases := firewall.counts(); engages != 0 || releases != 0 {
+		t.Fatal("restored without a state file")
+	}
+}
+
+// How each way of stopping treats the rule: the user's stop releases it, anything else keeps it.
+func TestKillSwitchStopPaths(t *testing.T) {
+	running := func() (*hiddifyAdminBG, *fakeFirewall) {
+		guard, firewall := newTestGuard(10 * time.Millisecond)
+		guard.apply(killSwitchOn)
+		s := &hiddifyAdminBG{fullCore: true, killSwitch: guard}
+		s.setRunning()
+		return s, firewall
+	}
+	settle := func() { time.Sleep(100 * time.Millisecond) }
+
+	// the user's stop
+	s, firewall := running()
+	response, err := s.Stop(context.Background(), &hcommon.Empty{})
+	if err != nil || response.Message != "OK" {
+		t.Fatalf("stop %v %v", response, err)
+	}
+	settle()
+	if in, _, _ := firewall.counts(); in {
+		t.Fatal("the user's stop kept the rule")
+	}
+
+	// the app gone (watchOwner) and the foreground service closing stop the engine only
+	s, firewall = running()
+	s.mutex.Lock()
+	_ = s.closeRunning()
+	s.mutex.Unlock()
+	settle()
+	if in, _, _ := firewall.counts(); !in {
+		t.Fatal("the app gone released the rule")
+	}
+
+	// the system stopping the service
+	s, firewall = running()
+	_ = s.stopKeepingKillSwitch()
+	settle()
+	if in, _, _ := firewall.counts(); !in {
+		t.Fatal("the service stopped by the system released the rule")
+	}
+	// a stop without an engine (the app cleaning up a start that failed)
+	response, _ = s.Stop(context.Background(), &hcommon.Empty{})
+	settle()
+	if in, _, _ := firewall.counts(); !in || response.Message != "Not Started" || !response.KillSwitchFirewall {
+		t.Fatalf("a stop without an engine released the rule: %v", response)
+	}
+
+	// the explicit release
+	response, err = s.ReleaseKillSwitch(context.Background(), &hcommon.Empty{})
+	if in, _, _ := firewall.counts(); err != nil || in || response.KillSwitchFirewall {
+		t.Fatalf("release %v %v", response, err)
+	}
+}
+
+func TestStatusReportsKillSwitch(t *testing.T) {
+	guard, _ := newTestGuard(time.Hour)
+	guard.apply(killSwitchOn)
+	s := &hiddifyAdminBG{killSwitch: guard}
+	response, _ := s.Status(context.Background(), &hcommon.Empty{})
+	if response.Message != "stopped" || !response.KillSwitchFirewall || response.KillSwitchDetail != "blocking everything outside the tunnel" {
+		t.Fatalf("status %v", response)
+	}
+	// a service without a guard (the tests above it) answers as before
+	response, _ = (&hiddifyAdminBG{}).Status(context.Background(), &hcommon.Empty{})
+	if response.KillSwitchFirewall || response.KillSwitchDetail != "" {
+		t.Fatalf("status %v", response)
+	}
+}
+
+// A rule whose state file is gone (deleted, the data folder moved) was left in place when the user
+// turned the kill switch off, and the computer stayed offline: it goes whatever the file says.
+func TestKillSwitchReleaseWithoutStateFile(t *testing.T) {
+	guard, firewall := newTestGuard(time.Hour)
+	firewall.in = true // in the system, with no state file
+	guard.apply(killSwitchOff)
+	if in, _, releases := firewall.counts(); in || releases != 1 {
+		t.Fatalf("rule in place %v after %d releases, want removed", in, releases)
+	}
+	if err := guard.release("by hand"); err != nil {
+		t.Fatal(err)
+	}
+	// nothing in place and no state file: nothing to do
+	if _, _, releases := firewall.counts(); releases != 1 {
+		t.Fatalf("%d releases of a rule that was not there", releases)
+	}
+}
