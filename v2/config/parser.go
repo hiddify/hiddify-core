@@ -195,6 +195,9 @@ func parseClashContent(ctx context.Context, content []byte, configOpt *HiddifyOp
 	if output, err = addClashWireGuardFields(content, clashObj, output); err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] %w", err)
 	}
+	if output, err = addClashV2RayFields(content, clashObj, output); err != nil {
+		return nil, true, fmt.Errorf("[ClashParser] %w", err)
+	}
 	options, err = patchConfigStr(ctx, output, "ClashParser", configOpt)
 	return options, true, err
 }
