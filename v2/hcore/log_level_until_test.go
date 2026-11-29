@@ -48,3 +48,9 @@ func TestLogLevelEndOfReplacedSettings(t *testing.T) {
 	require.Equal(t, LogLevel_TRACE, LogLevel(static.logLevel.Load()))
 	require.Equal(t, "trace", static.HiddifyOptions.LogLevel)
 }
+
+// The app's panic level is the core's fatal: it fell into the default and logged as info.
+func TestCoreLogLevelPanicIsFatal(t *testing.T) {
+	require.Equal(t, LogLevel_FATAL, coreLogLevel("panic"))
+	require.Equal(t, LogLevel_FATAL, coreLogLevel("fatal"))
+}
