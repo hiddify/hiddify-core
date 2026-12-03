@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/xtls/libxray/share"
@@ -13,6 +14,7 @@ import (
 // link for each proxy outbound and ray2sing reads it like any other link.
 
 var xrayShareProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "socks": true, "hysteria": true}
+var genericXrayTag = regexp.MustCompile("^proxy(-[0-9]+)?$")
 
 // xrayJSONShareLinks returns the share links of parsed (decoded JSON), and whether it is Xray JSON.
 func xrayJSONShareLinks(parsed any) (string, bool) {
@@ -31,11 +33,17 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 	default:
 		return "", false
 	}
-	var links []string
-	seen := map[string]bool{}
+	type candidate struct {
+		link    string
+		title   string
+		generic bool
+	}
+	var candidates []candidate
+	titles := map[string]string{}
 	isXray := false
 	for _, config := range configs {
 		outbounds, _ := config["outbounds"].([]any)
+		var proxies []map[string]any
 		for _, item := range outbounds {
 			outbound, _ := item.(map[string]any)
 			protocol, _ := outbound["protocol"].(string)
@@ -43,14 +51,51 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 				continue
 			}
 			isXray = true
-			if !xrayShareProtocols[protocol] {
+			if xrayShareProtocols[protocol] {
+				proxies = append(proxies, outbound)
+			}
+		}
+		for _, outbound := range proxies {
+			link := xrayOutboundShareLink(outbound)
+			if link == "" {
 				continue
 			}
-			link := xrayOutboundShareLink(outbound)
-			if link != "" && !seen[link] {
-				seen[link] = true
-				links = append(links, link)
+			tag, _ := outbound["tag"].(string)
+			item := candidate{link: link, generic: genericXrayTag.MatchString(tag)}
+			if len(proxies) == 1 {
+				remarks, _ := config["remarks"].(string)
+				item.title = strings.TrimSpace(remarks)
+				if item.title != "" {
+					connection, _, _ := strings.Cut(link, "#")
+					old, exists := titles[connection]
+					if !exists {
+						titles[connection] = item.title
+					} else if old != item.title {
+						// Two names for the same connection are deliberate aliases.
+						titles[connection] = ""
+					}
+				}
 			}
+			candidates = append(candidates, item)
+		}
+	}
+	var links []string
+	seen := map[string]bool{}
+	for _, item := range candidates {
+		link := item.link
+		connection, _, _ := strings.Cut(link, "#")
+		if item.title == "" && item.generic {
+			item.title = titles[connection]
+		}
+		if item.title != "" {
+			link = connection + "#" + (&url.URL{Fragment: item.title}).EscapedFragment()
+		}
+		if strings.HasPrefix(link, "vmess://") {
+			link = vmessURIToV2rayN(link)
+		}
+		if link != "" && !seen[link] {
+			seen[link] = true
+			links = append(links, link)
 		}
 	}
 	return strings.Join(links, "\n"), isXray && len(links) > 0
@@ -76,11 +121,7 @@ func xrayOutboundShareLink(outbound map[string]any) string {
 	if err != nil {
 		return ""
 	}
-	link := withXDrive(withDialMode(withCipherSuites(strings.TrimSpace(links), outbound), outbound), xdrive)
-	if strings.HasPrefix(link, "vmess://") {
-		return vmessURIToV2rayN(link)
-	}
-	return link
+	return withXDrive(withDialMode(withCipherSuites(strings.TrimSpace(links), outbound), outbound), xdrive)
 }
 
 // withCipherSuites adds the outbound's TLS cipherSuites to its link, which libxray leaves out (links have no field
