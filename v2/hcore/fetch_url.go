@@ -18,6 +18,7 @@ import (
 
 	utls "github.com/refraction-networking/utls"
 	"golang.org/x/crypto/x509roots/fallback/bundle"
+	"golang.org/x/net/http/httpguts"
 	"golang.org/x/net/http2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -51,6 +52,12 @@ func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*Fetc
 	}
 	request.Header.Set("Accept", "*/*")
 	request.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	for _, header := range req.Headers {
+		if !httpguts.ValidHeaderFieldName(header.Name) || !httpguts.ValidHeaderFieldValue(header.Value) {
+			return nil, status.Errorf(codes.InvalidArgument, "invalid header %q", header.Name)
+		}
+		request.Header.Set(header.Name, header.Value)
+	}
 
 	client := &http.Client{Transport: fetchURLTransport}
 	response, err := client.Do(request)

@@ -23,6 +23,7 @@ func fetchURLTestServer(t *testing.T, http2 bool) *httptest.Server {
 			w.Header().Set("Subscription-Userinfo", "upload=1; download=2")
 			w.Header().Add("X-Proto", r.Proto)
 			w.Header().Add("X-Ua", r.UserAgent())
+			w.Header().Add("X-Hwid-Seen", r.Header.Get("X-Hwid"))
 			if r.Header.Get("Accept-Encoding") == "gzip" {
 				w.Header().Set("Content-Encoding", "gzip")
 				zw := gzip.NewWriter(w)
@@ -52,7 +53,11 @@ func TestFetchUrl(t *testing.T) {
 	}{{"http2", true, "HTTP/2.0"}, {"http1", false, "HTTP/1.1"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := fetchURLTestServer(t, tc.http2)
-			response, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{Url: server.URL + "/redirect", UserAgent: "HiddifyNext/1"})
+			response, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{
+				Url:       server.URL + "/redirect",
+				UserAgent: "HiddifyNext/1",
+				Headers:   []*HttpHeader{{Name: "x-hwid", Value: "UE42LJXu4DbiCaBv"}},
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -63,13 +68,26 @@ func TestFetchUrl(t *testing.T) {
 			for _, h := range response.Headers {
 				headers[h.Name] = h.Value
 			}
-			if headers["x-proto"] != tc.proto || headers["x-ua"] != "HiddifyNext/1" || headers["subscription-userinfo"] == "" {
+			if headers["x-proto"] != tc.proto || headers["x-ua"] != "HiddifyNext/1" || headers["subscription-userinfo"] == "" ||
+				headers["x-hwid-seen"] != "UE42LJXu4DbiCaBv" {
 				t.Fatalf("headers %v", headers)
 			}
 			if _, ok := headers["content-encoding"]; ok {
 				t.Fatalf("content-encoding left in %v", headers)
 			}
 		})
+	}
+}
+
+// A header with a line break would split into one more header of the user's making.
+func TestFetchUrlInvalidHeader(t *testing.T) {
+	server := fetchURLTestServer(t, true)
+	_, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{
+		Url:     server.URL + "/sub",
+		Headers: []*HttpHeader{{Name: "x-hwid", Value: "a\r\nx-other: b"}},
+	})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("got %v", err)
 	}
 }
 

@@ -396,6 +396,8 @@ message FetchUrlRequest {
   string user_agent = 2;
   // For the whole download, redirects included; 0 for the default (30 s).
   int32 timeout_ms = 3;
+  // Sent with the request as they are, such as the device id (x-hwid) a panel limits devices by.
+  repeated HttpHeader headers = 4;
 }
 
 message HttpHeader {

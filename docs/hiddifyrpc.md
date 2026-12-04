@@ -699,6 +699,7 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | url | [string](#string) |  | http or https |
 | user_agent | [string](#string) |  | Sent as is: servers pick the format of a subscription by it. |
 | timeout_ms | [int32](#int32) |  | For the whole download, redirects included; 0 for the default (30 s). |
+| headers | [HttpHeader](#hcore-HttpHeader) | repeated | Sent with the request as they are, such as the device id (x-hwid) a panel limits devices by. |
 
 
 
