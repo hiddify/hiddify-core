@@ -62,10 +62,15 @@ func stopLocked() (*CoreInfoResponse, error) {
 	// router mode's forwarding goes back to what it was, once nothing routes through the TUN
 	restoreRouterHost()
 	if err != nil {
+		// The service is closed all the same, but what its box set in the host may not be undone:
+		// a system proxy it failed to disable kept pointing at its closed port, and the marker went
+		// with the stop, so nothing restored it (hiddify-app#2721). The marker stays, for the cleanup
+		// of the next core (or of the app's own core, once this engine's process has ended).
+		Log(LogLevel_WARNING, LogType_CORE, "closing the service: ", err.Error())
 		dumpGoroutinesToFile(fmt.Sprint(sWorkingPath, "/data/goroutine-stop.log"))
-		return errorWrapper(MessageType_UNEXPECTED_ERROR, err)
+	} else {
+		engineClosed()
 	}
-	engineClosed()
 	watch.done("core is stopped")
 
 	return SetCoreStatus(CoreStates_STOPPED, MessageType_EMPTY, ""), nil
