@@ -215,8 +215,12 @@ func patchWarp(base *option.Endpoint, configOpt *HiddifyOptions, final bool, sta
 			opts.ServerOptions.Server = ""
 			opts.ServerOptions.ServerPort = 0
 			// the fragment outbound itself: dialDetour drops direct ones, and with it the TLS
-			// fragment of the first try to register
-			opts.Profile.Detour = OutboundWARPConfigDetour
+			// fragment of the first try to register. Only the built config has that outbound: a
+			// profile checked on its own (final false) fails on a detour it does not have.
+			opts.Profile.Detour = ""
+			if final {
+				opts.Profile.Detour = OutboundWARPConfigDetour
+			}
 			return nil
 		}
 	}
