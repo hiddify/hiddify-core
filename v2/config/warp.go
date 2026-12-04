@@ -214,7 +214,9 @@ func patchWarp(base *option.Endpoint, configOpt *HiddifyOptions, final bool, sta
 		if opts, ok := base.Options.(*option.WARPEndpointOptions); ok {
 			opts.ServerOptions.Server = ""
 			opts.ServerOptions.ServerPort = 0
-			opts.Profile.Detour = dialDetour(OutboundWARPConfigDetour)
+			// the fragment outbound itself: dialDetour drops direct ones, and with it the TLS
+			// fragment of the first try to register
+			opts.Profile.Detour = OutboundWARPConfigDetour
 			return nil
 		}
 	}

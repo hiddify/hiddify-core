@@ -431,8 +431,10 @@ func chainWarpEndpoint(tag, chainStatus string, warp ChainWarpOptions, detour, m
 		UniqueIdentifier: "chain-" + chainStatus + "-" + mode,
 		Profile: option.WARPProfile{
 			License: warp.LicenseKey,
-			// Enroll without Profile.Detour so select cannot block registration before
-			// leaves are ready; tunnel traffic still uses DialerOptions.Detour.
+			// Enroll through the fragment outbound, not select, which cannot block
+			// registration before its leaves are ready; tunnel traffic still uses
+			// DialerOptions.Detour. The other outbounds are tried after it.
+			Detour: OutboundWARPConfigDetour,
 		},
 		Noise: chainWarpNoise(warp),
 		Mode:  warpMode,
