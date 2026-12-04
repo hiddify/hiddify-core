@@ -58,7 +58,9 @@ type tunLeftover struct {
 	RuleIndex         int    `json:"rule_index,omitempty"`
 	FallbackRuleIndex int    `json:"fallback_rule_index,omitempty"`
 	AutoRedirect      bool   `json:"auto_redirect,omitempty"`
-	TProxyMark        uint32 `json:"tproxy_mark,omitempty"`
+	InputMark         uint32 `json:"input_mark,omitempty"`
+	OutputMark        uint32 `json:"output_mark,omitempty"`
+	ResetMark         uint32 `json:"reset_mark,omitempty"`
 }
 
 const autoRedirectTableName = "sing-box"
@@ -121,7 +123,9 @@ func routingTuns(options *option.Options) []tunLeftover {
 			RuleIndex:         tunOptions.IPRoute2RuleIndex,
 			FallbackRuleIndex: tunOptions.AutoRedirectFallbackRuleIndex,
 			AutoRedirect:      tunOptions.AutoRedirect,
-			TProxyMark:        uint32(tunOptions.AutoRedirectTProxyMark),
+			InputMark:         uint32(tunOptions.AutoRedirectInputMark),
+			OutputMark:        uint32(tunOptions.AutoRedirectOutputMark),
+			ResetMark:         uint32(tunOptions.AutoRedirectResetMark),
 		})
 	}
 	return tuns
@@ -181,7 +185,9 @@ func CleanupLeftovers(workingDir string, logf func(level LogLevel, message strin
 					IPRoute2RuleIndex:                     it.RuleIndex,
 					IPRoute2AutoRedirectFallbackRuleIndex: it.FallbackRuleIndex,
 					AutoRedirectMarkMode:                  it.AutoRedirect,
-					AutoRedirectTProxyMark:                it.TProxyMark,
+					AutoRedirectInputMark:                 it.InputMark,
+					AutoRedirectOutputMark:                it.OutputMark,
+					AutoRedirectResetMark:                 it.ResetMark,
 				}, autoRedirectTableName)
 				logf(LogLevel_INFO, "removed the routing a stopped core's TUN left")
 			}

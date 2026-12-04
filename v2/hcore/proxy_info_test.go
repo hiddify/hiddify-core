@@ -246,12 +246,13 @@ func TestSpreadMemberRanksRealPingsBeforeCached(t *testing.T) {
 
 // storePing records a result for tag with the flag given: the storage's own store keeps an
 // existing entry's flags and updates its delay only.
-func storePing(history adapter.URLTestHistoryStorage, tag string, delay uint16, cached bool) {
-	if his := history.LoadURLTestHistory(tag); his != nil {
-		his.Delay, his.IsFromCache = delay, cached
-		return
+func storePing(history *urltest.HistoryStorage, tag string, delay uint16, cached bool) {
+	his := adapter.URLTestHistory{}
+	if stored := history.LoadURLTestHistory(tag); stored != nil {
+		his = *stored // a copy: the storage owns its entries
 	}
-	history.StoreURLTestHistory(tag, &adapter.URLTestHistory{Delay: delay, IsFromCache: cached})
+	his.Delay, his.IsFromCache = delay, cached
+	history.ReplaceURLTestHistory(tag, his)
 }
 
 // waitForMonitorQuiet waits until the running monitor has a result for each tag and has written
