@@ -98,6 +98,8 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 		keepPreviousGoroutineSnapshot(sWorkingPath, sSetupMode)
 		go writeGoroutineSnapshots(static.BaseContext, sWorkingPath, sSetupMode)
 	})
+	// a check still running would write its result into the database of the new working directory
+	config.StopTLSEngineCheck()
 	os.Chdir(sWorkingPath)
 	sTempPath = params.TempDir
 	sUserID = os.Getuid()

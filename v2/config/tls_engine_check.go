@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/hiddify/hiddify-core/v2/db"
@@ -30,7 +30,12 @@ type TLSEngineCheck struct {
 	Error     string
 }
 
-var tlsEngineChecking atomic.Bool
+// tlsEngineCheck is the check that runs now: done is nil when none does.
+var tlsEngineCheck struct {
+	sync.Mutex
+	done   chan struct{}
+	cancel context.CancelFunc
+}
 
 // usableTLSEngine is usableSystemTLSEngine; tests replace it.
 var usableTLSEngine = usableSystemTLSEngine
@@ -53,13 +58,28 @@ func usableSystemTLSEngine() string {
 }
 
 func startTLSEngineCheck(engine string) {
-	if !tlsEngineChecking.CompareAndSwap(false, true) {
+	tlsEngineCheck.Lock()
+	defer tlsEngineCheck.Unlock()
+	if tlsEngineCheck.done != nil {
 		return
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	tlsEngineCheck.done, tlsEngineCheck.cancel = done, cancel
 	go func() {
-		defer tlsEngineChecking.Store(false)
+		defer func() {
+			tlsEngineCheck.Lock()
+			tlsEngineCheck.done, tlsEngineCheck.cancel = nil, nil
+			tlsEngineCheck.Unlock()
+			cancel()
+			close(done)
+		}()
 		result := &TLSEngineCheck{Id: engine, CheckedAt: time.Now()}
-		if err := checkTLSEngine(engine); err != nil {
+		err := checkTLSEngineContext(ctx, engine)
+		if ctx.Err() != nil {
+			return // cut short: it says nothing of the engine, the next start checks again
+		}
+		if err != nil {
 			result.Error = err.Error()
 		} else {
 			result.Supported = true
@@ -68,9 +88,28 @@ func startTLSEngineCheck(engine string) {
 	}()
 }
 
+// StopTLSEngineCheck cuts the check that runs, if one does, and returns when it has ended. The check writes
+// its result to the database of the working directory: it does not outlive the core that started it, nor
+// write into the directory of the next one. A check that was cut keeps no result and runs again.
+func StopTLSEngineCheck() {
+	tlsEngineCheck.Lock()
+	done, cancel := tlsEngineCheck.done, tlsEngineCheck.cancel
+	tlsEngineCheck.Unlock()
+	if done == nil {
+		return
+	}
+	cancel()
+	<-done
+}
+
 // checkTLSEngine connects with the engine to a TLS server in this process and exchanges a few bytes.
 func checkTLSEngine(engine string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	return checkTLSEngineContext(context.Background(), engine)
+}
+
+// checkTLSEngineContext is checkTLSEngine, given up when ctx ends.
+func checkTLSEngineContext(ctx context.Context, engine string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	keyPEM, certPEM, err := sbtls.GenerateCertificate(nil, nil, time.Now, "example.com", time.Now().Add(time.Hour))
 	if err != nil {
@@ -111,6 +150,7 @@ func checkTLSEngine(engine string) error {
 		return err
 	}
 	defer tcpConn.Close()
+	defer context.AfterFunc(ctx, func() { tcpConn.Close() })()
 	tcpConn.SetDeadline(time.Now().Add(10 * time.Second))
 	conn, err := sbtls.ClientHandshake(ctx, tcpConn, config)
 	if err != nil {

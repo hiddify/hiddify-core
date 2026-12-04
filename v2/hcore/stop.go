@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hiddify/hiddify-core/v2/config"
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
 )
 
@@ -46,6 +47,8 @@ func stopLocked() (*CoreInfoResponse, error) {
 	watch := newStopwatch("stop")
 	stopConnectivityWatcher()
 	watch.step("ending the connectivity watcher")
+	// started with the config of this run, and writes to the database of its working directory
+	config.StopTLSEngineCheck()
 	// the next run may be on another network: this run's speeds show as from an earlier one
 	cacheSpeedTests()
 	// already reported when the stop was called, unless a restart runs it
