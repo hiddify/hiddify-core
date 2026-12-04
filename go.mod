@@ -348,6 +348,8 @@ replace github.com/sagernet/tailscale => ./hiddify-sing-box/replace/tailscale
 
 replace github.com/Psiphon-Labs/quic-go => ./hiddify-sing-box/replace/psiphon-quic-go
 
+replace github.com/sagernet/quic-go => ./hiddify-sing-box/replace/quic-go
+
 replace github.com/Psiphon-Labs/psiphon-tls => ./hiddify-sing-box/replace/psiphon-tls
 
 replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/CluvexStudio/psiphon-tunnel-core v0.0.0-20260828000332-83aa73b9b982
