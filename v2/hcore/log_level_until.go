@@ -29,7 +29,7 @@ func coreLogLevel(name string) LogLevel {
 		return LogLevel_WARNING
 	case "error":
 		return LogLevel_ERROR
-	case "fatal":
+	case "fatal", "panic": // the core has no panic level: fatal is the nearest
 		return LogLevel_FATAL
 	default:
 		return LogLevel_INFO
