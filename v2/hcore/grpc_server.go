@@ -205,6 +205,9 @@ var (
 	grpcServer map[SetupMode]*grpc.Server = make(map[SetupMode]*grpc.Server)
 	caCertPool                            = x509.NewCertPool()
 	mu                                    = sync.Mutex{}
+
+	// listenTCP is net.Listen; a test gives a listener it can make fail
+	listenTCP = net.Listen
 )
 
 // StartGrpcServerByMode starts a gRPC server on the specified address with mTLS.
@@ -262,7 +265,7 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 	hello.RegisterHelloServer(server, &hello.HelloService{})
 	ezytel.RegisterEzytelServer(server, ezytel.NewEzytelService(""))
 	// Listen on the provided address
-	lis, err := net.Listen("tcp", listenAddressG)
+	lis, err := listenTCP("tcp", listenAddressG)
 	if err != nil {
 		Log(LogLevel_ERROR, LogType_CORE, fmt.Sprintf("failed to listen on %s: %v\n", listenAddressG, err))
 		return nil, err
@@ -281,6 +284,16 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 			Log(LogLevel_DEBUG, LogType_CORE, fmt.Sprintf("failed to serve: %v\n", err))
 		}
 		Log(LogLevel_DEBUG, LogType_CORE, "Server stopped")
+		// A server that stopped serving by itself (its listener failed) is forgotten, so the next
+		// Setup starts one: kept, Setup answered "already started" with nothing listening, and the
+		// app's calls were refused until it was closed. One CloseGrpcServer stopped is already
+		// deleted, or replaced by a new one.
+		mu.Lock()
+		defer mu.Unlock()
+		if grpcServer[mode] == server {
+			delete(grpcServer, mode)
+			server.Stop()
+		}
 	}()
 
 	return server, nil
