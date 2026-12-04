@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/syndtr/goleveldb/leveldb"
+	lerrors "github.com/syndtr/goleveldb/leveldb/errors"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 	tmdb "github.com/tendermint/tm-db"
 )
@@ -31,6 +33,7 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 			log.Printf("Recovered from panic: %v", r)
 		}
 	}()
+	repaired := false
 	for i := 0; i < retryAttempts; i++ {
 		// Set readOnly to true for the first 80 attempts
 		opts := &opt.Options{ReadOnly: readOnly && i < 80}
@@ -39,10 +42,43 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 		if err == nil {
 			return db, nil
 		}
+		// A store left without its manifest (the process killed while the store was first
+		// written) fails every open the same way, and with it every setup that reads the gRPC
+		// certificate (hiddify-app#2707): waiting does not help, it is repaired once.
+		if !repaired && lerrors.IsCorrupted(err) {
+			repaired = true
+			if rerr := repairDB(dbPath); rerr != nil {
+				log.Printf("Failed to repair the database %s: %v", name, rerr)
+			}
+			continue
+		}
 		log.Printf("Failed attempt %d to initialize the database: %v", i, err)
 		time.Sleep(retryDelay)
 	}
 	return nil, err
+}
+
+// repairDB rebuilds the manifest of the store at path from its tables and journals, which keeps
+// what they hold. A store that cannot be rebuilt is moved aside, so that a new, empty one is made
+// in its place: its items are lost, but every later use works again.
+//
+// The open that reported the corruption held the store's lock, so no other open was writing it
+// then; the repair takes the lock again, and fails without changing anything when an open of
+// another process holds it now.
+func repairDB(path string) error {
+	ldb, err := leveldb.RecoverFile(path, nil)
+	if err == nil {
+		return ldb.Close()
+	}
+	if !lerrors.IsCorrupted(err) {
+		return err
+	}
+	aside := fmt.Sprintf("%s.corrupt-%d", path, time.Now().UnixNano())
+	if rerr := os.Rename(path, aside); rerr != nil {
+		return fmt.Errorf("%w; move it aside: %w", err, rerr)
+	}
+	log.Printf("Moved the database %s aside to %s, it could not be repaired: %v", path, aside, err)
+	return nil
 }
 
 // GetTable returns a new Table instance for the generic type T, ensuring the struct has an "Id" field.
