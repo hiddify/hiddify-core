@@ -7,10 +7,11 @@ import (
 
 // resolveDestinationRule is the route rule behind the "Resolve destination" setting: a connection
 // that arrives with a domain (from the local proxy, or named by the sniffer) is looked up before
-// the rules after it, so the IP rules (the region's geoip, the LAN) match it too. The destination
-// stays the domain: a proxy still gets the name, only the direct outbound dials the addresses. The
-// lookup names no server, so the DNS rules pick it, the same as the app's own query, and nothing
-// leaks to the direct DNS for a proxied domain. The strategy is the one the apps' answers get
+// the rules after it, so the IP rules (the region's geoip, the LAN) match it too. Every outbound
+// then dials the addresses found, a proxy included: sing-box hands it the IP, not the name (the
+// TLS server name stays the domain). The lookup names no server, so the DNS rules pick it, the
+// same as the app's own query: a proxied domain is looked up through the remote DNS over the
+// proxy, and nothing leaks to the direct DNS. A failed lookup fails the connection. The strategy is the one the apps' answers get
 // (clientDNSStrategy), so a direct connection never dials IPv6 while IPv6 is off. With Fake DNS
 // there is no rule: the lookup would answer a fake address, which no IP rule matches and the
 // direct outbound cannot dial.
