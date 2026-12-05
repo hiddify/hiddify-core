@@ -129,7 +129,13 @@ func systemAndBundledRoots() *x509.CertPool {
 
 func (t chromeTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	ctx := request.Context()
-	host := request.URL.Hostname()
+	// a name in another script is looked up, and its certificate issued, in its ASCII form
+	// (xn--...): net/http writes the Host header that way, the dial and the SNI are ours. An ASCII
+	// name, an IP among them, is left as it is
+	host, err := httpguts.PunycodeHostPort(request.URL.Hostname())
+	if err != nil {
+		return nil, err
+	}
 	port := request.URL.Port()
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443"}[request.URL.Scheme]

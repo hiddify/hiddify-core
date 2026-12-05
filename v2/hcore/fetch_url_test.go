@@ -3,6 +3,7 @@ package hcore
 import (
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -186,5 +187,52 @@ func TestFetchUrlCancelled(t *testing.T) {
 	cancel()
 	if _, err := (&CoreService{}).FetchUrl(ctx, &FetchUrlRequest{Url: "https://example.com/sub"}); status.Code(err) != codes.Canceled {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// #2720: a name in another script is dialed and sent as SNI in its ASCII form, which its
+// certificate is issued for; the app used to send it percent-encoded, which net/url decodes
+func TestFetchUrlInternationalName(t *testing.T) {
+	var lock sync.Mutex
+	var serverNames []string
+	server := httptest.NewUnstartedServer(http.NotFoundHandler())
+	server.TLS = &tls.Config{GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		lock.Lock()
+		serverNames = append(serverNames, hello.ServerName)
+		lock.Unlock()
+		return nil, nil
+	}}
+	server.StartTLS()
+	defer server.Close()
+	var dialed []string
+	old := fetchURLTransport
+	fetchURLTransport = chromeTransport{dial: func(ctx context.Context, address string) (net.Conn, error) {
+		lock.Lock()
+		dialed = append(dialed, address)
+		lock.Unlock()
+		return (&net.Dialer{}).DialContext(ctx, "tcp", server.Listener.Addr().String())
+	}}
+	defer func() { fetchURLTransport = old }()
+
+	for _, url := range []string{"https://测试.com/sub", "https://%E6%B5%8B%E8%AF%95.com/sub", "https://xn--0zwm56d.com/sub"} {
+		// the test server's certificate is not for this name: only what was sent counts
+		if _, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{Url: url, TimeoutMs: 2000}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lock.Lock()
+	defer lock.Unlock()
+	for i, address := range dialed {
+		if address != "xn--0zwm56d.com:443" {
+			t.Errorf("dial %d: %s", i, address)
+		}
+	}
+	for i, name := range serverNames {
+		if name != "xn--0zwm56d.com" {
+			t.Errorf("SNI %d: %s", i, name)
+		}
+	}
+	if len(dialed) != 3 || len(serverNames) != 3 {
+		t.Fatalf("dialed %v, SNI %v", dialed, serverNames)
 	}
 }
