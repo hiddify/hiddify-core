@@ -53,7 +53,16 @@ func balanceGroupOptions(opt *HiddifyOptions, tags []string) *option.BalancerOut
 		Outbounds:                 tags,
 		InterruptExistConnections: true,
 	}
-	switch opt.DefaultProxy {
+	mode := opt.DefaultProxy
+	strategy := subscriptionStrategy(opt.BalancerStrategy)
+	if strategy == DefaultProxyFirstAlive {
+		// a subscription's first-alive is the mode of that name where a strategy applies
+		if mode != DefaultProxyStable && mode != DefaultProxyGaming && mode != DefaultProxyStreaming {
+			mode = DefaultProxyFirstAlive
+		}
+		strategy = ""
+	}
+	switch mode {
 	case DefaultProxyStable:
 		options.Strategy = balancer.StrategyLowestDelay
 		options.Tolerance = BalancerTolerance
@@ -73,8 +82,8 @@ func balanceGroupOptions(opt *HiddifyOptions, tags []string) *option.BalancerOut
 		options.ToleranceRatio = 0.3
 		options.JitterWeight = 1
 	default:
-		if opt.BalancerStrategy != "" {
-			options.Strategy = opt.BalancerStrategy
+		if strategy != "" {
+			options.Strategy = strategy
 			options.DelayAcceptableRatio = 2
 			// no tolerance: it is lowest-delay's, and the pool reads it too, and with it a faster
 			// member outside would take a slot, moving its sticky keys
@@ -87,6 +96,30 @@ func balanceGroupOptions(opt *HiddifyOptions, tags []string) *option.BalancerOut
 		options.ToleranceRatio = 0.5
 	}
 	return options
+}
+
+// subscriptionStrategy is the balancer-strategy a subscription sets, as the balance group takes
+// it: one of the balancer's strategies, first-alive for that mode (as other cores name it, and
+// hiddify-app #2502), or "" for none. The value is the subscription's, not ours: a name the
+// balancer does not know, from another core's dialect or a typo, is left out rather than stop the
+// whole config with "unknown load balance strategy".
+func subscriptionStrategy(strategy string) string {
+	switch strategy {
+	case balancer.StrategyRoundRobin, balancer.StrategyConsistentHashing, balancer.StrategyStickySessions,
+		balancer.StrategyLowestDelay, balancer.StrategyPool:
+		return strategy
+	case "roundRobin":
+		return balancer.StrategyRoundRobin
+	case "consistentHashing":
+		return balancer.StrategyConsistentHashing
+	case "stickySessions":
+		return balancer.StrategyStickySessions
+	case "lowestDelay", "leastPing":
+		return balancer.StrategyLowestDelay
+	case DefaultProxyFirstAlive, "firstAlive":
+		return DefaultProxyFirstAlive
+	}
+	return ""
 }
 
 // defaultFirst puts the profile's §default§ proxy first, for first-alive, as the select group
