@@ -160,7 +160,9 @@ type RouteOptions struct {
 	IPv6Mode               option.DomainStrategy `json:"ipv6-mode,omitempty"`
 	BypassLAN              bool                  `json:"bypass-lan,omitempty"`
 	AllowConnectionFromLAN bool                  `json:"allow-connection-from-lan,omitempty"`
-	BlockQuic              bool                  `json:"block-quic,omitempty"`
+	// BlockQuic rejects the QUIC bound for the proxy, so apps fall back to TCP at once; for a
+	// transport over TCP (XHTTP, WS, gRPC), where QUIC inside is slow. A subscription may set it.
+	BlockQuic bool `json:"block-quic,omitempty" overridable:"true"`
 }
 
 type TLSTricks struct {

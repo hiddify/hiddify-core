@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,9 +40,10 @@ func (r RouteRuleOptions) MarshalJSON() ([]byte, error) {
 // remote rule-sets they use. A rule-set URL may hold "{region}"; it is dropped while the region is
 // unset or "other", and a rule left without any condition is dropped too (it would match everything).
 type appRouteRules struct {
-	region   string
-	fakeDNS  bool
-	strategy option.DomainStrategy
+	region    string
+	fakeDNS   bool
+	strategy  option.DomainStrategy
+	blockQuic bool
 
 	routeRules []option.Rule
 	dnsRules   []option.DefaultDNSRule
@@ -52,11 +54,12 @@ type appRouteRules struct {
 
 func buildAppRouteRules(hopt *HiddifyOptions) *appRouteRules {
 	b := &appRouteRules{
-		region:   hopt.Region,
-		fakeDNS:  hopt.EnableFakeDNS,
-		strategy: hopt.DirectDnsDomainStrategy,
-		tagByURL: map[string]string{},
-		usedTags: map[string]bool{},
+		region:    hopt.Region,
+		fakeDNS:   hopt.EnableFakeDNS,
+		strategy:  hopt.DirectDnsDomainStrategy,
+		blockQuic: hopt.BlockQuic,
+		tagByURL:  map[string]string{},
+		usedTags:  map[string]bool{},
 	}
 	if hopt.RouteRule == nil || hopt.RouteRule.RouteRule == nil {
 		return b
@@ -88,6 +91,35 @@ func prefixables(items []string) badoption.Listable[*badoption.Prefixable] {
 		prefixes = append(prefixes, &parsed)
 	}
 	return prefixes
+}
+
+// quicOnly narrows a rule's conditions to its QUIC traffic; false when the rule matches protocols
+// that leave QUIC out.
+func quicOnly(raw option.RawDefaultRule) (option.RawDefaultRule, bool) {
+	if len(raw.Protocol) > 0 && !slices.Contains(raw.Protocol, C.ProtocolQUIC) {
+		return raw, false
+	}
+	if len(raw.Network) > 0 && !slices.Contains(raw.Network, "udp") {
+		return raw, false
+	}
+	raw.Protocol = []string{C.ProtocolQUIC}
+	return raw, true
+}
+
+// rejectQuicRule rejects the QUIC that raw matches (block-quic). The reject answers at once, an
+// ICMP unreachable, so an app falls back to TCP without waiting; never a drop, which sing-box
+// otherwise turns a frequent reject into and which leaves the app waiting for QUIC to time out.
+func rejectQuicRule(raw option.RawDefaultRule) option.Rule {
+	return option.Rule{
+		Type: C.RuleTypeDefault,
+		DefaultOptions: option.DefaultRule{
+			RawDefaultRule: raw,
+			RuleAction: option.RuleAction{
+				Action:        C.RuleActionTypeReject,
+				RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault, NoDrop: true},
+			},
+		},
+	}
 }
 
 func sortedRules(rules []*Rule) []*Rule {
@@ -159,6 +191,13 @@ func (b *appRouteRules) add(rule *Rule) {
 		}
 	default:
 		action.RouteOptions.Outbound = OutboundMainDetour
+		// block-quic: the QUIC this rule sends through the proxy is rejected first, as the rule
+		// after the list rejects what reaches the proxy by default
+		if b.blockQuic {
+			if quic, ok := quicOnly(raw); ok {
+				b.routeRules = append(b.routeRules, rejectQuicRule(quic))
+			}
+		}
 	}
 	b.routeRules = append(b.routeRules, option.Rule{
 		Type:           C.RuleTypeDefault,

@@ -1124,21 +1124,10 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			},
 		})
 	}
+	// block-quic: after every rule that sends traffic direct, so only the QUIC bound for the proxy
+	// is rejected (the app's list rejects its own proxy rules' QUIC, see appRouteRules.add)
 	if hopt.RouteOptions.BlockQuic {
-		routeRules = append(routeRules, option.Rule{
-			Type: C.RuleTypeDefault,
-			DefaultOptions: option.DefaultRule{
-				RawDefaultRule: option.RawDefaultRule{
-					Protocol: []string{C.ProtocolQUIC},
-				},
-				RuleAction: option.RuleAction{
-					Action: C.RuleActionTypeReject,
-					RejectOptions: option.RejectActionOptions{
-						Method: C.RuleActionRejectMethodDefault,
-					},
-				},
-			},
-		})
+		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
 	options.Route = &option.RouteOptions{
 		Rules:               routeRules,
