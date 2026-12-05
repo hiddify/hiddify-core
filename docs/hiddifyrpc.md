@@ -63,6 +63,7 @@
     - [ServiceCheckRequest](#hcore-ServiceCheckRequest)
     - [ServiceCheckResult](#hcore-ServiceCheckResult)
     - [ServiceCheckStep](#hcore-ServiceCheckStep)
+    - [ServerUpgrade](#hcore-ServerUpgrade)
     - [SetSystemProxyEnabledRequest](#hcore-SetSystemProxyEnabledRequest)
     - [SetupRequest](#hcore-SetupRequest)
     - [SpeedTestRequest](#hcore-SpeedTestRequest)
@@ -992,6 +993,7 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | resting | [bool](#bool) |  | keep top left it at rest: not loaded, not tested and not used, until it is selected, tested by its tag or pinned |
 | insecure_reason | [string](#string) |  | why is_secure is false: plaintext, no_cipher, weak_cipher or tls_insecure (sing-box C.Insecure*); empty for a secure proxy or a group |
 | deep_search_available | [bool](#bool) |  | its search for a way through (WARP endpoint, Psiphon CDN edge) found nothing in its time; StartDeepSearch searches on, for hours maybe |
+| needs_upgrade | [ServerUpgrade](#hcore-ServerUpgrade) | repeated | the compatibility paths it takes whose warning has started: its server needs an upgrade before they are removed |
 
 
 
@@ -1156,6 +1158,25 @@ One request a service check made through the proxy, and what came back.
 | server | [string](#string) |  | the Server header: cloudflare, a CDN, the service&#39;s own |
 | found | [string](#string) | repeated | the text in the answer the verdict rests on |
 | excerpt | [string](#string) |  | the start of a short text or JSON answer |
+
+
+
+
+
+
+<a name="hcore-ServerUpgrade"></a>
+
+### ServerUpgrade
+ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because
+its server has not caught up with a client update. The app warns the user from warn_from, and the
+path is off from remove_at: the server stops working unless it is upgraded.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | the change, which the app words: reality_classical_key_share |
+| warn_from | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
+| remove_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
 
 
 

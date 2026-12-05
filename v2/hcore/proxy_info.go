@@ -12,6 +12,7 @@ import (
 	sbox "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/monitoring"
+	"github.com/sagernet/sing-box/hiddify/sunset"
 	G "github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing-box/protocol/group/balancer"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -193,6 +194,7 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	// has none
 	if box, _ := h.running(); box != nil {
 		out.InsecureReason = adapter.InsecureReason(box.Outbound(), out.Tag)
+		out.NeedsUpgrade = serverUpgrades(adapter.SunsetWarnings(box.Outbound(), out.Tag, time.Now()))
 	}
 	out.IsSecure = out.InsecureReason == ""
 
@@ -566,4 +568,18 @@ func (h *HiddifyInstance) subscribeAllProxies(streamCtx context.Context, monitor
 		}
 	}
 	return nil, E.New("outbound monitoring group not ready")
+}
+
+// serverUpgrades tells the app of the compatibility paths a proxy takes, so it can warn that the
+// proxy's server needs an upgrade before they are removed.
+func serverUpgrades(changes []*sunset.Change) []*ServerUpgrade {
+	var upgrades []*ServerUpgrade
+	for _, change := range changes {
+		upgrades = append(upgrades, &ServerUpgrade{
+			Id:       change.ID,
+			WarnFrom: timestamppb.New(change.WarnFrom),
+			RemoveAt: timestamppb.New(change.RemoveAt),
+		})
+	}
+	return upgrades
 }

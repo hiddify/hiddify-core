@@ -145,6 +145,16 @@ message OutboundInfo {
   bool resting = 27; // keep top left it at rest: not loaded, not tested and not used, until it is selected, tested by its tag or pinned
   string insecure_reason = 28; // why is_secure is false: plaintext, no_cipher, weak_cipher or tls_insecure (sing-box C.Insecure*); empty for a secure proxy or a group
   bool deep_search_available = 29; // its search for a way through (WARP endpoint, Psiphon CDN edge) found nothing in its time; StartDeepSearch searches on, for hours maybe
+  repeated ServerUpgrade needs_upgrade = 30; // the compatibility paths it takes whose warning has started: its server needs an upgrade before they are removed
+}
+
+// ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because
+// its server has not caught up with a client update. The app warns the user from warn_from, and the
+// path is off from remove_at: the server stops working unless it is upgraded.
+message ServerUpgrade {
+  string id = 1; // the change, which the app words: reality_classical_key_share
+  google.protobuf.Timestamp warn_from = 2;
+  google.protobuf.Timestamp remove_at = 3;
 }
 
 message IpInfo {
