@@ -563,12 +563,6 @@ func shouldEnableIPv6() bool {
 }
 
 func setInbound(options *option.Options, hopt *HiddifyOptions) {
-	// var inboundDomainStrategy option.DomainStrategy
-	// if !opt.ResolveDestination {
-	// 	inboundDomainStrategy = option.DomainStrategy(dns.DomainStrategyAsIS)
-	// } else {
-	// 	inboundDomainStrategy = opt.IPv6Mode
-	// }
 	ipv6Enable := shouldEnableIPv6()
 	if hopt.EnableTun {
 
@@ -777,6 +771,9 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			},
 		},
 	})
+	if rule, ok := resolveDestinationRule(hopt); ok {
+		routeRules = append(routeRules, rule)
+	}
 	routeRules = append(routeRules, option.Rule{
 		Type: C.RuleTypeDefault,
 
