@@ -55,7 +55,9 @@ func sanitizeConfigValue(value any) {
 
 func isSensitiveConfigKey(key string) bool {
 	lower := strings.ToLower(key)
-	if strings.HasSuffix(lower, "_port") || lower == "listen" || lower == "listen_port" {
+	// key_share is REALITY's hybrid, classical or auto: no secret, and it tells why a handshake
+	// gets no answer (hiddify/hiddify-app#2456)
+	if strings.HasSuffix(lower, "_port") || lower == "listen" || lower == "listen_port" || lower == "key_share" {
 		return false
 	}
 	return sensitiveConfigKey.MatchString(lower)
