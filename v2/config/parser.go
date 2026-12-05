@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -92,13 +93,37 @@ func parseConfigContent(ctx context.Context, content []byte, debug bool, configO
 	return nil, singboxErr
 }
 
+// Errors of content that is not a config, by what it is instead.
+var (
+	ErrEmptyContent = errors.New("the content is empty")
+	ErrHTMLContent  = errors.New("the content is a web page (HTML), not a subscription")
+)
+
 func parseShareLinks(ctx context.Context, content []byte, configOpt *HiddifyOptions) (*option.Options, error) {
+	if len(bytes.TrimSpace(content)) == 0 {
+		return nil, fmt.Errorf("unable to determine config format: %w", ErrEmptyContent)
+	}
+	if isHTML(content) {
+		return nil, fmt.Errorf("unable to determine config format: %w", ErrHTMLContent)
+	}
 	content = expandSubscriptionLinks(ctx, content)
 	v2ray, err := ray2sing.Ray2SingboxOptions(ctx, string(content), configOpt.UseXrayCoreWhenPossible)
 	if err != nil {
-		return nil, fmt.Errorf("unable to determine config format")
+		// what the links were and why none was read (ray2sing.NoOutboundsError), with no part of a link
+		return nil, fmt.Errorf("unable to determine config format: %w", err)
 	}
 	return patchConfigOptions(ctx, v2ray, "V2rayParser", configOpt)
+}
+
+// isHTML reports a web page, such as a panel's login or error page served at a subscription link.
+func isHTML(content []byte) bool {
+	head := bytes.ToLower(bytes.TrimSpace(bytes.TrimPrefix(content, []byte("\xef\xbb\xbf"))))
+	if len(head) > 512 {
+		head = head[:512]
+	}
+	return bytes.HasPrefix(head, []byte("<!doctype html")) || bytes.HasPrefix(head, []byte("<html")) ||
+		bytes.HasPrefix(head, []byte("<head")) || bytes.HasPrefix(head, []byte("<body")) ||
+		(bytes.HasPrefix(head, []byte("<")) && bytes.Contains(head, []byte("<html")))
 }
 
 // isYAMLConfig reports YAML that can be a config: a map, or a list of maps. A WireGuard conf
