@@ -66,6 +66,10 @@ service Core {
   // time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the
   // user first.
   rpc StartDeepSearch (DeepSearchRequest) returns (hcommon.Response);
+  // Checks, through one proxy, whether services such as ChatGPT, Netflix or Google Search work and
+  // in which region they place it. Runs only when asked, for one proxy at a time (a group: the
+  // proxy it uses now). The report comes again as each service answers, the last one with done.
+  rpc CheckServices (ServiceCheckRequest) returns (stream ServiceCheckReport);
 }
 
 

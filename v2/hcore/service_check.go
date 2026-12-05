@@ -1,0 +1,1097 @@
+package hcore
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	E "github.com/sagernet/sing/common/exceptions"
+	M "github.com/sagernet/sing/common/metadata"
+	N "github.com/sagernet/sing/common/network"
+	"golang.org/x/text/language"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+)
+
+// Service check: whether services that limit where they work, or that turn away the addresses of
+// datacenters and proxies, take a proxy, and where they place it. It runs only when the user asks,
+// for one proxy: every service is asked through that proxy alone, with the TLS handshake of Chrome,
+// as a browser would. Nothing of it runs in the background.
+
+const (
+	// serviceCheckTimeout is how long one service may take, its redirects and second requests
+	// included
+	serviceCheckTimeout = 15 * time.Second
+	// serviceCheckParallel services are asked at once
+	serviceCheckParallel = 6
+	// serviceCheckBodyMax is as much of a page as a check reads: the marks it looks for come early
+	serviceCheckBodyMax = 4 << 20
+	// serviceCheckRedirects is as many redirects as a check follows
+	serviceCheckRedirects = 10
+	serviceCheckAgent     = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+func (s *CoreService) CheckServices(in *ServiceCheckRequest, stream grpc.ServerStreamingServer[ServiceCheckReport]) error {
+	return static.CheckServices(stream.Context(), in, stream.Send)
+}
+
+// CheckServices asks every service through the proxy of in, or the one its group uses now, and
+// sends the report as each answers; it returns once all have, or ctx or the core ends.
+func (h *HiddifyInstance) CheckServices(ctx context.Context, in *ServiceCheckRequest, send func(*ServiceCheckReport) error) error {
+	box, coreCtx := h.running()
+	if box == nil || coreCtx == nil {
+		return status.Error(codes.FailedPrecondition, "the core is not running")
+	}
+	tag := in.Tag
+	if tag == "" {
+		tag = h.activeSpeedTestTag()
+	} else {
+		tag = resolveActiveOutbound(box, tag, h.UrlTestHistory())
+	}
+	outbound, loaded := box.Outbound().Outbound(tag)
+	if !loaded {
+		return status.Error(codes.NotFound, "outbound not found: "+tag)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(coreCtx, cancel)
+	defer stop()
+	transport := chromeTransport{dial: func(ctx context.Context, address string) (net.Conn, error) {
+		return outbound.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddr(address))
+	}}
+	Log(LogLevel_DEBUG, LogType_CORE, "checking services through ", tag)
+	return runServiceChecks(ctx, tag, serviceProbes, transport, send)
+}
+
+// serviceProbe checks one service.
+type serviceProbe struct {
+	id       string
+	category ServiceCategory
+	// what the check asks and what it reads, for the user who opens it
+	about string
+	check func(ctx context.Context, c *serviceClient) serviceVerdict
+}
+
+type serviceVerdict struct {
+	status ServiceStatus
+	region string
+	detail string
+	// the address the services see, when the check looked it up
+	address *ServiceCheckAddress
+	// the requests the check made
+	steps []*ServiceCheckStep
+}
+
+// runServiceChecks runs probes through transport, a few at a time, and sends the whole report at
+// the start and after each answer.
+func runServiceChecks(ctx context.Context, tag string, probes []serviceProbe, transport http.RoundTripper, send func(*ServiceCheckReport) error) error {
+	report := &ServiceCheckReport{Tag: tag}
+	for _, probe := range probes {
+		report.Results = append(report.Results, &ServiceCheckResult{Id: probe.id, Category: probe.category, Status: ServiceStatus_SERVICE_STATUS_CHECKING, About: probe.about})
+	}
+	report.Done = len(probes) == 0
+	if err := send(proto.Clone(report).(*ServiceCheckReport)); err != nil || report.Done {
+		return err
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type answer struct {
+		index   int
+		verdict serviceVerdict
+	}
+	answers := make(chan answer, len(probes))
+	slots := make(chan struct{}, serviceCheckParallel)
+	run := &serviceRun{}
+	for i, probe := range probes {
+		go func() {
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				answers <- answer{i, serviceVerdict{status: ServiceStatus_SERVICE_STATUS_FAILED, detail: "cancelled"}}
+				return
+			}
+			defer func() { <-slots }()
+			answers <- answer{i, checkService(ctx, probe, transport, run)}
+		}()
+	}
+	for range probes {
+		var a answer
+		select {
+		case a = <-answers:
+		case <-ctx.Done():
+			return status.FromContextError(ctx.Err()).Err()
+		}
+		result := report.Results[a.index]
+		result.Status, result.Region, result.Detail = a.verdict.status, strings.ToUpper(a.verdict.region), a.verdict.detail
+		result.Steps = a.verdict.steps
+		if address := a.verdict.address; address != nil && (report.Address == nil || report.Address.Source != ipquerySource && address.Source == ipquerySource) {
+			report.Address = address
+			report.Ip = address.Ip
+		}
+		report.Done = !hasChecking(report.Results)
+		if err := send(proto.Clone(report).(*ServiceCheckReport)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func hasChecking(results []*ServiceCheckResult) bool {
+	for _, result := range results {
+		if result.Status == ServiceStatus_SERVICE_STATUS_CHECKING {
+			return true
+		}
+	}
+	return false
+}
+
+// checkService runs probe in its time, with a client of its own: its cookies are its own.
+func checkService(ctx context.Context, probe serviceProbe, transport http.RoundTripper, run *serviceRun) (verdict serviceVerdict) {
+	ctx, cancel := context.WithTimeout(ctx, serviceCheckTimeout)
+	defer cancel()
+	jar, _ := newServiceJar()
+	client := &serviceClient{transport: transport, jar: jar, run: run}
+	defer func() {
+		if r := recover(); r != nil {
+			verdict = serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, detail: fmt.Sprint("check failed: ", r)}
+		}
+		verdict.steps = client.takeSteps()
+	}()
+	return probe.check(ctx, client)
+}
+
+// serviceRun is what the checks of one run share: a page more than one of them reads.
+type serviceRun struct {
+	googleOnce sync.Once
+	google     *servicePage
+	googleStep *ServiceCheckStep
+	googleErr  error
+
+	exitOnce  sync.Once
+	exit      *ServiceCheckAddress
+	exitSteps []*ServiceCheckStep
+	exitErr   error // why ipquery.io told nothing, even when Cloudflare told the country
+}
+
+func newServiceJar() (http.CookieJar, error) { return cookiejar.New(nil) }
+
+// serviceClient fetches pages for a check, and keeps a step for each.
+type serviceClient struct {
+	transport http.RoundTripper
+	jar       http.CookieJar
+	run       *serviceRun
+
+	lock  sync.Mutex
+	steps []*ServiceCheckStep
+}
+
+func (c *serviceClient) addStep(step *ServiceCheckStep) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	c.steps = append(c.steps, step)
+}
+
+func (c *serviceClient) takeSteps() []*ServiceCheckStep {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	steps := c.steps
+	c.steps = nil
+	return steps
+}
+
+// servicePage is what a check reads of an answer.
+type servicePage struct {
+	code     int
+	location string   // where a redirect that was not followed points
+	final    *url.URL // where the redirects that were followed ended
+	header   http.Header
+	body     string
+	// the request's step, where what the verdict rests on is kept
+	step *ServiceCheckStep
+}
+
+// find is the first group of pattern in the body, or "", and keeps what it matched.
+func (p *servicePage) find(pattern *regexp.Regexp) string { return p.findIn(pattern, p.body) }
+
+// findIn is the first group of pattern in text, or "", and keeps what it matched.
+func (p *servicePage) findIn(pattern *regexp.Regexp, text string) string {
+	found := pattern.FindStringSubmatch(text)
+	if len(found) < 2 {
+		return ""
+	}
+	p.keep(found[0])
+	return found[1]
+}
+
+// matches is whether pattern is in text, and keeps what it matched.
+func (p *servicePage) matches(pattern *regexp.Regexp, text string) bool {
+	found := pattern.FindString(text)
+	if found == "" {
+		return false
+	}
+	p.keep(found)
+	return true
+}
+
+// has is whether the body holds text, and keeps it when it does.
+func (p *servicePage) has(text string) bool {
+	if !strings.Contains(p.body, text) {
+		return false
+	}
+	p.keep(text)
+	return true
+}
+
+// keep adds text to what the verdict rests on.
+func (p *servicePage) keep(text string) {
+	if p.step == nil {
+		return
+	}
+	text = clip(text, 160)
+	for _, kept := range p.step.Found {
+		if kept == text {
+			return
+		}
+	}
+	p.step.Found = append(p.step.Found, text)
+}
+
+var spaces = regexp.MustCompile(`\s+`)
+
+// clip is text in one line, cut to at most n bytes on a rune.
+func clip(text string, n int) string {
+	text = strings.TrimSpace(spaces.ReplaceAllString(text, " "))
+	if len(text) <= n {
+		return text
+	}
+	cut := n
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "…"
+}
+
+// get fetches link; follow takes the redirects to their end, else the first answer comes back.
+func (c *serviceClient) get(ctx context.Context, link string, follow bool, headers ...string) (*servicePage, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", serviceCheckAgent)
+	request.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	request.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	for i := 0; i+1 < len(headers); i += 2 {
+		request.Header.Set(headers[i], headers[i+1])
+	}
+	step := &ServiceCheckStep{Url: link}
+	c.addStep(step)
+	start := time.Now()
+	client := &http.Client{Transport: c.transport, Jar: c.jar}
+	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if !follow {
+			return http.ErrUseLastResponse
+		}
+		if len(via) >= serviceCheckRedirects {
+			return E.New("stopped after ", serviceCheckRedirects, " redirects")
+		}
+		step.Redirects = append(step.Redirects, next.URL.String())
+		return nil
+	}
+	fail := func(err error) (*servicePage, error) {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		step.DurationMs = time.Since(start).Milliseconds()
+		step.Error = err.Error()
+		return nil, err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return fail(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, serviceCheckBodyMax))
+	if err != nil && len(body) == 0 {
+		return fail(err)
+	}
+	step.DurationMs = time.Since(start).Milliseconds()
+	step.Code = int32(response.StatusCode)
+	step.Location = response.Header.Get("Location")
+	step.Size = int64(len(body))
+	step.ContentType = response.Header.Get("Content-Type")
+	step.Server = response.Header.Get("Server")
+	// a short answer meant to be read, not a page
+	if kind := step.ContentType; strings.Contains(kind, "json") || strings.HasPrefix(kind, "text/plain") {
+		step.Excerpt = clip(string(body), 400)
+	}
+	return &servicePage{
+		code:     response.StatusCode,
+		location: step.Location,
+		final:    response.Request.URL,
+		header:   response.Header,
+		body:     string(body),
+		step:     step,
+	}, nil
+}
+
+func failed(err error) serviceVerdict {
+	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_FAILED, detail: err.Error()}
+}
+
+func unexpected(page *servicePage) serviceVerdict {
+	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, detail: fmt.Sprintf("unexpected response (HTTP %d)", page.code)}
+}
+
+func available(region string) serviceVerdict {
+	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_AVAILABLE, region: strings.ToUpper(region)}
+}
+
+func blocked(region, detail string) serviceVerdict {
+	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_BLOCKED, region: strings.ToUpper(region), detail: detail}
+}
+
+// refused is the verdict of an answer that turns the address away outright, or that asks the
+// browser to prove it is a person first, which a browser passes and a check cannot.
+func refused(page *servicePage) (serviceVerdict, bool) {
+	if page.header.Get("Cf-Mitigated") == "challenge" {
+		page.keep("cf-mitigated: challenge")
+		return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, detail: "Cloudflare asks the browser to prove it is a person"}, true
+	}
+	switch page.code {
+	case http.StatusForbidden, http.StatusUnavailableForLegalReasons:
+		return blocked("", fmt.Sprintf("refused (HTTP %d)", page.code)), true
+	}
+	return serviceVerdict{}, false
+}
+
+// sanctioned are the countries where the services checked here do not offer themselves, by their
+// own lists: what decides when a service only tells the region.
+var sanctioned = map[string]bool{"CN": true, "HK": true, "MO": true, "RU": true, "BY": true, "IR": true, "KP": true, "CU": true, "SY": true}
+
+func byRegion(region string) serviceVerdict {
+	if sanctioned[strings.ToUpper(region)] {
+		return blocked(region, "not offered in this region")
+	}
+	return available(region)
+}
+
+// byList is available where the service lists region, blocked elsewhere.
+func byList(region string, offered map[string]bool) serviceVerdict {
+	if !offered[strings.ToUpper(region)] {
+		return blocked(region, "not offered in this region")
+	}
+	return available(region)
+}
+
+func countries(codes string) map[string]bool {
+	set := make(map[string]bool)
+	for _, code := range strings.Fields(codes) {
+		set[code] = true
+	}
+	return set
+}
+
+var traceLocation = regexp.MustCompile(`(?m)^loc=([A-Z]{2})$`)
+
+// cloudflareTrace is the country Cloudflare places the address in, at a site behind it.
+func cloudflareTrace(ctx context.Context, c *serviceClient, host string) (string, error) {
+	page, err := c.get(ctx, "https://"+host+"/cdn-cgi/trace", false)
+	if err != nil {
+		return "", err
+	}
+	if region := page.find(traceLocation); region != "" && region != "XX" && region != "T1" {
+		return region, nil
+	}
+	return "", E.New("no location in the trace (HTTP ", page.code, ")")
+}
+
+var serviceProbes = []serviceProbe{
+	{"chatgpt", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Asks OpenAI's API (api.openai.com/compliance/cookie_requirements) whether the country is supported; it answers unsupported_country where ChatGPT is not offered. Reads the country Cloudflare places the address in from chatgpt.com/cdn-cgi/trace (loc=).",
+		checkChatGPT},
+	{"claude", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens claude.ai without following its redirect: where Claude is not offered it sends the visitor to anthropic.com/app-unavailable-in-region. Reads the country Cloudflare places the address in from claude.ai/cdn-cgi/trace (loc=).",
+		checkClaude},
+	{"gemini", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens gemini.google.com, which must answer without a CAPTCHA (/sorry/), looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where the Gemini web app is offered. When the country Google's page is served for (,2,1,200,\"XXX\") is another, it says so: Google often places the exits of VPNs in their users' countries.",
+		checkGemini},
+	{"grok", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens grok.com and reads the country xAI places the address in from the page (countryCode), and whether the page says Grok is not available there. A Cloudflare challenge means the site wants a browser to prove it is a person.",
+		checkGrok},
+	{"copilot", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens copilot.microsoft.com, which must answer, and reads the region Bing, whose services Copilot shares, places the address in (Region:\"XX\" on a Bing search).",
+		checkCopilot},
+	{"antigravity", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens antigravity.google, which must answer, looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where Antigravity is offered. Antigravity also goes by the country of the Google account, which no check can see.",
+		checkAntigravity},
+	{"netflix", ServiceCategory_SERVICE_CATEGORY_STREAMING,
+		"Opens a Netflix original (title 81280792), offered wherever Netflix is, and a licensed title (70143836), offered only where Netflix takes the address for a home. The region is in the path Netflix redirects to (/xx/title/). Only the original: originals only.",
+		checkNetflix},
+	{"youtube_premium", ServiceCategory_SERVICE_CATEGORY_STREAMING,
+		"Opens youtube.com/premium, which says \"Premium is not available in your country\" where it is not offered, and reads the country of the page (countryCode).",
+		checkYouTubePremium},
+	{"spotify", ServiceCategory_SERVICE_CATEGORY_STREAMING,
+		"Opens spotify.com/premium/ without following its redirect, and reads the country it sends the visitor to (/xx/premium/).",
+		checkSpotify},
+	{"prime_video", ServiceCategory_SERVICE_CATEGORY_STREAMING,
+		"Opens primevideo.com and reads the territory of the page (currentTerritory), and whether it says the service is restricted there (isServiceRestricted).",
+		checkPrimeVideo},
+	{"tiktok", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
+		"Opens tiktok.com and reads the region of the page (\"region\").",
+		checkTikTok},
+	{"google_search", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
+		"Searches Google without following its redirect: Google sends an address it takes for a bot to a CAPTCHA (/sorry/) or answers 429.",
+		checkGoogleSearch},
+	{"wikipedia_editing", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
+		"Opens the edit page of Wikipedia's sandbox, which says when edits from the address are blocked (blockedtext), as Wikipedia blocks open proxies and hosting networks.",
+		checkWikipediaEditing},
+	{"steam", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
+		"Opens the Steam store and reads the country it prices for (g_strCountryCode).",
+		checkSteam},
+	{"ip_type", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
+		"Asks ipquery.io (api.ipquery.io) where the address the services see is, and whether it belongs to a datacenter, a VPN, a proxy or Tor, which is what makes sites turn it away, with its risk score and network. Cloudflare tells the country when ipquery.io does not answer.",
+		checkIPType},
+}
+
+// checkChatGPT asks OpenAI's API whether the country is supported, and Cloudflare in front of
+// chatgpt.com where the address is.
+func checkChatGPT(ctx context.Context, c *serviceClient) serviceVerdict {
+	region, traceErr := cloudflareTrace(ctx, c, "chatgpt.com")
+	page, err := c.get(ctx, "https://api.openai.com/compliance/cookie_requirements", false, "Authorization", "Bearer null")
+	return chatGPTVerdict(region, traceErr, page, err)
+}
+
+func chatGPTVerdict(region string, traceErr error, page *servicePage, err error) serviceVerdict {
+	switch {
+	case err == nil && page.has("unsupported_country"):
+		return blocked(region, "unsupported country")
+	case traceErr == nil:
+		return byRegion(region)
+	case err != nil:
+		return failed(err)
+	case page.code == http.StatusOK:
+		return available("")
+	}
+	return unexpected(page)
+}
+
+var claudeUnavailable = regexp.MustCompile(`unavailable-in-region|app-unavailable`)
+
+// checkClaude reads where claude.ai sends the visitor, and the region Cloudflare places it in.
+func checkClaude(ctx context.Context, c *serviceClient) serviceVerdict {
+	region, traceErr := cloudflareTrace(ctx, c, "claude.ai")
+	page, err := c.get(ctx, "https://claude.ai/", false)
+	return claudeVerdict(region, traceErr, page, err)
+}
+
+func claudeVerdict(region string, traceErr error, page *servicePage, err error) serviceVerdict {
+	if err == nil && page.matches(claudeUnavailable, page.location) {
+		return blocked(region, "unavailable in this region")
+	}
+	if traceErr == nil {
+		return byRegion(region)
+	}
+	if err != nil {
+		return failed(err)
+	}
+	return unexpected(page)
+}
+
+// googleSorry is Google's CAPTCHA page, for addresses it takes for a bot.
+func googleSorry(page *servicePage) bool {
+	switch {
+	case strings.Contains(page.location, "/sorry/"):
+		page.keep(page.location)
+	case page.final != nil && strings.HasPrefix(page.final.Path, "/sorry/"):
+		page.keep(page.final.String())
+	case page.code == http.StatusTooManyRequests:
+		page.keep("HTTP 429")
+	default:
+		return false
+	}
+	return true
+}
+
+// geminiPage is where Google's apps tell the country they are served for.
+var geminiPage = "https://gemini.google.com/"
+
+// googleRegionPattern is the country, ISO 3166 alpha-3, Google's apps are served for.
+var googleRegionPattern = regexp.MustCompile(`,2,1,200,"([A-Z]{3})"`)
+
+// googleRegion is the country Google places the address in, alpha-2, or "".
+func googleRegion(page *servicePage) string {
+	if found, err := language.ParseRegion(page.find(googleRegionPattern)); err == nil {
+		return found.String()
+	}
+	return ""
+}
+
+// googlePage is Gemini's page, fetched once a run: Gemini and Antigravity both read the country
+// Google places the address in from it. Each check gets its own copy of the request's step.
+func (c *serviceClient) googlePage(ctx context.Context) (*servicePage, error) {
+	run := c.run
+	if run == nil {
+		run = &serviceRun{}
+	}
+	run.googleOnce.Do(func() {
+		fetch := &serviceClient{transport: c.transport, jar: c.jar}
+		run.google, run.googleErr = fetch.get(ctx, geminiPage, true, "Cookie", "SOCS=CAI")
+		run.googleStep = fetch.takeSteps()[0]
+	})
+	// what the verdict rests on is kept in each check's own copy
+	step := proto.Clone(run.googleStep).(*ServiceCheckStep)
+	c.addStep(step)
+	if run.googleErr != nil {
+		return nil, run.googleErr
+	}
+	page := *run.google
+	page.step = step
+	return &page, nil
+}
+
+// checkGemini opens Gemini, and goes by the country of the address the services see and Google's
+// list of where Gemini is offered. The country Google's own page is served for is not what decides:
+// Google often places the exits of VPNs in the countries their users come from, while Gemini works
+// there.
+func checkGemini(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.googlePage(ctx)
+	if err != nil {
+		return failed(err)
+	}
+	address, err := c.exitAddress(ctx)
+	return geminiVerdict(page, address, err)
+}
+
+func geminiVerdict(page *servicePage, address *ServiceCheckAddress, err error) serviceVerdict {
+	if googleSorry(page) {
+		return blocked("", "Google asks for a CAPTCHA")
+	}
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	if page.code != http.StatusOK {
+		return unexpected(page)
+	}
+	return byAddress(page, address, err, geminiCountries)
+}
+
+// byAddress is available where the service lists the country of address, blocked elsewhere, with
+// the country Google's page is served for when it is another.
+func byAddress(google *servicePage, address *ServiceCheckAddress, err error, offered map[string]bool) serviceVerdict {
+	if address == nil || address.CountryCode == "" {
+		if err == nil {
+			err = E.New("the address's country is not known")
+		}
+		return failed(err)
+	}
+	verdict := byList(address.CountryCode, offered)
+	if verdict.status == ServiceStatus_SERVICE_STATUS_AVAILABLE {
+		if region := googleRegion(google); region != "" && region != address.CountryCode {
+			verdict.detail = "Google places the address in " + region
+		}
+	}
+	return verdict
+}
+
+// checkAntigravity opens Antigravity's site, and goes by the country of the address the services
+// see and Google's list of where Antigravity is offered.
+func checkAntigravity(ctx context.Context, c *serviceClient) serviceVerdict {
+	site, err := c.get(ctx, "https://antigravity.google/", true)
+	if err != nil {
+		return failed(err)
+	}
+	google, googleErr := c.googlePage(ctx)
+	address, err := c.exitAddress(ctx)
+	return antigravityVerdict(site, google, googleErr, address, err)
+}
+
+func antigravityVerdict(site, google *servicePage, googleErr error, address *ServiceCheckAddress, err error) serviceVerdict {
+	if verdict, ok := refused(site); ok {
+		return verdict
+	}
+	if site.code != http.StatusOK {
+		return unexpected(site)
+	}
+	if googleErr != nil {
+		// only the note on Google's own country is missing
+		google = &servicePage{}
+	}
+	return byAddress(google, address, err, antigravityCountries)
+}
+
+var (
+	grokRegion      = regexp.MustCompile(`countryCode\\?"\s*:\s*\\?"([A-Z]{2})`)
+	grokUnavailable = regexp.MustCompile(`(?i)(?:not|isn't|is not) (?:yet |currently )?available in your (?:country|region|location)`)
+)
+
+// checkGrok reads the country grok.com is served for, and whether it says Grok is not offered.
+func checkGrok(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://grok.com/", true)
+	if err != nil {
+		return failed(err)
+	}
+	return grokVerdict(page)
+}
+
+func grokVerdict(page *servicePage) serviceVerdict {
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	region := page.find(grokRegion)
+	switch {
+	case page.matches(grokUnavailable, page.body):
+		return blocked(region, "not offered in this region")
+	case page.code == http.StatusOK && region != "":
+		return byRegion(region)
+	}
+	return unexpected(page)
+}
+
+var bingRegion = regexp.MustCompile(`Region:"([A-Z]{2})"`)
+
+// checkCopilot opens Copilot, and reads the region Bing, whose services it shares, puts the address
+// in.
+func checkCopilot(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://copilot.microsoft.com/", true)
+	if err != nil {
+		return failed(err)
+	}
+	region := ""
+	if bing, err := c.get(ctx, "https://www.bing.com/search?q=hiddify", true); err == nil {
+		region = bing.find(bingRegion)
+	}
+	return copilotVerdict(page, region)
+}
+
+func copilotVerdict(page *servicePage, region string) serviceVerdict {
+	if verdict, ok := refused(page); ok {
+		verdict.region = region
+		return verdict
+	}
+	if page.code != http.StatusOK {
+		return unexpected(page)
+	}
+	return byRegion(region)
+}
+
+var (
+	netflixPathRegion    = regexp.MustCompile(`^/([a-z]{2})(?:-[a-z]{2})?/title/`)
+	netflixRequestRegion = regexp.MustCompile(`"requestCountry":\{"id":"([A-Z]{2})"`)
+)
+
+// checkNetflix opens a Netflix original, offered wherever Netflix is, and a licensed title,
+// offered only where Netflix takes the address for a home: the region is in the path it redirects
+// to.
+func checkNetflix(ctx context.Context, c *serviceClient) serviceVerdict {
+	original, err := c.get(ctx, "https://www.netflix.com/title/81280792", true)
+	if err != nil {
+		return failed(err)
+	}
+	licensed, err := c.get(ctx, "https://www.netflix.com/title/70143836", true)
+	if err != nil {
+		return failed(err)
+	}
+	return netflixVerdict(original, licensed)
+}
+
+func netflixRegion(page *servicePage) string {
+	if page.final != nil {
+		if region := page.findIn(netflixPathRegion, page.final.Path); region != "" {
+			return region
+		}
+	}
+	if region := page.find(netflixRequestRegion); region != "" {
+		return region
+	}
+	if page.code == http.StatusOK && page.final != nil && strings.HasPrefix(page.final.Path, "/title/") {
+		page.keep(page.final.Path)
+		return "US"
+	}
+	return ""
+}
+
+func netflixVerdict(original, licensed *servicePage) serviceVerdict {
+	region := netflixRegion(original)
+	switch {
+	case original.code == http.StatusForbidden:
+		return blocked(region, "Netflix refuses the address")
+	case original.code == http.StatusNotFound:
+		return blocked(region, "not available")
+	case original.code != http.StatusOK:
+		return unexpected(original)
+	case licensed.code == http.StatusOK:
+		return available(region)
+	}
+	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_PARTIAL, region: strings.ToUpper(region), detail: "originals only"}
+}
+
+var (
+	youtubeCountry = regexp.MustCompile(`"countryCode":"([A-Z]{2})"`)
+	youtubeGL      = regexp.MustCompile(`"INNERTUBE_CONTEXT_GL":"([A-Z]{2})"`)
+)
+
+// checkYouTubePremium reads the Premium page, which says when Premium is not offered.
+func checkYouTubePremium(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.youtube.com/premium", true, "Cookie", "SOCS=CAI; CONSENT=YES+")
+	if err != nil {
+		return failed(err)
+	}
+	return youtubePremiumVerdict(page)
+}
+
+func youtubePremiumVerdict(page *servicePage) serviceVerdict {
+	// the page's own country; the context's is US where the page does not know
+	region := page.find(youtubeCountry)
+	switch {
+	case page.has("www.google.cn"):
+		return blocked("CN", "not available")
+	case googleSorry(page):
+		return blocked(region, "Google asks for a CAPTCHA")
+	case page.has("Premium is not available in your country"):
+		return blocked(region, "not available")
+	case page.code == http.StatusOK && (region != "" || page.has("ad-free")):
+		if region == "" {
+			region = page.find(youtubeGL)
+		}
+		return available(region)
+	}
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	return unexpected(page)
+}
+
+var spotifyRegion = regexp.MustCompile(`^/([a-z]{2})(?:-[a-z]{2})?/premium`)
+
+// checkSpotify reads the country Spotify's site redirects to.
+func checkSpotify(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.spotify.com/premium/", false)
+	if err != nil {
+		return failed(err)
+	}
+	return spotifyVerdict(page)
+}
+
+func spotifyVerdict(page *servicePage) serviceVerdict {
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	if location, err := url.Parse(page.location); err == nil && page.location != "" {
+		if region := page.findIn(spotifyRegion, location.Path); region != "" {
+			return byRegion(region)
+		}
+	}
+	return unexpected(page)
+}
+
+var primeVideoTerritory = regexp.MustCompile(`"currentTerritory":"([A-Z]{2})"`)
+
+// checkPrimeVideo reads the territory Prime Video's page is for.
+func checkPrimeVideo(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.primevideo.com/", true)
+	if err != nil {
+		return failed(err)
+	}
+	return primeVideoVerdict(page)
+}
+
+func primeVideoVerdict(page *servicePage) serviceVerdict {
+	switch region := page.find(primeVideoTerritory); {
+	case page.has(`"isServiceRestricted":true`) || page.has(`isServiceRestricted\":true`):
+		return blocked(region, "not available")
+	case region != "":
+		return available(region)
+	}
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	return unexpected(page)
+}
+
+var tiktokRegion = regexp.MustCompile(`"region":"([A-Z]{2})"`)
+
+// checkTikTok reads the region TikTok's page is for.
+func checkTikTok(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.tiktok.com/", true)
+	if err != nil {
+		return failed(err)
+	}
+	return tiktokVerdict(page)
+}
+
+func tiktokVerdict(page *servicePage) serviceVerdict {
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	if region := page.find(tiktokRegion); region != "" {
+		return available(region)
+	}
+	return unexpected(page)
+}
+
+// checkGoogleSearch searches, as Google sends an address it takes for a bot to a CAPTCHA.
+func checkGoogleSearch(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.google.com/search?q=hiddify", false, "Cookie", "SOCS=CAI")
+	if err != nil {
+		return failed(err)
+	}
+	return googleSearchVerdict(page)
+}
+
+func googleSearchVerdict(page *servicePage) serviceVerdict {
+	switch {
+	case googleSorry(page):
+		return blocked("", "Google asks for a CAPTCHA")
+	case page.code == http.StatusOK:
+		return available("")
+	}
+	return unexpected(page)
+}
+
+// checkWikipediaEditing opens an edit page, which says when edits from the address are blocked,
+// as Wikipedia blocks open proxies and hosting networks.
+func checkWikipediaEditing(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://en.wikipedia.org/w/index.php?title=Wikipedia:Sandbox&action=edit", true)
+	if err != nil {
+		return failed(err)
+	}
+	return wikipediaVerdict(page)
+}
+
+func wikipediaVerdict(page *servicePage) serviceVerdict {
+	switch {
+	case page.has("blockedtext"):
+		return blocked("", "editing blocked")
+	case page.has(`id="wpTextbox1"`):
+		return available("")
+	}
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	return unexpected(page)
+}
+
+var (
+	steamCountry     = regexp.MustCompile(`g_strCountryCode\s*=\s*"([A-Z]{2})"`)
+	steamCountryJSON = regexp.MustCompile(`"countrycode":"([A-Z]{2})"`)
+)
+
+// checkSteam reads the country Steam's store prices for.
+func checkSteam(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://store.steampowered.com/", true)
+	if err != nil {
+		return failed(err)
+	}
+	return steamVerdict(page)
+}
+
+func steamVerdict(page *servicePage) serviceVerdict {
+	if verdict, ok := refused(page); ok {
+		return verdict
+	}
+	region := page.find(steamCountry)
+	if region == "" {
+		region = page.find(steamCountryJSON)
+	}
+	if page.code == http.StatusOK && region != "" {
+		return available(region)
+	}
+	return unexpected(page)
+}
+
+const (
+	ipquerySource    = "ipquery.io"
+	cloudflareSource = "cloudflare.com"
+)
+
+// where the address the services see is looked up, and where Cloudflare tells its country
+var (
+	ipqueryURL      = "https://api.ipquery.io/?format=json"
+	addressTraceURL = "https://www.cloudflare.com/cdn-cgi/trace"
+)
+
+// exitAddress is the address the services see, looked up once a run: ipquery.io, or the country
+// Cloudflare places it in when ipquery.io does not answer. Each check gets its own copy of the
+// requests' steps.
+func (c *serviceClient) exitAddress(ctx context.Context) (*ServiceCheckAddress, error) {
+	run := c.run
+	if run == nil {
+		run = &serviceRun{}
+	}
+	run.exitOnce.Do(func() {
+		fetch := &serviceClient{transport: c.transport, jar: c.jar}
+		run.exit, run.exitErr = lookUpAddress(ctx, fetch)
+		run.exitSteps = fetch.takeSteps()
+	})
+	for _, step := range run.exitSteps {
+		c.addStep(proto.Clone(step).(*ServiceCheckStep))
+	}
+	if run.exit == nil {
+		return nil, run.exitErr
+	}
+	// with the error of ipquery.io when only Cloudflare told
+	return proto.Clone(run.exit).(*ServiceCheckAddress), run.exitErr
+}
+
+var traceIP = regexp.MustCompile(`(?m)^ip=(\S+)$`)
+
+// lookUpAddress asks ipquery.io about the address the services see; if it does not answer, the
+// address is what Cloudflare tells, with the error of ipquery.io.
+func lookUpAddress(ctx context.Context, c *serviceClient) (*ServiceCheckAddress, error) {
+	page, err := c.get(ctx, ipqueryURL, false, "Accept", "application/json")
+	if err == nil {
+		var address *ServiceCheckAddress
+		if address, err = parseIPQuery(page); err == nil {
+			return address, nil
+		}
+	}
+	trace, traceErr := c.get(ctx, addressTraceURL, false)
+	if traceErr != nil {
+		return nil, err
+	}
+	address := &ServiceCheckAddress{Ip: trace.find(traceIP), CountryCode: trace.find(traceLocation), Source: cloudflareSource}
+	if address.CountryCode == "" || address.CountryCode == "XX" || address.CountryCode == "T1" {
+		return nil, err
+	}
+	return address, err
+}
+
+// parseIPQuery reads what ipquery.io knows of the address.
+func parseIPQuery(page *servicePage) (*ServiceCheckAddress, error) {
+	var answer struct {
+		IP  string `json:"ip"`
+		ISP struct {
+			ASN string `json:"asn"`
+			Org string `json:"org"`
+			ISP string `json:"isp"`
+		} `json:"isp"`
+		Location struct {
+			Country     string  `json:"country"`
+			CountryCode string  `json:"country_code"`
+			State       string  `json:"state"`
+			City        string  `json:"city"`
+			Timezone    string  `json:"timezone"`
+			Latitude    float64 `json:"latitude"`
+			Longitude   float64 `json:"longitude"`
+		} `json:"location"`
+		Risk struct {
+			Mobile     bool `json:"is_mobile"`
+			VPN        bool `json:"is_vpn"`
+			Tor        bool `json:"is_tor"`
+			Proxy      bool `json:"is_proxy"`
+			Datacenter bool `json:"is_datacenter"`
+			Score      int  `json:"risk_score"`
+		} `json:"risk"`
+	}
+	if page.code != http.StatusOK {
+		return nil, E.New("ipquery.io answered HTTP ", page.code)
+	}
+	if err := json.Unmarshal([]byte(page.body), &answer); err != nil || answer.IP == "" {
+		return nil, E.New("ipquery.io answered something else than its JSON")
+	}
+	page.keep(`"ip":"` + answer.IP + `"`)
+	return &ServiceCheckAddress{
+		Ip:          answer.IP,
+		CountryCode: strings.ToUpper(answer.Location.CountryCode),
+		Country:     answer.Location.Country,
+		Region:      answer.Location.State,
+		City:        answer.Location.City,
+		Asn:         answer.ISP.ASN,
+		Org:         answer.ISP.Org,
+		Isp:         answer.ISP.ISP,
+		Timezone:    answer.Location.Timezone,
+		Latitude:    answer.Location.Latitude,
+		Longitude:   answer.Location.Longitude,
+		Datacenter:  answer.Risk.Datacenter,
+		Vpn:         answer.Risk.VPN,
+		Proxy:       answer.Risk.Proxy,
+		Tor:         answer.Risk.Tor,
+		Mobile:      answer.Risk.Mobile,
+		RiskScore:   int32(answer.Risk.Score),
+		Source:      ipquerySource,
+	}, nil
+}
+
+// checkIPType looks the address up, whether it belongs to a datacenter, a VPN, a proxy or Tor,
+// which is what makes sites turn it away.
+func checkIPType(ctx context.Context, c *serviceClient) serviceVerdict {
+	address, err := c.exitAddress(ctx)
+	return ipTypeVerdict(address, err)
+}
+
+func ipTypeVerdict(address *ServiceCheckAddress, err error) serviceVerdict {
+	if address == nil {
+		return failed(err)
+	}
+	if address.Source != ipquerySource {
+		// the country alone: nothing of the address's kind
+		if err == nil {
+			err = E.New("only the country is known")
+		}
+		verdict := failed(err)
+		verdict.region, verdict.address = address.CountryCode, address
+		return verdict
+	}
+	var kinds []string
+	for _, kind := range []struct {
+		is   bool
+		name string
+	}{
+		{address.Datacenter, "datacenter"},
+		{address.Vpn, "vpn"},
+		{address.Proxy, "proxy"},
+		{address.Tor, "tor"},
+		{address.Mobile, "mobile"},
+	} {
+		if kind.is {
+			kinds = append(kinds, kind.name)
+		}
+	}
+	if len(kinds) == 0 {
+		kinds = append(kinds, "residential")
+	}
+	detail := strings.Join(kinds, ", ") + fmt.Sprintf(" · risk %d", address.RiskScore)
+	if network := strings.TrimSpace(address.Asn + " " + address.Org); network != "" {
+		detail += " · " + network
+	}
+	verdict := serviceVerdict{status: ServiceStatus_SERVICE_STATUS_AVAILABLE, region: address.CountryCode, detail: detail, address: address}
+	if address.Datacenter || address.Vpn || address.Proxy || address.Tor {
+		verdict.status = ServiceStatus_SERVICE_STATUS_PARTIAL
+	}
+	return verdict
+}
+
+// geminiCountries are where Google offers the Gemini web app, from
+// support.google.com/gemini/answer/13575153 (2026-12); mainland China only to Workspace.
+var geminiCountries = countries(`AD AE AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BZ
+CA CC CD CF CG CH CI CK CL CM CO CR CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR
+GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IS IT JE JM JO JP
+KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT
+MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RW
+SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG
+UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW`)
+
+// antigravityCountries are where Google offers Antigravity, from antigravity.google/docs/faq
+// (2026-12).
+var antigravityCountries = countries(`AE AG AI AL AM AO AQ AR AS AT AU AW AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BZ
+CA CC CD CF CG CH CI CK CL CM CO CR CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR
+GA GB GD GE GG GH GI GL GM GN GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IS IT JE JM JO JP
+KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA ME MG MH MK ML MN MO MP MR MS MT MU MV MW MX
+MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PG PH PK PL PM PN PR PS PT PW PY QA RO RS RW SA SB SC SD SE
+SG SH SI SK SL SN SO SR SS ST SV SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VC VE VG VI
+VN VU WF WS XK YE ZA ZM ZW`)

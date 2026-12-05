@@ -52,6 +52,7 @@ const (
 	Core_ExportDiagnostics_FullMethodName     = "/hcore.Core/ExportDiagnostics"
 	Core_FetchUrl_FullMethodName              = "/hcore.Core/FetchUrl"
 	Core_StartDeepSearch_FullMethodName       = "/hcore.Core/StartDeepSearch"
+	Core_CheckServices_FullMethodName         = "/hcore.Core/CheckServices"
 )
 
 // CoreClient is the client API for Core service.
@@ -67,7 +68,7 @@ type CoreClient interface {
 	Setup(ctx context.Context, in *SetupRequest, opts ...grpc.CallOption) (*hcommon.Response, error)
 	Parse(ctx context.Context, in *ParseRequest, opts ...grpc.CallOption) (*ParseResponse, error)
 	ChangeHiddifySettings(ctx context.Context, in *ChangeHiddifySettingsRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
-	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Stop(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Restart(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
@@ -117,6 +118,10 @@ type CoreClient interface {
 	// time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the
 	// user first.
 	StartDeepSearch(ctx context.Context, in *DeepSearchRequest, opts ...grpc.CallOption) (*hcommon.Response, error)
+	// Checks, through one proxy, whether services such as ChatGPT, Netflix or Google Search work and
+	// in which region they place it. Runs only when asked, for one proxy at a time (a group: the
+	// proxy it uses now). The report comes again as each service answers, the last one with done.
+	CheckServices(ctx context.Context, in *ServiceCheckRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ServiceCheckReport], error)
 }
 
 type coreClient struct {
@@ -501,6 +506,25 @@ func (c *coreClient) StartDeepSearch(ctx context.Context, in *DeepSearchRequest,
 	return out, nil
 }
 
+func (c *coreClient) CheckServices(ctx context.Context, in *ServiceCheckRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ServiceCheckReport], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[6], Core_CheckServices_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ServiceCheckRequest, ServiceCheckReport]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_CheckServicesClient = grpc.ServerStreamingClient[ServiceCheckReport]
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -514,7 +538,7 @@ type CoreServer interface {
 	Setup(context.Context, *SetupRequest) (*hcommon.Response, error)
 	Parse(context.Context, *ParseRequest) (*ParseResponse, error)
 	ChangeHiddifySettings(context.Context, *ChangeHiddifySettingsRequest) (*CoreInfoResponse, error)
-	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(context.Context, *StartRequest) (*CoreInfoResponse, error)
 	Stop(context.Context, *hcommon.Empty) (*CoreInfoResponse, error)
 	Restart(context.Context, *StartRequest) (*CoreInfoResponse, error)
@@ -564,6 +588,10 @@ type CoreServer interface {
 	// time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the
 	// user first.
 	StartDeepSearch(context.Context, *DeepSearchRequest) (*hcommon.Response, error)
+	// Checks, through one proxy, whether services such as ChatGPT, Netflix or Google Search work and
+	// in which region they place it. Runs only when asked, for one proxy at a time (a group: the
+	// proxy it uses now). The report comes again as each service answers, the last one with done.
+	CheckServices(*ServiceCheckRequest, grpc.ServerStreamingServer[ServiceCheckReport]) error
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -669,6 +697,9 @@ func (UnimplementedCoreServer) FetchUrl(context.Context, *FetchUrlRequest) (*Fet
 }
 func (UnimplementedCoreServer) StartDeepSearch(context.Context, *DeepSearchRequest) (*hcommon.Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StartDeepSearch not implemented")
+}
+func (UnimplementedCoreServer) CheckServices(*ServiceCheckRequest, grpc.ServerStreamingServer[ServiceCheckReport]) error {
+	return status.Errorf(codes.Unimplemented, "method CheckServices not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1225,6 +1256,17 @@ func _Core_StartDeepSearch_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_CheckServices_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ServiceCheckRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CoreServer).CheckServices(m, &grpc.GenericServerStream[ServiceCheckRequest, ServiceCheckReport]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_CheckServicesServer = grpc.ServerStreamingServer[ServiceCheckReport]
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1366,6 +1408,11 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "EnsureAdminBgService",
 			Handler:       _Core_EnsureAdminBgService_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "CheckServices",
+			Handler:       _Core_CheckServices_Handler,
 			ServerStreams: true,
 		},
 	},

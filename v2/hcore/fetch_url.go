@@ -93,6 +93,8 @@ var fetchURLTransport http.RoundTripper = chromeTransport{}
 type chromeTransport struct {
 	// nil for the system's roots with the bundled ones
 	rootCAs *x509.CertPool
+	// how to reach the server; nil dials it directly
+	dial func(ctx context.Context, address string) (net.Conn, error)
 }
 
 var (
@@ -133,8 +135,14 @@ func (t chromeTransport) RoundTrip(request *http.Request) (*http.Response, error
 		port = map[string]string{"http": "80", "https": "443"}[request.URL.Scheme]
 	}
 
-	dialer := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	dial := t.dial
+	if dial == nil {
+		dialer := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+		dial = func(ctx context.Context, address string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "tcp", address)
+		}
+	}
+	conn, err := dial(ctx, net.JoinHostPort(host, port))
 	if err != nil {
 		return nil, err
 	}

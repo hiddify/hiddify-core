@@ -1,0 +1,378 @@
+package hcore
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+)
+
+// at is an address in country.
+func at(country string) *ServiceCheckAddress {
+	return &ServiceCheckAddress{Ip: "62.210.91.10", CountryCode: country, Source: ipquerySource}
+}
+
+func page(code int, body string) *servicePage {
+	return &servicePage{code: code, body: body, final: &url.URL{Path: "/"}}
+}
+
+func TestServiceVerdicts(t *testing.T) {
+	const (
+		available = ServiceStatus_SERVICE_STATUS_AVAILABLE
+		partial   = ServiceStatus_SERVICE_STATUS_PARTIAL
+		blocked   = ServiceStatus_SERVICE_STATUS_BLOCKED
+		unknown   = ServiceStatus_SERVICE_STATUS_UNKNOWN
+		failed    = ServiceStatus_SERVICE_STATUS_FAILED
+	)
+	netflix := func(code int, path string) *servicePage {
+		return &servicePage{code: code, final: &url.URL{Path: path}}
+	}
+	cases := []struct {
+		name   string
+		got    serviceVerdict
+		status ServiceStatus
+		region string
+	}{
+		{"chatgpt available", chatGPTVerdict("DE", nil, page(200, `{"cookie_consent_required": true}`), nil), available, "DE"},
+		{"chatgpt unsupported", chatGPTVerdict("IR", nil, page(403, `{"error":{"code":"unsupported_country"}}`), nil), blocked, "IR"},
+		{"chatgpt sanctioned by trace", chatGPTVerdict("RU", nil, nil, errors.New("timeout")), blocked, "RU"},
+		{"chatgpt unreachable", chatGPTVerdict("", errors.New("reset"), nil, errors.New("reset")), failed, ""},
+		{"claude redirected away", claudeVerdict("CN", nil, &servicePage{code: 307, location: "https://www.anthropic.com/app-unavailable-in-region"}, nil), blocked, "CN"},
+		{"claude by trace", claudeVerdict("US", nil, page(403, "challenge"), nil), available, "US"},
+		// the page's flag 45631641 is false in France too, where Gemini is offered: only the country counts
+		{"gemini offered", geminiVerdict(page(200, `\"45631641\":false ,2,1,200,"FRA"`), at("FR"), nil), available, "FR"},
+		// Google serves a French exit its page for Iran, while Gemini works there
+		{"gemini by the address, not Google's guess", geminiVerdict(page(200, `,2,1,200,"IRN"`), at("FR"), nil), available, "FR"},
+		{"gemini hong kong", geminiVerdict(page(200, ""), at("HK"), nil), available, "HK"},
+		{"gemini not offered", geminiVerdict(page(200, `,2,1,200,"IRN"`), at("IR"), nil), blocked, "IR"},
+		{"gemini china", geminiVerdict(page(200, ""), at("CN"), nil), blocked, "CN"},
+		{"gemini captcha", geminiVerdict(&servicePage{code: 429, final: &url.URL{Path: "/sorry/index"}}, at("FR"), nil), blocked, ""},
+		{"gemini address unknown", geminiVerdict(page(200, ""), nil, errors.New("reset")), failed, ""},
+		{"grok", grokVerdict(page(200, `{\"initialData\":{\"countryCode\":\"FR\"}}`)), available, "FR"},
+		{"grok sanctioned", grokVerdict(page(200, `{"countryCode":"RU"}`)), blocked, "RU"},
+		{"grok says not available", grokVerdict(page(200, `{"countryCode":"XY"} Grok is not available in your country`)), blocked, "XY"},
+		{"grok challenge", grokVerdict(&servicePage{code: 403, header: http.Header{"Cf-Mitigated": {"challenge"}}}), unknown, ""},
+		{"grok changed", grokVerdict(page(200, "<html>")), unknown, ""},
+		{"antigravity", antigravityVerdict(page(200, ""), page(200, `,2,1,200,"DEU"`), nil, at("DE"), nil), available, "DE"},
+		{"antigravity by the address, not Google's guess", antigravityVerdict(page(200, ""), page(200, `,2,1,200,"IRN"`), nil, at("FR"), nil), available, "FR"},
+		{"antigravity moldova", antigravityVerdict(page(200, ""), page(200, ""), nil, at("MD"), nil), blocked, "MD"},
+		{"antigravity iran", antigravityVerdict(page(200, ""), page(200, ""), nil, at("IR"), nil), blocked, "IR"},
+		{"antigravity site refused", antigravityVerdict(page(403, ""), page(200, ""), nil, at("DE"), nil), blocked, ""},
+		{"antigravity without google's page", antigravityVerdict(page(200, ""), nil, errors.New("reset"), at("DE"), nil), available, "DE"},
+		{"antigravity address unknown", antigravityVerdict(page(200, ""), page(200, ""), nil, nil, errors.New("reset")), failed, ""},
+		{"copilot", copilotVerdict(page(200, ""), "US"), available, "US"},
+		{"copilot sanctioned", copilotVerdict(page(200, ""), "CN"), blocked, "CN"},
+		{"copilot refused", copilotVerdict(page(451, ""), "US"), blocked, "US"},
+		{"netflix full", netflixVerdict(netflix(200, "/de-en/title/81280792"), netflix(200, "/de-en/title/70143836")), available, "DE"},
+		{"netflix us", netflixVerdict(netflix(200, "/title/81280792"), netflix(200, "/title/70143836")), available, "US"},
+		{"netflix originals", netflixVerdict(netflix(200, "/jp/title/81280792"), netflix(404, "/jp/title/70143836")), partial, "JP"},
+		{"netflix none", netflixVerdict(netflix(404, "/title/81280792"), netflix(404, "/title/70143836")), blocked, ""},
+		{"netflix proxy", netflixVerdict(netflix(403, "/title/81280792"), netflix(403, "/title/70143836")), blocked, ""},
+		{"youtube premium", youtubePremiumVerdict(page(200, `"INNERTUBE_CONTEXT_GL":"US","countryCode":"US"`)), available, "US"},
+		{"youtube no premium", youtubePremiumVerdict(page(200, `"countryCode":"RU" Premium is not available in your country`)), blocked, "RU"},
+		{"youtube no premium, region unknown", youtubePremiumVerdict(page(200, `"INNERTUBE_CONTEXT_GL":"US" YouTube Premium is not available in your country`)), blocked, ""},
+		{"youtube china", youtubePremiumVerdict(page(200, `https://www.google.cn/`)), blocked, "CN"},
+		{"spotify", spotifyVerdict(&servicePage{code: 302, location: "https://www.spotify.com/de/premium/"}), available, "DE"},
+		{"spotify locale", spotifyVerdict(&servicePage{code: 302, location: "/hk-en/premium/"}), blocked, "HK"},
+		{"spotify other", spotifyVerdict(page(200, "")), unknown, ""},
+		{"prime video", primeVideoVerdict(page(200, `{"currentTerritory":"DE"}`)), available, "DE"},
+		{"prime video restricted", primeVideoVerdict(page(200, `{"isServiceRestricted":true}`)), blocked, ""},
+		{"prime video changed", primeVideoVerdict(page(200, `<html>`)), unknown, ""},
+		{"tiktok", tiktokVerdict(page(200, `{"region":"US"}`)), available, "US"},
+		{"tiktok refused", tiktokVerdict(page(403, ``)), blocked, ""},
+		{"google", googleSearchVerdict(page(200, "")), available, ""},
+		{"google captcha", googleSearchVerdict(&servicePage{code: 302, location: "https://www.google.com/sorry/index?continue="}), blocked, ""},
+		{"wikipedia open", wikipediaVerdict(page(200, `<textarea id="wpTextbox1">`)), available, ""},
+		{"wikipedia blocked", wikipediaVerdict(page(200, `<div class="blockedtext-range"><textarea id="wpTextbox1" readonly>`)), blocked, ""},
+		{"steam", steamVerdict(page(200, `g_strCountryCode = "US";`)), available, "US"},
+		{"steam json", steamVerdict(page(200, `{"countrycode":"DE"}`)), available, "DE"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.status, tc.got.status, tc.got.detail)
+			require.Equal(t, tc.region, tc.got.region)
+		})
+	}
+}
+
+func TestIPTypeVerdict(t *testing.T) {
+	scaleway, err := parseIPQuery(page(200, `{"ip":"62.210.91.10","isp":{"asn":"AS12876","org":"Scaleway SAS","isp":"Scaleway SAS"},"location":{"country":"France","country_code":"fr","city":"Paris","state":"Île-de-France","zipcode":"","latitude":48.86,"longitude":2.33,"timezone":"Europe/Paris","localtime":"2026-12-05T15:28:37"},"risk":{"is_mobile":false,"is_vpn":false,"is_tor":false,"is_proxy":false,"is_datacenter":true,"risk_score":0}}`))
+	require.NoError(t, err)
+	require.Equal(t, &ServiceCheckAddress{
+		Ip: "62.210.91.10", CountryCode: "FR", Country: "France", Region: "Île-de-France", City: "Paris",
+		Asn: "AS12876", Org: "Scaleway SAS", Isp: "Scaleway SAS", Timezone: "Europe/Paris", Latitude: 48.86, Longitude: 2.33,
+		Datacenter: true, Source: ipquerySource,
+	}, scaleway)
+	datacenter := ipTypeVerdict(scaleway, nil)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_PARTIAL, datacenter.status)
+	require.Equal(t, "FR", datacenter.region)
+	require.Same(t, scaleway, datacenter.address)
+	require.Equal(t, "datacenter · risk 0 · AS12876 Scaleway SAS", datacenter.detail)
+
+	home, err := parseIPQuery(page(200, `{"ip":"5.5.5.5","location":{"country_code":"DE"},"risk":{"risk_score":3}}`))
+	require.NoError(t, err)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, ipTypeVerdict(home, nil).status)
+	require.Equal(t, "residential · risk 3", ipTypeVerdict(home, nil).detail)
+
+	_, err = parseIPQuery(page(200, `not json`))
+	require.Error(t, err)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_FAILED, ipTypeVerdict(nil, errors.New("reset")).status)
+	// Cloudflare told the country only
+	countryOnly := ipTypeVerdict(&ServiceCheckAddress{Ip: "1.2.3.4", CountryCode: "FR", Source: cloudflareSource}, errors.New("ipquery.io answered HTTP 502"))
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_FAILED, countryOnly.status)
+	require.Equal(t, "FR", countryOnly.region)
+}
+
+// serviceTestTransport takes every request, whatever its host, to server, which holds a
+// certificate for example.com.
+func serviceTestTransport(t *testing.T, handler http.HandlerFunc) (http.RoundTripper, *int) {
+	server := httptest.NewTLSServer(handler)
+	t.Cleanup(server.Close)
+	dials := new(int)
+	var lock sync.Mutex
+	return chromeTransport{
+		rootCAs: server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs,
+		dial: func(ctx context.Context, address string) (net.Conn, error) {
+			lock.Lock()
+			*dials++
+			lock.Unlock()
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, "tcp", server.Listener.Addr().String())
+		},
+	}, dials
+}
+
+func TestServiceClientThroughDialer(t *testing.T) {
+	transport, dials := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/start":
+			http.SetCookie(w, &http.Cookie{Name: "seen", Value: "1"})
+			http.Redirect(w, r, "/us-en/end", http.StatusFound)
+		case "/us-en/end":
+			cookie, _ := r.Cookie("seen")
+			if cookie == nil || r.Header.Get("User-Agent") != serviceCheckAgent {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte("ok"))
+		}
+	})
+	client := &serviceClient{transport: transport}
+	client.jar, _ = newServiceJar()
+
+	followed, err := client.get(context.Background(), "https://example.com/start", true)
+	require.NoError(t, err)
+	require.Equal(t, 200, followed.code)
+	require.Equal(t, "ok", followed.body)
+	require.Equal(t, "/us-en/end", followed.final.Path)
+
+	first, err := client.get(context.Background(), "https://example.com/start", false)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusFound, first.code)
+	require.Equal(t, "/us-en/end", first.location)
+	require.Equal(t, 3, *dials)
+}
+
+func TestRunServiceChecks(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.URL.Path))
+	})
+	probe := func(id, path string, verdict serviceVerdict) serviceProbe {
+		return serviceProbe{id, ServiceCategory_SERVICE_CATEGORY_AI, "about " + id, func(ctx context.Context, c *serviceClient) serviceVerdict {
+			page, err := c.get(ctx, "https://example.com"+path, false)
+			if err != nil || page.body != path {
+				return failed(errors.New("wrong page"))
+			}
+			return verdict
+		}}
+	}
+	probes := []serviceProbe{
+		probe("a", "/a", serviceVerdict{status: ServiceStatus_SERVICE_STATUS_AVAILABLE, region: "de"}),
+		probe("b", "/b", serviceVerdict{status: ServiceStatus_SERVICE_STATUS_BLOCKED, address: &ServiceCheckAddress{Ip: "1.2.3.4", Source: ipquerySource}}),
+		{"c", ServiceCategory_SERVICE_CATEGORY_SOCIAL, "", func(context.Context, *serviceClient) serviceVerdict { panic("boom") }},
+	}
+	var reports []*ServiceCheckReport
+	err := runServiceChecks(context.Background(), "proxy", probes, transport, func(report *ServiceCheckReport) error {
+		reports = append(reports, report)
+		return nil
+	})
+	require.NoError(t, err)
+	require.Len(t, reports, 4)
+	require.False(t, reports[0].Done)
+	for _, result := range reports[0].Results {
+		require.Equal(t, ServiceStatus_SERVICE_STATUS_CHECKING, result.Status)
+		require.Empty(t, result.Steps)
+	}
+	require.Equal(t, "about a", reports[0].Results[0].About)
+	last := reports[3]
+	require.True(t, last.Done)
+	require.Equal(t, "proxy", last.Tag)
+	require.Equal(t, "1.2.3.4", last.Ip)
+	require.Equal(t, "1.2.3.4", last.Address.Ip)
+	require.Equal(t, []string{"a", "b", "c"}, []string{last.Results[0].Id, last.Results[1].Id, last.Results[2].Id})
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, last.Results[0].Status)
+	require.Equal(t, "DE", last.Results[0].Region)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_BLOCKED, last.Results[1].Status)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_UNKNOWN, last.Results[2].Status)
+	// each check shows the requests it made
+	require.Len(t, last.Results[0].Steps, 1)
+	require.Equal(t, "https://example.com/a", last.Results[0].Steps[0].Url)
+	require.EqualValues(t, 200, last.Results[0].Steps[0].Code)
+	require.Empty(t, last.Results[2].Steps)
+	for _, report := range reports[1:3] {
+		require.False(t, report.Done)
+	}
+}
+
+func TestRunServiceChecksStopsWhenTheAppLeaves(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {})
+	ctx, cancel := context.WithCancel(context.Background())
+	release := make(chan struct{})
+	probes := []serviceProbe{{"slow", ServiceCategory_SERVICE_CATEGORY_AI, "", func(ctx context.Context, _ *serviceClient) serviceVerdict {
+		<-release
+		return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_AVAILABLE}
+	}}}
+	sent := 0
+	err := runServiceChecks(ctx, "proxy", probes, transport, func(*ServiceCheckReport) error {
+		sent++
+		cancel()
+		return nil
+	})
+	close(release)
+	require.Error(t, err)
+	require.Equal(t, 1, sent)
+}
+
+// TestServiceChecksLive asks the real services, directly: HIDDIFY_SERVICE_CHECK_E2E=1.
+func TestServiceChecksLive(t *testing.T) {
+	if os.Getenv("HIDDIFY_SERVICE_CHECK_E2E") == "" {
+		t.Skip("set HIDDIFY_SERVICE_CHECK_E2E=1 to ask the real services")
+	}
+	var last *ServiceCheckReport
+	err := runServiceChecks(context.Background(), "direct", serviceProbes, chromeTransport{}, func(report *ServiceCheckReport) error {
+		last = report
+		return nil
+	})
+	require.NoError(t, err)
+	require.True(t, last.Done)
+	for _, result := range last.Results {
+		t.Logf("%-18s %-26s %-3s %s", result.Id, result.Status, result.Region, result.Detail)
+		for _, step := range result.Steps {
+			t.Logf("    %d %s %dms %v %s", step.Code, step.Url, step.DurationMs, step.Found, step.Error)
+		}
+		require.NotEqual(t, ServiceStatus_SERVICE_STATUS_CHECKING, result.Status)
+	}
+	t.Logf("ip %s", last.Ip)
+}
+
+func TestServiceCheckSteps(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/start":
+			http.Redirect(w, r, "/fr-en/title/81280792", http.StatusFound)
+		case "/fr-en/title/81280792":
+			w.Header().Set("Server", "envoy")
+			_, _ = w.Write([]byte(`<html>"requestCountry":{"id":"FR"}</html>`))
+		case "/json":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte("{\n  \"ip\": \"1.2.3.4\"\n}"))
+		}
+	})
+	client := &serviceClient{transport: transport}
+	client.jar, _ = newServiceJar()
+
+	page, err := client.get(context.Background(), "https://example.com/start", true)
+	require.NoError(t, err)
+	require.Equal(t, "fr", netflixRegion(page))
+	_, err = client.get(context.Background(), "https://example.com/json", false)
+	require.NoError(t, err)
+
+	steps := client.takeSteps()
+	require.Len(t, steps, 2)
+	followed := steps[0]
+	require.Equal(t, "https://example.com/start", followed.Url)
+	require.EqualValues(t, 200, followed.Code)
+	require.Equal(t, []string{"https://example.com/fr-en/title/81280792"}, followed.Redirects)
+	require.Equal(t, "envoy", followed.Server)
+	// what the verdict rests on: the path the region came from
+	require.Equal(t, []string{"/fr-en/title/"}, followed.Found)
+	require.Empty(t, followed.Excerpt, "a page is not quoted")
+	require.Equal(t, `{ "ip": "1.2.3.4" }`, steps[1].Excerpt)
+	require.Positive(t, steps[1].Size)
+}
+
+func TestServiceCheckStepOfAFailedRequest(t *testing.T) {
+	client := &serviceClient{transport: chromeTransport{dial: func(context.Context, string) (net.Conn, error) {
+		return nil, errors.New("proxy refused")
+	}}}
+	_, err := client.get(context.Background(), "https://example.com/", false)
+	require.Error(t, err)
+	steps := client.takeSteps()
+	require.Len(t, steps, 1)
+	require.Zero(t, steps[0].Code)
+	require.Contains(t, steps[0].Error, "proxy refused")
+}
+
+func TestAddressFallsBackOnCloudflare(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/trace" {
+			_, _ = w.Write([]byte("fl=1\nip=62.210.91.10\nloc=FR\n"))
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	})
+	defer func(ipquery, trace string) { ipqueryURL, addressTraceURL = ipquery, trace }(ipqueryURL, addressTraceURL)
+	ipqueryURL, addressTraceURL = "https://example.com/ipquery", "https://example.com/trace"
+	client := &serviceClient{transport: transport}
+	address, err := client.exitAddress(context.Background())
+	require.ErrorContains(t, err, "HTTP 502")
+	require.True(t, proto.Equal(&ServiceCheckAddress{Ip: "62.210.91.10", CountryCode: "FR", Source: cloudflareSource}, address), address.String())
+	require.Len(t, client.takeSteps(), 2)
+}
+
+func TestGooglePageIsFetchedOnceARun(t *testing.T) {
+	var lock sync.Mutex
+	asked := 0
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		lock.Lock()
+		asked++
+		lock.Unlock()
+		switch r.URL.Path {
+		case "/gemini":
+			_, _ = w.Write([]byte(`,2,1,200,"IRN"`))
+		case "/ipquery":
+			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"DE"},"risk":{"is_datacenter":true}}`))
+		}
+	})
+	defer func(gemini, ipquery string) { geminiPage, ipqueryURL = gemini, ipquery }(geminiPage, ipqueryURL)
+	geminiPage, ipqueryURL = "https://example.com/gemini", "https://example.com/ipquery"
+	run := &serviceRun{}
+	var wait sync.WaitGroup
+	verdicts := make([]serviceVerdict, 4)
+	for i := range verdicts {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			verdicts[i] = checkService(context.Background(), serviceProbe{check: checkGemini}, transport, run)
+		}()
+	}
+	wait.Wait()
+	require.Equal(t, 2, asked, "Google's page and the address, once each")
+	for _, verdict := range verdicts {
+		require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, verdict.status)
+		require.Equal(t, "DE", verdict.region)
+		require.Equal(t, "Google places the address in IR", verdict.detail)
+		require.Len(t, verdict.steps, 2)
+		require.Equal(t, []string{`,2,1,200,"IRN"`}, verdict.steps[0].Found)
+	}
+	// each its own copy
+	require.NotSame(t, verdicts[0].steps[0], verdicts[1].steps[0])
+}

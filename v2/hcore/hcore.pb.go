@@ -641,6 +641,121 @@ func (FetchUrlError) EnumDescriptor() ([]byte, []int) {
 	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{9}
 }
 
+type ServiceCategory int32
+
+const (
+	ServiceCategory_SERVICE_CATEGORY_AI        ServiceCategory = 0
+	ServiceCategory_SERVICE_CATEGORY_STREAMING ServiceCategory = 1
+	ServiceCategory_SERVICE_CATEGORY_SOCIAL    ServiceCategory = 2
+	// whether sites take the proxy's address for a bot or a proxy
+	ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION ServiceCategory = 3
+)
+
+// Enum value maps for ServiceCategory.
+var (
+	ServiceCategory_name = map[int32]string{
+		0: "SERVICE_CATEGORY_AI",
+		1: "SERVICE_CATEGORY_STREAMING",
+		2: "SERVICE_CATEGORY_SOCIAL",
+		3: "SERVICE_CATEGORY_IP_REPUTATION",
+	}
+	ServiceCategory_value = map[string]int32{
+		"SERVICE_CATEGORY_AI":            0,
+		"SERVICE_CATEGORY_STREAMING":     1,
+		"SERVICE_CATEGORY_SOCIAL":        2,
+		"SERVICE_CATEGORY_IP_REPUTATION": 3,
+	}
+)
+
+func (x ServiceCategory) Enum() *ServiceCategory {
+	p := new(ServiceCategory)
+	*p = x
+	return p
+}
+
+func (x ServiceCategory) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ServiceCategory) Descriptor() protoreflect.EnumDescriptor {
+	return file_v2_hcore_hcore_proto_enumTypes[10].Descriptor()
+}
+
+func (ServiceCategory) Type() protoreflect.EnumType {
+	return &file_v2_hcore_hcore_proto_enumTypes[10]
+}
+
+func (x ServiceCategory) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ServiceCategory.Descriptor instead.
+func (ServiceCategory) EnumDescriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{10}
+}
+
+type ServiceStatus int32
+
+const (
+	ServiceStatus_SERVICE_STATUS_CHECKING  ServiceStatus = 0
+	ServiceStatus_SERVICE_STATUS_AVAILABLE ServiceStatus = 1
+	// works in part: Netflix originals only, a datacenter address
+	ServiceStatus_SERVICE_STATUS_PARTIAL ServiceStatus = 2
+	// the service refuses the proxy's region or address
+	ServiceStatus_SERVICE_STATUS_BLOCKED ServiceStatus = 3
+	// it answered in a way the check does not know
+	ServiceStatus_SERVICE_STATUS_UNKNOWN ServiceStatus = 4
+	// no answer through the proxy
+	ServiceStatus_SERVICE_STATUS_FAILED ServiceStatus = 5
+)
+
+// Enum value maps for ServiceStatus.
+var (
+	ServiceStatus_name = map[int32]string{
+		0: "SERVICE_STATUS_CHECKING",
+		1: "SERVICE_STATUS_AVAILABLE",
+		2: "SERVICE_STATUS_PARTIAL",
+		3: "SERVICE_STATUS_BLOCKED",
+		4: "SERVICE_STATUS_UNKNOWN",
+		5: "SERVICE_STATUS_FAILED",
+	}
+	ServiceStatus_value = map[string]int32{
+		"SERVICE_STATUS_CHECKING":  0,
+		"SERVICE_STATUS_AVAILABLE": 1,
+		"SERVICE_STATUS_PARTIAL":   2,
+		"SERVICE_STATUS_BLOCKED":   3,
+		"SERVICE_STATUS_UNKNOWN":   4,
+		"SERVICE_STATUS_FAILED":    5,
+	}
+)
+
+func (x ServiceStatus) Enum() *ServiceStatus {
+	p := new(ServiceStatus)
+	*p = x
+	return p
+}
+
+func (x ServiceStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ServiceStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_v2_hcore_hcore_proto_enumTypes[11].Descriptor()
+}
+
+func (ServiceStatus) Type() protoreflect.EnumType {
+	return &file_v2_hcore_hcore_proto_enumTypes[11]
+}
+
+func (x ServiceStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ServiceStatus.Descriptor instead.
+func (ServiceStatus) EnumDescriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{11}
+}
+
 type CoreInfoResponse struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -3605,6 +3720,540 @@ func (x *FetchUrlResponse) GetErrorDetail() string {
 	return ""
 }
 
+type ServiceCheckRequest struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Tag string `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"` // a proxy, or a group: the proxy it uses now; none: the proxy the selection uses
+}
+
+func (x *ServiceCheckRequest) Reset() {
+	*x = ServiceCheckRequest{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[41]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ServiceCheckRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceCheckRequest) ProtoMessage() {}
+
+func (x *ServiceCheckRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[41]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceCheckRequest.ProtoReflect.Descriptor instead.
+func (*ServiceCheckRequest) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ServiceCheckRequest) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+type ServiceCheckResult struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Id       string              `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"` // chatgpt, claude, gemini, grok, copilot, antigravity, netflix, youtube_premium, spotify, prime_video, tiktok, google_search, wikipedia_editing, steam, ip_type
+	Category ServiceCategory     `protobuf:"varint,2,opt,name=category,proto3,enum=hcore.ServiceCategory" json:"category,omitempty"`
+	Status   ServiceStatus       `protobuf:"varint,3,opt,name=status,proto3,enum=hcore.ServiceStatus" json:"status,omitempty"`
+	Region   string              `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"` // the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown
+	Detail   string              `protobuf:"bytes,5,opt,name=detail,proto3" json:"detail,omitempty"` // in technical English: why it is blocked or unknown, or what partial means
+	About    string              `protobuf:"bytes,6,opt,name=about,proto3" json:"about,omitempty"`   // in technical English: what the check asks and what it reads in the answers
+	Steps    []*ServiceCheckStep `protobuf:"bytes,7,rep,name=steps,proto3" json:"steps,omitempty"`   // the requests the check made, in order, once it answered
+}
+
+func (x *ServiceCheckResult) Reset() {
+	*x = ServiceCheckResult{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[42]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ServiceCheckResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceCheckResult) ProtoMessage() {}
+
+func (x *ServiceCheckResult) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[42]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceCheckResult.ProtoReflect.Descriptor instead.
+func (*ServiceCheckResult) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *ServiceCheckResult) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *ServiceCheckResult) GetCategory() ServiceCategory {
+	if x != nil {
+		return x.Category
+	}
+	return ServiceCategory_SERVICE_CATEGORY_AI
+}
+
+func (x *ServiceCheckResult) GetStatus() ServiceStatus {
+	if x != nil {
+		return x.Status
+	}
+	return ServiceStatus_SERVICE_STATUS_CHECKING
+}
+
+func (x *ServiceCheckResult) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *ServiceCheckResult) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *ServiceCheckResult) GetAbout() string {
+	if x != nil {
+		return x.About
+	}
+	return ""
+}
+
+func (x *ServiceCheckResult) GetSteps() []*ServiceCheckStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+// One request a service check made through the proxy, and what came back.
+type ServiceCheckStep struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Url         string   `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	Code        int32    `protobuf:"varint,2,opt,name=code,proto3" json:"code,omitempty"`          // the HTTP status; 0 when nothing came back
+	Location    string   `protobuf:"bytes,3,opt,name=location,proto3" json:"location,omitempty"`   // where a redirect that was not followed points
+	Redirects   []string `protobuf:"bytes,4,rep,name=redirects,proto3" json:"redirects,omitempty"` // the addresses the redirects that were followed went through, in order
+	DurationMs  int64    `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	Error       string   `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"` // why nothing came back
+	Size        int64    `protobuf:"varint,7,opt,name=size,proto3" json:"size,omitempty"`  // bytes of the body read
+	ContentType string   `protobuf:"bytes,8,opt,name=content_type,json=contentType,proto3" json:"content_type,omitempty"`
+	Server      string   `protobuf:"bytes,9,opt,name=server,proto3" json:"server,omitempty"`    // the Server header: cloudflare, a CDN, the service's own
+	Found       []string `protobuf:"bytes,10,rep,name=found,proto3" json:"found,omitempty"`     // the text in the answer the verdict rests on
+	Excerpt     string   `protobuf:"bytes,11,opt,name=excerpt,proto3" json:"excerpt,omitempty"` // the start of a short text or JSON answer
+}
+
+func (x *ServiceCheckStep) Reset() {
+	*x = ServiceCheckStep{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[43]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ServiceCheckStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceCheckStep) ProtoMessage() {}
+
+func (x *ServiceCheckStep) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[43]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceCheckStep.ProtoReflect.Descriptor instead.
+func (*ServiceCheckStep) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ServiceCheckStep) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *ServiceCheckStep) GetCode() int32 {
+	if x != nil {
+		return x.Code
+	}
+	return 0
+}
+
+func (x *ServiceCheckStep) GetLocation() string {
+	if x != nil {
+		return x.Location
+	}
+	return ""
+}
+
+func (x *ServiceCheckStep) GetRedirects() []string {
+	if x != nil {
+		return x.Redirects
+	}
+	return nil
+}
+
+func (x *ServiceCheckStep) GetDurationMs() int64 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *ServiceCheckStep) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *ServiceCheckStep) GetSize() int64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *ServiceCheckStep) GetContentType() string {
+	if x != nil {
+		return x.ContentType
+	}
+	return ""
+}
+
+func (x *ServiceCheckStep) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *ServiceCheckStep) GetFound() []string {
+	if x != nil {
+		return x.Found
+	}
+	return nil
+}
+
+func (x *ServiceCheckStep) GetExcerpt() string {
+	if x != nil {
+		return x.Excerpt
+	}
+	return ""
+}
+
+type ServiceCheckReport struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Tag     string                `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`         // the proxy the checks went through
+	Results []*ServiceCheckResult `protobuf:"bytes,2,rep,name=results,proto3" json:"results,omitempty"` // every service, in a fixed order, checking until it answers
+	Done    bool                  `protobuf:"varint,3,opt,name=done,proto3" json:"done,omitempty"`
+	Ip      string                `protobuf:"bytes,4,opt,name=ip,proto3" json:"ip,omitempty"`           // the address the services see, when found
+	Address *ServiceCheckAddress  `protobuf:"bytes,5,opt,name=address,proto3" json:"address,omitempty"` // what is known of that address, when found
+}
+
+func (x *ServiceCheckReport) Reset() {
+	*x = ServiceCheckReport{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[44]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ServiceCheckReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceCheckReport) ProtoMessage() {}
+
+func (x *ServiceCheckReport) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[44]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceCheckReport.ProtoReflect.Descriptor instead.
+func (*ServiceCheckReport) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *ServiceCheckReport) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *ServiceCheckReport) GetResults() []*ServiceCheckResult {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
+func (x *ServiceCheckReport) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+func (x *ServiceCheckReport) GetIp() string {
+	if x != nil {
+		return x.Ip
+	}
+	return ""
+}
+
+func (x *ServiceCheckReport) GetAddress() *ServiceCheckAddress {
+	if x != nil {
+		return x.Address
+	}
+	return nil
+}
+
+// The address the services see: the proxy's exit, as a geolocation service knows it. The services
+// that go by the address's country (Gemini, Antigravity) take it from here.
+type ServiceCheckAddress struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Ip          string  `protobuf:"bytes,1,opt,name=ip,proto3" json:"ip,omitempty"`
+	CountryCode string  `protobuf:"bytes,2,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"` // ISO 3166 alpha-2 upper case
+	Country     string  `protobuf:"bytes,3,opt,name=country,proto3" json:"country,omitempty"`
+	Region      string  `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"` // the state or province
+	City        string  `protobuf:"bytes,5,opt,name=city,proto3" json:"city,omitempty"`
+	Asn         string  `protobuf:"bytes,6,opt,name=asn,proto3" json:"asn,omitempty"` // AS13335
+	Org         string  `protobuf:"bytes,7,opt,name=org,proto3" json:"org,omitempty"`
+	Isp         string  `protobuf:"bytes,8,opt,name=isp,proto3" json:"isp,omitempty"`
+	Timezone    string  `protobuf:"bytes,9,opt,name=timezone,proto3" json:"timezone,omitempty"` // Europe/Paris
+	Latitude    float64 `protobuf:"fixed64,10,opt,name=latitude,proto3" json:"latitude,omitempty"`
+	Longitude   float64 `protobuf:"fixed64,11,opt,name=longitude,proto3" json:"longitude,omitempty"`
+	Datacenter  bool    `protobuf:"varint,12,opt,name=datacenter,proto3" json:"datacenter,omitempty"`
+	Vpn         bool    `protobuf:"varint,13,opt,name=vpn,proto3" json:"vpn,omitempty"`
+	Proxy       bool    `protobuf:"varint,14,opt,name=proxy,proto3" json:"proxy,omitempty"`
+	Tor         bool    `protobuf:"varint,15,opt,name=tor,proto3" json:"tor,omitempty"`
+	Mobile      bool    `protobuf:"varint,16,opt,name=mobile,proto3" json:"mobile,omitempty"`
+	RiskScore   int32   `protobuf:"varint,17,opt,name=risk_score,json=riskScore,proto3" json:"risk_score,omitempty"` // 0 to 100
+	Source      string  `protobuf:"bytes,18,opt,name=source,proto3" json:"source,omitempty"`                         // who told: ipquery.io, or cloudflare.com, which tells only the country
+}
+
+func (x *ServiceCheckAddress) Reset() {
+	*x = ServiceCheckAddress{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[45]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *ServiceCheckAddress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceCheckAddress) ProtoMessage() {}
+
+func (x *ServiceCheckAddress) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[45]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceCheckAddress.ProtoReflect.Descriptor instead.
+func (*ServiceCheckAddress) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ServiceCheckAddress) GetIp() string {
+	if x != nil {
+		return x.Ip
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetCountryCode() string {
+	if x != nil {
+		return x.CountryCode
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetCountry() string {
+	if x != nil {
+		return x.Country
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetCity() string {
+	if x != nil {
+		return x.City
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetAsn() string {
+	if x != nil {
+		return x.Asn
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetOrg() string {
+	if x != nil {
+		return x.Org
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetIsp() string {
+	if x != nil {
+		return x.Isp
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *ServiceCheckAddress) GetLatitude() float64 {
+	if x != nil {
+		return x.Latitude
+	}
+	return 0
+}
+
+func (x *ServiceCheckAddress) GetLongitude() float64 {
+	if x != nil {
+		return x.Longitude
+	}
+	return 0
+}
+
+func (x *ServiceCheckAddress) GetDatacenter() bool {
+	if x != nil {
+		return x.Datacenter
+	}
+	return false
+}
+
+func (x *ServiceCheckAddress) GetVpn() bool {
+	if x != nil {
+		return x.Vpn
+	}
+	return false
+}
+
+func (x *ServiceCheckAddress) GetProxy() bool {
+	if x != nil {
+		return x.Proxy
+	}
+	return false
+}
+
+func (x *ServiceCheckAddress) GetTor() bool {
+	if x != nil {
+		return x.Tor
+	}
+	return false
+}
+
+func (x *ServiceCheckAddress) GetMobile() bool {
+	if x != nil {
+		return x.Mobile
+	}
+	return false
+}
+
+func (x *ServiceCheckAddress) GetRiskScore() int32 {
+	if x != nil {
+		return x.RiskScore
+	}
+	return 0
+}
+
+func (x *ServiceCheckAddress) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
 var File_v2_hcore_hcore_proto protoreflect.FileDescriptor
 
 var file_v2_hcore_hcore_proto_rawDesc = []byte{
@@ -4052,7 +4701,84 @@ var file_v2_hcore_hcore_proto_rawDesc = []byte{
 	0x14, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x46, 0x65, 0x74, 0x63, 0x68, 0x55, 0x72, 0x6c,
 	0x45, 0x72, 0x72, 0x6f, 0x72, 0x52, 0x05, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x12, 0x21, 0x0a, 0x0c,
 	0x65, 0x72, 0x72, 0x6f, 0x72, 0x5f, 0x64, 0x65, 0x74, 0x61, 0x69, 0x6c, 0x18, 0x05, 0x20, 0x01,
-	0x28, 0x09, 0x52, 0x0b, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x44, 0x65, 0x74, 0x61, 0x69, 0x6c, 0x2a,
+	0x28, 0x09, 0x52, 0x0b, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x44, 0x65, 0x74, 0x61, 0x69, 0x6c, 0x22,
+	0x27, 0x0a, 0x13, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x52,
+	0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x10, 0x0a, 0x03, 0x74, 0x61, 0x67, 0x18, 0x01, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x03, 0x74, 0x61, 0x67, 0x22, 0xfb, 0x01, 0x0a, 0x12, 0x53, 0x65, 0x72,
+	0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x52, 0x65, 0x73, 0x75, 0x6c, 0x74, 0x12,
+	0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69, 0x64, 0x12,
+	0x32, 0x0a, 0x08, 0x63, 0x61, 0x74, 0x65, 0x67, 0x6f, 0x72, 0x79, 0x18, 0x02, 0x20, 0x01, 0x28,
+	0x0e, 0x32, 0x16, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63,
+	0x65, 0x43, 0x61, 0x74, 0x65, 0x67, 0x6f, 0x72, 0x79, 0x52, 0x08, 0x63, 0x61, 0x74, 0x65, 0x67,
+	0x6f, 0x72, 0x79, 0x12, 0x2c, 0x0a, 0x06, 0x73, 0x74, 0x61, 0x74, 0x75, 0x73, 0x18, 0x03, 0x20,
+	0x01, 0x28, 0x0e, 0x32, 0x14, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x53, 0x65, 0x72, 0x76,
+	0x69, 0x63, 0x65, 0x53, 0x74, 0x61, 0x74, 0x75, 0x73, 0x52, 0x06, 0x73, 0x74, 0x61, 0x74, 0x75,
+	0x73, 0x12, 0x16, 0x0a, 0x06, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x18, 0x04, 0x20, 0x01, 0x28,
+	0x09, 0x52, 0x06, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x12, 0x16, 0x0a, 0x06, 0x64, 0x65, 0x74,
+	0x61, 0x69, 0x6c, 0x18, 0x05, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x64, 0x65, 0x74, 0x61, 0x69,
+	0x6c, 0x12, 0x14, 0x0a, 0x05, 0x61, 0x62, 0x6f, 0x75, 0x74, 0x18, 0x06, 0x20, 0x01, 0x28, 0x09,
+	0x52, 0x05, 0x61, 0x62, 0x6f, 0x75, 0x74, 0x12, 0x2d, 0x0a, 0x05, 0x73, 0x74, 0x65, 0x70, 0x73,
+	0x18, 0x07, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x17, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x53,
+	0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x53, 0x74, 0x65, 0x70, 0x52,
+	0x05, 0x73, 0x74, 0x65, 0x70, 0x73, 0x22, 0xa8, 0x02, 0x0a, 0x10, 0x53, 0x65, 0x72, 0x76, 0x69,
+	0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x53, 0x74, 0x65, 0x70, 0x12, 0x10, 0x0a, 0x03, 0x75,
+	0x72, 0x6c, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x75, 0x72, 0x6c, 0x12, 0x12, 0x0a,
+	0x04, 0x63, 0x6f, 0x64, 0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x05, 0x52, 0x04, 0x63, 0x6f, 0x64,
+	0x65, 0x12, 0x1a, 0x0a, 0x08, 0x6c, 0x6f, 0x63, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x18, 0x03, 0x20,
+	0x01, 0x28, 0x09, 0x52, 0x08, 0x6c, 0x6f, 0x63, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x12, 0x1c, 0x0a,
+	0x09, 0x72, 0x65, 0x64, 0x69, 0x72, 0x65, 0x63, 0x74, 0x73, 0x18, 0x04, 0x20, 0x03, 0x28, 0x09,
+	0x52, 0x09, 0x72, 0x65, 0x64, 0x69, 0x72, 0x65, 0x63, 0x74, 0x73, 0x12, 0x1f, 0x0a, 0x0b, 0x64,
+	0x75, 0x72, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x5f, 0x6d, 0x73, 0x18, 0x05, 0x20, 0x01, 0x28, 0x03,
+	0x52, 0x0a, 0x64, 0x75, 0x72, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x4d, 0x73, 0x12, 0x14, 0x0a, 0x05,
+	0x65, 0x72, 0x72, 0x6f, 0x72, 0x18, 0x06, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x65, 0x72, 0x72,
+	0x6f, 0x72, 0x12, 0x12, 0x0a, 0x04, 0x73, 0x69, 0x7a, 0x65, 0x18, 0x07, 0x20, 0x01, 0x28, 0x03,
+	0x52, 0x04, 0x73, 0x69, 0x7a, 0x65, 0x12, 0x21, 0x0a, 0x0c, 0x63, 0x6f, 0x6e, 0x74, 0x65, 0x6e,
+	0x74, 0x5f, 0x74, 0x79, 0x70, 0x65, 0x18, 0x08, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x63, 0x6f,
+	0x6e, 0x74, 0x65, 0x6e, 0x74, 0x54, 0x79, 0x70, 0x65, 0x12, 0x16, 0x0a, 0x06, 0x73, 0x65, 0x72,
+	0x76, 0x65, 0x72, 0x18, 0x09, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x73, 0x65, 0x72, 0x76, 0x65,
+	0x72, 0x12, 0x14, 0x0a, 0x05, 0x66, 0x6f, 0x75, 0x6e, 0x64, 0x18, 0x0a, 0x20, 0x03, 0x28, 0x09,
+	0x52, 0x05, 0x66, 0x6f, 0x75, 0x6e, 0x64, 0x12, 0x18, 0x0a, 0x07, 0x65, 0x78, 0x63, 0x65, 0x72,
+	0x70, 0x74, 0x18, 0x0b, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x65, 0x78, 0x63, 0x65, 0x72, 0x70,
+	0x74, 0x22, 0xb5, 0x01, 0x0a, 0x12, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65,
+	0x63, 0x6b, 0x52, 0x65, 0x70, 0x6f, 0x72, 0x74, 0x12, 0x10, 0x0a, 0x03, 0x74, 0x61, 0x67, 0x18,
+	0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x74, 0x61, 0x67, 0x12, 0x33, 0x0a, 0x07, 0x72, 0x65,
+	0x73, 0x75, 0x6c, 0x74, 0x73, 0x18, 0x02, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x19, 0x2e, 0x68, 0x63,
+	0x6f, 0x72, 0x65, 0x2e, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b,
+	0x52, 0x65, 0x73, 0x75, 0x6c, 0x74, 0x52, 0x07, 0x72, 0x65, 0x73, 0x75, 0x6c, 0x74, 0x73, 0x12,
+	0x12, 0x0a, 0x04, 0x64, 0x6f, 0x6e, 0x65, 0x18, 0x03, 0x20, 0x01, 0x28, 0x08, 0x52, 0x04, 0x64,
+	0x6f, 0x6e, 0x65, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x70, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52,
+	0x02, 0x69, 0x70, 0x12, 0x34, 0x0a, 0x07, 0x61, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x18, 0x05,
+	0x20, 0x01, 0x28, 0x0b, 0x32, 0x1a, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x53, 0x65, 0x72,
+	0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73,
+	0x52, 0x07, 0x61, 0x64, 0x64, 0x72, 0x65, 0x73, 0x73, 0x22, 0xc3, 0x03, 0x0a, 0x13, 0x53, 0x65,
+	0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x41, 0x64, 0x64, 0x72, 0x65, 0x73,
+	0x73, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x70, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02, 0x69,
+	0x70, 0x12, 0x21, 0x0a, 0x0c, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x72, 0x79, 0x5f, 0x63, 0x6f, 0x64,
+	0x65, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0b, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x72, 0x79,
+	0x43, 0x6f, 0x64, 0x65, 0x12, 0x18, 0x0a, 0x07, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x72, 0x79, 0x18,
+	0x03, 0x20, 0x01, 0x28, 0x09, 0x52, 0x07, 0x63, 0x6f, 0x75, 0x6e, 0x74, 0x72, 0x79, 0x12, 0x16,
+	0x0a, 0x06, 0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06,
+	0x72, 0x65, 0x67, 0x69, 0x6f, 0x6e, 0x12, 0x12, 0x0a, 0x04, 0x63, 0x69, 0x74, 0x79, 0x18, 0x05,
+	0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x63, 0x69, 0x74, 0x79, 0x12, 0x10, 0x0a, 0x03, 0x61, 0x73,
+	0x6e, 0x18, 0x06, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x61, 0x73, 0x6e, 0x12, 0x10, 0x0a, 0x03,
+	0x6f, 0x72, 0x67, 0x18, 0x07, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x6f, 0x72, 0x67, 0x12, 0x10,
+	0x0a, 0x03, 0x69, 0x73, 0x70, 0x18, 0x08, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x69, 0x73, 0x70,
+	0x12, 0x1a, 0x0a, 0x08, 0x74, 0x69, 0x6d, 0x65, 0x7a, 0x6f, 0x6e, 0x65, 0x18, 0x09, 0x20, 0x01,
+	0x28, 0x09, 0x52, 0x08, 0x74, 0x69, 0x6d, 0x65, 0x7a, 0x6f, 0x6e, 0x65, 0x12, 0x1a, 0x0a, 0x08,
+	0x6c, 0x61, 0x74, 0x69, 0x74, 0x75, 0x64, 0x65, 0x18, 0x0a, 0x20, 0x01, 0x28, 0x01, 0x52, 0x08,
+	0x6c, 0x61, 0x74, 0x69, 0x74, 0x75, 0x64, 0x65, 0x12, 0x1c, 0x0a, 0x09, 0x6c, 0x6f, 0x6e, 0x67,
+	0x69, 0x74, 0x75, 0x64, 0x65, 0x18, 0x0b, 0x20, 0x01, 0x28, 0x01, 0x52, 0x09, 0x6c, 0x6f, 0x6e,
+	0x67, 0x69, 0x74, 0x75, 0x64, 0x65, 0x12, 0x1e, 0x0a, 0x0a, 0x64, 0x61, 0x74, 0x61, 0x63, 0x65,
+	0x6e, 0x74, 0x65, 0x72, 0x18, 0x0c, 0x20, 0x01, 0x28, 0x08, 0x52, 0x0a, 0x64, 0x61, 0x74, 0x61,
+	0x63, 0x65, 0x6e, 0x74, 0x65, 0x72, 0x12, 0x10, 0x0a, 0x03, 0x76, 0x70, 0x6e, 0x18, 0x0d, 0x20,
+	0x01, 0x28, 0x08, 0x52, 0x03, 0x76, 0x70, 0x6e, 0x12, 0x14, 0x0a, 0x05, 0x70, 0x72, 0x6f, 0x78,
+	0x79, 0x18, 0x0e, 0x20, 0x01, 0x28, 0x08, 0x52, 0x05, 0x70, 0x72, 0x6f, 0x78, 0x79, 0x12, 0x10,
+	0x0a, 0x03, 0x74, 0x6f, 0x72, 0x18, 0x0f, 0x20, 0x01, 0x28, 0x08, 0x52, 0x03, 0x74, 0x6f, 0x72,
+	0x12, 0x16, 0x0a, 0x06, 0x6d, 0x6f, 0x62, 0x69, 0x6c, 0x65, 0x18, 0x10, 0x20, 0x01, 0x28, 0x08,
+	0x52, 0x06, 0x6d, 0x6f, 0x62, 0x69, 0x6c, 0x65, 0x12, 0x1d, 0x0a, 0x0a, 0x72, 0x69, 0x73, 0x6b,
+	0x5f, 0x73, 0x63, 0x6f, 0x72, 0x65, 0x18, 0x11, 0x20, 0x01, 0x28, 0x05, 0x52, 0x09, 0x72, 0x69,
+	0x73, 0x6b, 0x53, 0x63, 0x6f, 0x72, 0x65, 0x12, 0x16, 0x0a, 0x06, 0x73, 0x6f, 0x75, 0x72, 0x63,
+	0x65, 0x18, 0x12, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x73, 0x6f, 0x75, 0x72, 0x63, 0x65, 0x2a,
 	0x7c, 0x0a, 0x0a, 0x43, 0x6f, 0x72, 0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x73, 0x12, 0x0b, 0x0a,
 	0x07, 0x53, 0x54, 0x4f, 0x50, 0x50, 0x45, 0x44, 0x10, 0x00, 0x12, 0x0c, 0x0a, 0x08, 0x53, 0x54,
 	0x41, 0x52, 0x54, 0x49, 0x4e, 0x47, 0x10, 0x01, 0x12, 0x0b, 0x0a, 0x07, 0x53, 0x54, 0x41, 0x52,
@@ -4157,12 +4883,33 @@ var file_v2_hcore_hcore_proto_rawDesc = []byte{
 	0x07, 0x12, 0x19, 0x0a, 0x15, 0x46, 0x45, 0x54, 0x43, 0x48, 0x5f, 0x55, 0x52, 0x4c, 0x5f, 0x45,
 	0x52, 0x52, 0x4f, 0x52, 0x5f, 0x4f, 0x54, 0x48, 0x45, 0x52, 0x10, 0x08, 0x12, 0x1d, 0x0a, 0x19,
 	0x46, 0x45, 0x54, 0x43, 0x48, 0x5f, 0x55, 0x52, 0x4c, 0x5f, 0x45, 0x52, 0x52, 0x4f, 0x52, 0x5f,
-	0x54, 0x4f, 0x4f, 0x5f, 0x4c, 0x41, 0x52, 0x47, 0x45, 0x10, 0x09, 0x42, 0x49, 0x0a, 0x1d, 0x63,
-	0x6f, 0x6d, 0x2e, 0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79, 0x2e, 0x63, 0x6f, 0x72, 0x65, 0x2e,
-	0x61, 0x70, 0x69, 0x2e, 0x76, 0x32, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x5a, 0x28, 0x67, 0x69,
-	0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79,
-	0x2f, 0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79, 0x2d, 0x63, 0x6f, 0x72, 0x65, 0x2f, 0x76, 0x32,
-	0x2f, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x54, 0x4f, 0x4f, 0x5f, 0x4c, 0x41, 0x52, 0x47, 0x45, 0x10, 0x09, 0x2a, 0x8b, 0x01, 0x0a, 0x0f,
+	0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x61, 0x74, 0x65, 0x67, 0x6f, 0x72, 0x79, 0x12,
+	0x17, 0x0a, 0x13, 0x53, 0x45, 0x52, 0x56, 0x49, 0x43, 0x45, 0x5f, 0x43, 0x41, 0x54, 0x45, 0x47,
+	0x4f, 0x52, 0x59, 0x5f, 0x41, 0x49, 0x10, 0x00, 0x12, 0x1e, 0x0a, 0x1a, 0x53, 0x45, 0x52, 0x56,
+	0x49, 0x43, 0x45, 0x5f, 0x43, 0x41, 0x54, 0x45, 0x47, 0x4f, 0x52, 0x59, 0x5f, 0x53, 0x54, 0x52,
+	0x45, 0x41, 0x4d, 0x49, 0x4e, 0x47, 0x10, 0x01, 0x12, 0x1b, 0x0a, 0x17, 0x53, 0x45, 0x52, 0x56,
+	0x49, 0x43, 0x45, 0x5f, 0x43, 0x41, 0x54, 0x45, 0x47, 0x4f, 0x52, 0x59, 0x5f, 0x53, 0x4f, 0x43,
+	0x49, 0x41, 0x4c, 0x10, 0x02, 0x12, 0x22, 0x0a, 0x1e, 0x53, 0x45, 0x52, 0x56, 0x49, 0x43, 0x45,
+	0x5f, 0x43, 0x41, 0x54, 0x45, 0x47, 0x4f, 0x52, 0x59, 0x5f, 0x49, 0x50, 0x5f, 0x52, 0x45, 0x50,
+	0x55, 0x54, 0x41, 0x54, 0x49, 0x4f, 0x4e, 0x10, 0x03, 0x2a, 0xb9, 0x01, 0x0a, 0x0d, 0x53, 0x65,
+	0x72, 0x76, 0x69, 0x63, 0x65, 0x53, 0x74, 0x61, 0x74, 0x75, 0x73, 0x12, 0x1b, 0x0a, 0x17, 0x53,
+	0x45, 0x52, 0x56, 0x49, 0x43, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x43, 0x48,
+	0x45, 0x43, 0x4b, 0x49, 0x4e, 0x47, 0x10, 0x00, 0x12, 0x1c, 0x0a, 0x18, 0x53, 0x45, 0x52, 0x56,
+	0x49, 0x43, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x41, 0x56, 0x41, 0x49, 0x4c,
+	0x41, 0x42, 0x4c, 0x45, 0x10, 0x01, 0x12, 0x1a, 0x0a, 0x16, 0x53, 0x45, 0x52, 0x56, 0x49, 0x43,
+	0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x50, 0x41, 0x52, 0x54, 0x49, 0x41, 0x4c,
+	0x10, 0x02, 0x12, 0x1a, 0x0a, 0x16, 0x53, 0x45, 0x52, 0x56, 0x49, 0x43, 0x45, 0x5f, 0x53, 0x54,
+	0x41, 0x54, 0x55, 0x53, 0x5f, 0x42, 0x4c, 0x4f, 0x43, 0x4b, 0x45, 0x44, 0x10, 0x03, 0x12, 0x1a,
+	0x0a, 0x16, 0x53, 0x45, 0x52, 0x56, 0x49, 0x43, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53,
+	0x5f, 0x55, 0x4e, 0x4b, 0x4e, 0x4f, 0x57, 0x4e, 0x10, 0x04, 0x12, 0x19, 0x0a, 0x15, 0x53, 0x45,
+	0x52, 0x56, 0x49, 0x43, 0x45, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55, 0x53, 0x5f, 0x46, 0x41, 0x49,
+	0x4c, 0x45, 0x44, 0x10, 0x05, 0x42, 0x49, 0x0a, 0x1d, 0x63, 0x6f, 0x6d, 0x2e, 0x68, 0x69, 0x64,
+	0x64, 0x69, 0x66, 0x79, 0x2e, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x61, 0x70, 0x69, 0x2e, 0x76, 0x32,
+	0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x5a, 0x28, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63,
+	0x6f, 0x6d, 0x2f, 0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79, 0x2f, 0x68, 0x69, 0x64, 0x64, 0x69,
+	0x66, 0x79, 0x2d, 0x63, 0x6f, 0x72, 0x65, 0x2f, 0x76, 0x32, 0x2f, 0x68, 0x63, 0x6f, 0x72, 0x65,
+	0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var (
@@ -4177,8 +4924,8 @@ func file_v2_hcore_hcore_proto_rawDescGZIP() []byte {
 	return file_v2_hcore_hcore_proto_rawDescData
 }
 
-var file_v2_hcore_hcore_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_v2_hcore_hcore_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
+var file_v2_hcore_hcore_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
+var file_v2_hcore_hcore_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_v2_hcore_hcore_proto_goTypes = []any{
 	(CoreStates)(0),                      // 0: hcore.CoreStates
 	(MessageType)(0),                     // 1: hcore.MessageType
@@ -4190,87 +4937,99 @@ var file_v2_hcore_hcore_proto_goTypes = []any{
 	(AdminBgServiceDecision)(0),          // 7: hcore.AdminBgServiceDecision
 	(EnsureAdminBgServiceProgress)(0),    // 8: hcore.EnsureAdminBgServiceProgress
 	(FetchUrlError)(0),                   // 9: hcore.FetchUrlError
-	(*CoreInfoResponse)(nil),             // 10: hcore.CoreInfoResponse
-	(*StartRequest)(nil),                 // 11: hcore.StartRequest
-	(*CloseRequest)(nil),                 // 12: hcore.CloseRequest
-	(*SetupRequest)(nil),                 // 13: hcore.SetupRequest
-	(*SystemInfo)(nil),                   // 14: hcore.SystemInfo
-	(*OutboundInfo)(nil),                 // 15: hcore.OutboundInfo
-	(*IpInfo)(nil),                       // 16: hcore.IpInfo
-	(*OutboundGroup)(nil),                // 17: hcore.OutboundGroup
-	(*OutboundGroupList)(nil),            // 18: hcore.OutboundGroupList
-	(*WarpAccount)(nil),                  // 19: hcore.WarpAccount
-	(*WarpWireguardConfig)(nil),          // 20: hcore.WarpWireguardConfig
-	(*WarpGenerationResponse)(nil),       // 21: hcore.WarpGenerationResponse
-	(*SystemProxyStatus)(nil),            // 22: hcore.SystemProxyStatus
-	(*ParseRequest)(nil),                 // 23: hcore.ParseRequest
-	(*ParseResponse)(nil),                // 24: hcore.ParseResponse
-	(*ChangeHiddifySettingsRequest)(nil), // 25: hcore.ChangeHiddifySettingsRequest
-	(*GenerateConfigRequest)(nil),        // 26: hcore.GenerateConfigRequest
-	(*GenerateConfigResponse)(nil),       // 27: hcore.GenerateConfigResponse
-	(*SelectOutboundRequest)(nil),        // 28: hcore.SelectOutboundRequest
-	(*DeepSearchRequest)(nil),            // 29: hcore.DeepSearchRequest
-	(*UrlTestRequest)(nil),               // 30: hcore.UrlTestRequest
-	(*SpeedTestRequest)(nil),             // 31: hcore.SpeedTestRequest
-	(*GenerateWarpConfigRequest)(nil),    // 32: hcore.GenerateWarpConfigRequest
-	(*SetSystemProxyEnabledRequest)(nil), // 33: hcore.SetSystemProxyEnabledRequest
-	(*LogMessage)(nil),                   // 34: hcore.LogMessage
-	(*LogRequest)(nil),                   // 35: hcore.LogRequest
-	(*StopRequest)(nil),                  // 36: hcore.StopRequest
-	(*CrashReport)(nil),                  // 37: hcore.CrashReport
-	(*CrashReportList)(nil),              // 38: hcore.CrashReportList
-	(*ExportDiagnosticsRequest)(nil),     // 39: hcore.ExportDiagnosticsRequest
-	(*ExportDiagnosticsResponse)(nil),    // 40: hcore.ExportDiagnosticsResponse
-	(*LANIPResponse)(nil),                // 41: hcore.LANIPResponse
-	(*IsAdminResponse)(nil),              // 42: hcore.IsAdminResponse
-	(*AdminNeededProxy)(nil),             // 43: hcore.AdminNeededProxy
-	(*NeedAdminBgServiceRequest)(nil),    // 44: hcore.NeedAdminBgServiceRequest
-	(*NeedAdminBgServiceResponse)(nil),   // 45: hcore.NeedAdminBgServiceResponse
-	(*EnsureAdminBgServiceRequest)(nil),  // 46: hcore.EnsureAdminBgServiceRequest
-	(*EnsureAdminBgServiceEvent)(nil),    // 47: hcore.EnsureAdminBgServiceEvent
-	(*FetchUrlRequest)(nil),              // 48: hcore.FetchUrlRequest
-	(*HttpHeader)(nil),                   // 49: hcore.HttpHeader
-	(*FetchUrlResponse)(nil),             // 50: hcore.FetchUrlResponse
-	nil,                                  // 51: hcore.ExportDiagnosticsRequest.ExtraFilesEntry
-	nil,                                  // 52: hcore.ExportDiagnosticsRequest.GenericFilesEntry
-	nil,                                  // 53: hcore.EnsureAdminBgServiceRequest.ResourcesEntry
-	(*timestamppb.Timestamp)(nil),        // 54: google.protobuf.Timestamp
-	(hcommon.ResponseCode)(0),            // 55: hcommon.ResponseCode
+	(ServiceCategory)(0),                 // 10: hcore.ServiceCategory
+	(ServiceStatus)(0),                   // 11: hcore.ServiceStatus
+	(*CoreInfoResponse)(nil),             // 12: hcore.CoreInfoResponse
+	(*StartRequest)(nil),                 // 13: hcore.StartRequest
+	(*CloseRequest)(nil),                 // 14: hcore.CloseRequest
+	(*SetupRequest)(nil),                 // 15: hcore.SetupRequest
+	(*SystemInfo)(nil),                   // 16: hcore.SystemInfo
+	(*OutboundInfo)(nil),                 // 17: hcore.OutboundInfo
+	(*IpInfo)(nil),                       // 18: hcore.IpInfo
+	(*OutboundGroup)(nil),                // 19: hcore.OutboundGroup
+	(*OutboundGroupList)(nil),            // 20: hcore.OutboundGroupList
+	(*WarpAccount)(nil),                  // 21: hcore.WarpAccount
+	(*WarpWireguardConfig)(nil),          // 22: hcore.WarpWireguardConfig
+	(*WarpGenerationResponse)(nil),       // 23: hcore.WarpGenerationResponse
+	(*SystemProxyStatus)(nil),            // 24: hcore.SystemProxyStatus
+	(*ParseRequest)(nil),                 // 25: hcore.ParseRequest
+	(*ParseResponse)(nil),                // 26: hcore.ParseResponse
+	(*ChangeHiddifySettingsRequest)(nil), // 27: hcore.ChangeHiddifySettingsRequest
+	(*GenerateConfigRequest)(nil),        // 28: hcore.GenerateConfigRequest
+	(*GenerateConfigResponse)(nil),       // 29: hcore.GenerateConfigResponse
+	(*SelectOutboundRequest)(nil),        // 30: hcore.SelectOutboundRequest
+	(*DeepSearchRequest)(nil),            // 31: hcore.DeepSearchRequest
+	(*UrlTestRequest)(nil),               // 32: hcore.UrlTestRequest
+	(*SpeedTestRequest)(nil),             // 33: hcore.SpeedTestRequest
+	(*GenerateWarpConfigRequest)(nil),    // 34: hcore.GenerateWarpConfigRequest
+	(*SetSystemProxyEnabledRequest)(nil), // 35: hcore.SetSystemProxyEnabledRequest
+	(*LogMessage)(nil),                   // 36: hcore.LogMessage
+	(*LogRequest)(nil),                   // 37: hcore.LogRequest
+	(*StopRequest)(nil),                  // 38: hcore.StopRequest
+	(*CrashReport)(nil),                  // 39: hcore.CrashReport
+	(*CrashReportList)(nil),              // 40: hcore.CrashReportList
+	(*ExportDiagnosticsRequest)(nil),     // 41: hcore.ExportDiagnosticsRequest
+	(*ExportDiagnosticsResponse)(nil),    // 42: hcore.ExportDiagnosticsResponse
+	(*LANIPResponse)(nil),                // 43: hcore.LANIPResponse
+	(*IsAdminResponse)(nil),              // 44: hcore.IsAdminResponse
+	(*AdminNeededProxy)(nil),             // 45: hcore.AdminNeededProxy
+	(*NeedAdminBgServiceRequest)(nil),    // 46: hcore.NeedAdminBgServiceRequest
+	(*NeedAdminBgServiceResponse)(nil),   // 47: hcore.NeedAdminBgServiceResponse
+	(*EnsureAdminBgServiceRequest)(nil),  // 48: hcore.EnsureAdminBgServiceRequest
+	(*EnsureAdminBgServiceEvent)(nil),    // 49: hcore.EnsureAdminBgServiceEvent
+	(*FetchUrlRequest)(nil),              // 50: hcore.FetchUrlRequest
+	(*HttpHeader)(nil),                   // 51: hcore.HttpHeader
+	(*FetchUrlResponse)(nil),             // 52: hcore.FetchUrlResponse
+	(*ServiceCheckRequest)(nil),          // 53: hcore.ServiceCheckRequest
+	(*ServiceCheckResult)(nil),           // 54: hcore.ServiceCheckResult
+	(*ServiceCheckStep)(nil),             // 55: hcore.ServiceCheckStep
+	(*ServiceCheckReport)(nil),           // 56: hcore.ServiceCheckReport
+	(*ServiceCheckAddress)(nil),          // 57: hcore.ServiceCheckAddress
+	nil,                                  // 58: hcore.ExportDiagnosticsRequest.ExtraFilesEntry
+	nil,                                  // 59: hcore.ExportDiagnosticsRequest.GenericFilesEntry
+	nil,                                  // 60: hcore.EnsureAdminBgServiceRequest.ResourcesEntry
+	(*timestamppb.Timestamp)(nil),        // 61: google.protobuf.Timestamp
+	(hcommon.ResponseCode)(0),            // 62: hcommon.ResponseCode
 }
 var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	0,  // 0: hcore.CoreInfoResponse.core_state:type_name -> hcore.CoreStates
 	1,  // 1: hcore.CoreInfoResponse.message_type:type_name -> hcore.MessageType
 	2,  // 2: hcore.CloseRequest.mode:type_name -> hcore.SetupMode
 	2,  // 3: hcore.SetupRequest.mode:type_name -> hcore.SetupMode
-	54, // 4: hcore.OutboundInfo.url_test_time:type_name -> google.protobuf.Timestamp
-	16, // 5: hcore.OutboundInfo.ipinfo:type_name -> hcore.IpInfo
+	61, // 4: hcore.OutboundInfo.url_test_time:type_name -> google.protobuf.Timestamp
+	18, // 5: hcore.OutboundInfo.ipinfo:type_name -> hcore.IpInfo
 	3,  // 6: hcore.OutboundInfo.status:type_name -> hcore.Status
-	15, // 7: hcore.OutboundGroup.items:type_name -> hcore.OutboundInfo
-	17, // 8: hcore.OutboundGroupList.items:type_name -> hcore.OutboundGroup
-	15, // 9: hcore.OutboundGroupList.chain_hop:type_name -> hcore.OutboundInfo
-	19, // 10: hcore.WarpGenerationResponse.account:type_name -> hcore.WarpAccount
-	20, // 11: hcore.WarpGenerationResponse.config:type_name -> hcore.WarpWireguardConfig
-	55, // 12: hcore.ParseResponse.response_code:type_name -> hcommon.ResponseCode
+	17, // 7: hcore.OutboundGroup.items:type_name -> hcore.OutboundInfo
+	19, // 8: hcore.OutboundGroupList.items:type_name -> hcore.OutboundGroup
+	17, // 9: hcore.OutboundGroupList.chain_hop:type_name -> hcore.OutboundInfo
+	21, // 10: hcore.WarpGenerationResponse.account:type_name -> hcore.WarpAccount
+	22, // 11: hcore.WarpGenerationResponse.config:type_name -> hcore.WarpWireguardConfig
+	62, // 12: hcore.ParseResponse.response_code:type_name -> hcommon.ResponseCode
 	4,  // 13: hcore.LogMessage.level:type_name -> hcore.LogLevel
 	5,  // 14: hcore.LogMessage.type:type_name -> hcore.LogType
-	54, // 15: hcore.LogMessage.time:type_name -> google.protobuf.Timestamp
+	61, // 15: hcore.LogMessage.time:type_name -> google.protobuf.Timestamp
 	4,  // 16: hcore.LogRequest.level:type_name -> hcore.LogLevel
-	37, // 17: hcore.CrashReportList.reports:type_name -> hcore.CrashReport
-	51, // 18: hcore.ExportDiagnosticsRequest.extra_files:type_name -> hcore.ExportDiagnosticsRequest.ExtraFilesEntry
-	52, // 19: hcore.ExportDiagnosticsRequest.generic_files:type_name -> hcore.ExportDiagnosticsRequest.GenericFilesEntry
+	39, // 17: hcore.CrashReportList.reports:type_name -> hcore.CrashReport
+	58, // 18: hcore.ExportDiagnosticsRequest.extra_files:type_name -> hcore.ExportDiagnosticsRequest.ExtraFilesEntry
+	59, // 19: hcore.ExportDiagnosticsRequest.generic_files:type_name -> hcore.ExportDiagnosticsRequest.GenericFilesEntry
 	6,  // 20: hcore.NeedAdminBgServiceRequest.admin_preference:type_name -> hcore.AdminPreference
 	7,  // 21: hcore.NeedAdminBgServiceResponse.decision:type_name -> hcore.AdminBgServiceDecision
-	43, // 22: hcore.NeedAdminBgServiceResponse.admin_needed_proxies:type_name -> hcore.AdminNeededProxy
-	53, // 23: hcore.EnsureAdminBgServiceRequest.resources:type_name -> hcore.EnsureAdminBgServiceRequest.ResourcesEntry
+	45, // 22: hcore.NeedAdminBgServiceResponse.admin_needed_proxies:type_name -> hcore.AdminNeededProxy
+	60, // 23: hcore.EnsureAdminBgServiceRequest.resources:type_name -> hcore.EnsureAdminBgServiceRequest.ResourcesEntry
 	8,  // 24: hcore.EnsureAdminBgServiceEvent.progress:type_name -> hcore.EnsureAdminBgServiceProgress
-	49, // 25: hcore.FetchUrlRequest.headers:type_name -> hcore.HttpHeader
-	49, // 26: hcore.FetchUrlResponse.headers:type_name -> hcore.HttpHeader
+	51, // 25: hcore.FetchUrlRequest.headers:type_name -> hcore.HttpHeader
+	51, // 26: hcore.FetchUrlResponse.headers:type_name -> hcore.HttpHeader
 	9,  // 27: hcore.FetchUrlResponse.error:type_name -> hcore.FetchUrlError
-	28, // [28:28] is the sub-list for method output_type
-	28, // [28:28] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	10, // 28: hcore.ServiceCheckResult.category:type_name -> hcore.ServiceCategory
+	11, // 29: hcore.ServiceCheckResult.status:type_name -> hcore.ServiceStatus
+	55, // 30: hcore.ServiceCheckResult.steps:type_name -> hcore.ServiceCheckStep
+	54, // 31: hcore.ServiceCheckReport.results:type_name -> hcore.ServiceCheckResult
+	57, // 32: hcore.ServiceCheckReport.address:type_name -> hcore.ServiceCheckAddress
+	33, // [33:33] is the sub-list for method output_type
+	33, // [33:33] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_v2_hcore_hcore_proto_init() }
@@ -4771,6 +5530,66 @@ func file_v2_hcore_hcore_proto_init() {
 				return nil
 			}
 		}
+		file_v2_hcore_hcore_proto_msgTypes[41].Exporter = func(v any, i int) any {
+			switch v := v.(*ServiceCheckRequest); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_v2_hcore_hcore_proto_msgTypes[42].Exporter = func(v any, i int) any {
+			switch v := v.(*ServiceCheckResult); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_v2_hcore_hcore_proto_msgTypes[43].Exporter = func(v any, i int) any {
+			switch v := v.(*ServiceCheckStep); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_v2_hcore_hcore_proto_msgTypes[44].Exporter = func(v any, i int) any {
+			switch v := v.(*ServiceCheckReport); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_v2_hcore_hcore_proto_msgTypes[45].Exporter = func(v any, i int) any {
+			switch v := v.(*ServiceCheckAddress); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
 	}
 	file_v2_hcore_hcore_proto_msgTypes[5].OneofWrappers = []any{}
 	file_v2_hcore_hcore_proto_msgTypes[8].OneofWrappers = []any{}
@@ -4779,8 +5598,8 @@ func file_v2_hcore_hcore_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_v2_hcore_hcore_proto_rawDesc,
-			NumEnums:      10,
-			NumMessages:   44,
+			NumEnums:      12,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

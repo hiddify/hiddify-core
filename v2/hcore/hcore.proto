@@ -438,3 +438,84 @@ message FetchUrlResponse {
   // the error in technical words, without the URL (it carries the user's token)
   string error_detail = 5;
 }
+
+message ServiceCheckRequest {
+  string tag = 1; // a proxy, or a group: the proxy it uses now; none: the proxy the selection uses
+}
+
+enum ServiceCategory {
+  SERVICE_CATEGORY_AI = 0;
+  SERVICE_CATEGORY_STREAMING = 1;
+  SERVICE_CATEGORY_SOCIAL = 2;
+  // whether sites take the proxy's address for a bot or a proxy
+  SERVICE_CATEGORY_IP_REPUTATION = 3;
+}
+
+enum ServiceStatus {
+  SERVICE_STATUS_CHECKING = 0;
+  SERVICE_STATUS_AVAILABLE = 1;
+  // works in part: Netflix originals only, a datacenter address
+  SERVICE_STATUS_PARTIAL = 2;
+  // the service refuses the proxy's region or address
+  SERVICE_STATUS_BLOCKED = 3;
+  // it answered in a way the check does not know
+  SERVICE_STATUS_UNKNOWN = 4;
+  // no answer through the proxy
+  SERVICE_STATUS_FAILED = 5;
+}
+
+message ServiceCheckResult {
+  string id = 1; // chatgpt, claude, gemini, grok, copilot, antigravity, netflix, youtube_premium, spotify, prime_video, tiktok, google_search, wikipedia_editing, steam, ip_type
+  ServiceCategory category = 2;
+  ServiceStatus status = 3;
+  string region = 4; // the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown
+  string detail = 5; // in technical English: why it is blocked or unknown, or what partial means
+  string about = 6; // in technical English: what the check asks and what it reads in the answers
+  repeated ServiceCheckStep steps = 7; // the requests the check made, in order, once it answered
+}
+
+// One request a service check made through the proxy, and what came back.
+message ServiceCheckStep {
+  string url = 1;
+  int32 code = 2; // the HTTP status; 0 when nothing came back
+  string location = 3; // where a redirect that was not followed points
+  repeated string redirects = 4; // the addresses the redirects that were followed went through, in order
+  int64 duration_ms = 5;
+  string error = 6; // why nothing came back
+  int64 size = 7; // bytes of the body read
+  string content_type = 8;
+  string server = 9; // the Server header: cloudflare, a CDN, the service's own
+  repeated string found = 10; // the text in the answer the verdict rests on
+  string excerpt = 11; // the start of a short text or JSON answer
+}
+
+message ServiceCheckReport {
+  string tag = 1; // the proxy the checks went through
+  repeated ServiceCheckResult results = 2; // every service, in a fixed order, checking until it answers
+  bool done = 3;
+  string ip = 4; // the address the services see, when found
+  ServiceCheckAddress address = 5; // what is known of that address, when found
+}
+
+// The address the services see: the proxy's exit, as a geolocation service knows it. The services
+// that go by the address's country (Gemini, Antigravity) take it from here.
+message ServiceCheckAddress {
+  string ip = 1;
+  string country_code = 2; // ISO 3166 alpha-2 upper case
+  string country = 3;
+  string region = 4; // the state or province
+  string city = 5;
+  string asn = 6; // AS13335
+  string org = 7;
+  string isp = 8;
+  string timezone = 9; // Europe/Paris
+  double latitude = 10;
+  double longitude = 11;
+  bool datacenter = 12;
+  bool vpn = 13;
+  bool proxy = 14;
+  bool tor = 15;
+  bool mobile = 16;
+  int32 risk_score = 17; // 0 to 100
+  string source = 18; // who told: ipquery.io, or cloudflare.com, which tells only the country
+}
