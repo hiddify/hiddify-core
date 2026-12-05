@@ -771,9 +771,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			},
 		},
 	})
-	if rule, ok := resolveDestinationRule(hopt); ok {
-		routeRules = append(routeRules, rule)
-	}
+	resolveAt := len(routeRules) // see withResolveDestination
 	routeRules = append(routeRules, option.Rule{
 		Type: C.RuleTypeDefault,
 
@@ -792,6 +790,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			},
 		},
 	})
+	userRulesAt := len(routeRules)
 	// {
 	// 	Type: C.RuleTypeDefault,
 	// 	DefaultOptions: option.DefaultRule{
@@ -1126,6 +1125,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if hopt.RouteOptions.BlockQuic {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
+	routeRules = withResolveDestination(routeRules, resolveAt, userRulesAt, hopt)
 	options.Route = &option.RouteOptions{
 		Rules:               routeRules,
 		Final:               OutboundMainDetour,

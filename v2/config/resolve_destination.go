@@ -1,20 +1,38 @@
 package config
 
 import (
+	"slices"
+	"strings"
+
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 )
 
-// resolveDestinationRule is the route rule behind the "Resolve destination" setting: a connection
-// that arrives with a domain (from the local proxy, or named by the sniffer) is looked up before
-// the rules after it, so the IP rules (the region's geoip, the LAN) match it too. Every outbound
-// then dials the addresses found, a proxy included: sing-box hands it the IP, not the name (the
-// TLS server name stays the domain). The lookup names no server, so the DNS rules pick it, the
-// same as the app's own query: a proxied domain is looked up through the remote DNS over the
-// proxy, and nothing leaks to the direct DNS. A failed lookup fails the connection. The strategy is the one the apps' answers get
-// (clientDNSStrategy), so a direct connection never dials IPv6 while IPv6 is off. With Fake DNS
-// there is no rule: the lookup would answer a fake address, which no IP rule matches and the
-// direct outbound cannot dial.
+// withResolveDestination puts the rule of the "Resolve destination" setting (on by default) at
+// index at of rules, when one of the rules from userRulesAt on routes by the destination's IP: the
+// region's geoip, the LAN, or the app's routing rules with an IP range or a geoip rule-set. A
+// connection that arrives with a domain (from the local proxy, or named by the sniffer) is then
+// looked up first, so those IP rules match it too. Without such a rule the lookup would change
+// no route and only cost a query, so there is none. Through the TUN a connection arrives with an
+// IP, already matched by the IP rules, and the rule does nothing to it.
+//
+// Every outbound then dials the addresses found, a proxy included: sing-box hands it the IP, not
+// the name (the TLS server name stays the domain). The lookup names no server, so the DNS rules
+// pick it, the same as the app's own query: a proxied domain is looked up through the remote DNS
+// over the proxy, and nothing leaks to the direct DNS. A failed lookup is logged and the
+// connection goes on by its domain, as without the setting (hiddify-sing-box route.go).
+func withResolveDestination(rules []option.Rule, at, userRulesAt int, hopt *HiddifyOptions) []option.Rule {
+	rule, ok := resolveDestinationRule(hopt)
+	if !ok || !slices.ContainsFunc(rules[userRulesAt:], routesByIP) {
+		return rules
+	}
+	return slices.Insert(rules, at, rule)
+}
+
+// resolveDestinationRule is the resolve rule, unless the setting is off or Fake DNS is on: the
+// lookup would answer a fake address, which no IP rule matches and the direct outbound cannot
+// dial. The strategy is the one the apps' answers get (clientDNSStrategy), so a direct connection
+// never dials IPv6 while IPv6 is off.
 func resolveDestinationRule(hopt *HiddifyOptions) (option.Rule, bool) {
 	if !hopt.ResolveDestination || hopt.EnableFakeDNS {
 		return option.Rule{}, false
@@ -30,4 +48,19 @@ func resolveDestinationRule(hopt *HiddifyOptions) (option.Rule, bool) {
 			},
 		},
 	}, true
+}
+
+// routesByIP says whether a route rule matches the destination's IP. A rule-set counts when its
+// tag says it holds IPs (geoip-*, the convention appRouteRules.add also relies on).
+func routesByIP(rule option.Rule) bool {
+	if rule.Type == C.RuleTypeLogical {
+		return slices.ContainsFunc(rule.LogicalOptions.Rules, routesByIP)
+	}
+	raw := rule.DefaultOptions.RawDefaultRule
+	if len(raw.IPCIDR) > 0 || raw.IPIsPrivate || len(raw.GeoIP) > 0 {
+		return true
+	}
+	return !raw.RuleSetIPCIDRMatchSource && slices.ContainsFunc(raw.RuleSet, func(tag string) bool {
+		return strings.HasPrefix(tag, "geoip-")
+	})
 }

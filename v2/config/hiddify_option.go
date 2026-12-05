@@ -156,7 +156,7 @@ type URLTestOptions struct {
 }
 
 type RouteOptions struct {
-	ResolveDestination     bool                  `json:"resolve-destination,omitempty"`
+	ResolveDestination     bool                  `json:"resolve-destination"` // on by default: no omitempty, so false survives a round trip
 	IPv6Mode               option.DomainStrategy `json:"ipv6-mode,omitempty"`
 	BypassLAN              bool                  `json:"bypass-lan,omitempty"`
 	AllowConnectionFromLAN bool                  `json:"allow-connection-from-lan,omitempty"`
@@ -230,7 +230,7 @@ func DefaultHiddifyOptions() *HiddifyOptions {
 			// URLTestIdleTimeout: DurationInSeconds(6000),
 		},
 		RouteOptions: RouteOptions{
-			ResolveDestination:     false,
+			ResolveDestination:     true, // acts only where an IP rule needs it, see withResolveDestination
 			IPv6Mode:               option.DomainStrategy(C.DomainStrategyAsIS),
 			BypassLAN:              false,
 			AllowConnectionFromLAN: false,
