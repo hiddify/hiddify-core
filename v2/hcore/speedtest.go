@@ -3,7 +3,9 @@ package hcore
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,9 +15,11 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/option"
 	E "github.com/sagernet/sing/common/exceptions"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -26,8 +30,8 @@ import (
 
 // Speed test: how fast a proxy uploads and downloads, through Cloudflare's speed test. An upload
 // sends a few megabytes, which the server answers once it has them all; a download receives them.
-// The results are kept by tag and go out with the outbounds info (upload_speed, download_speed).
-// They outlive the run, in speedTestsFile: the next run may be on another network, so they go out
+// The results are kept by proxy (speedKey: its tag and what it connects to) and go out with the
+// outbounds info (upload_speed, download_speed). They outlive the run, in speedTestsFile: the next run may be on another network, so they go out
 // marked as from an earlier run (upload_speed_cached, download_speed_cached) until tested again,
 // or until ClearSpeedTests forgets them.
 
@@ -62,11 +66,11 @@ var speedTestSlots = make(chan struct{}, speedTestParallel)
 
 // proxyTests keeps the tests of one proxy to one at a time: its download and upload at once would
 // share its link, and each measure less than it can.
-var proxyTests sync.Map // tag → *sync.Mutex
+var proxyTests sync.Map // speedKey → *sync.Mutex
 
-// lockProxyTest waits for tag's turn, and returns its release.
-func lockProxyTest(tag string) func() {
-	lock, _ := proxyTests.LoadOrStore(tag, &sync.Mutex{})
+// lockProxyTest waits for key's turn, and returns its release.
+func lockProxyTest(key string) func() {
+	lock, _ := proxyTests.LoadOrStore(key, &sync.Mutex{})
 	mutex := lock.(*sync.Mutex)
 	mutex.Lock()
 	return mutex.Unlock
@@ -97,8 +101,52 @@ func (b *uploadBody) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+// runningProxyIdentities are what each proxy of the config the engine runs connects to, by tag
+// (proxyIdentity).
+var runningProxyIdentities atomic.Pointer[map[string]string]
+
+// rememberProxyIdentities keeps the identities of the config the engine runs now: after a start,
+// or a hot reload, that applied it.
+func rememberProxyIdentities(options *option.Options) {
+	identities := make(map[string]string)
+	if options != nil {
+		for _, out := range options.Outbounds {
+			identities[out.Tag] = proxyIdentity(out.Type, out.Options)
+		}
+		for _, end := range options.Endpoints {
+			identities[end.Tag] = proxyIdentity(end.Type, end.Options)
+		}
+	}
+	runningProxyIdentities.Store(&identities)
+}
+
+// proxyIdentity is a short hash of a proxy's type and options: its server, port, transport and
+// the rest. Two profiles name their configs alike ("name § 1"), and a tag alone gave the speed of
+// one profile's server to the other's of the same name; the same proxy in two profiles is one
+// proxy, and shares its speed. The options are deterministic (hot reload compares the configs),
+// so a proxy keeps its identity across runs.
+func proxyIdentity(typ string, options any) string {
+	content, err := json.Marshal(options)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(append([]byte(typ+"\n"), content...))
+	return hex.EncodeToString(sum[:8])
+}
+
+// speedKey is what tag's speeds are kept by: the tag and the identity of the proxy it names in the
+// config the engine runs, or the tag alone when that config has no such proxy.
+func speedKey(tag string) string {
+	if identities := runningProxyIdentities.Load(); identities != nil {
+		if identity := (*identities)[tag]; identity != "" {
+			return tag + "|" + identity
+		}
+	}
+	return tag
+}
+
 type speedResults struct {
-	speed   map[string]int64 // tag → bytes a second; -1 failed
+	speed   map[string]int64 // speedKey → bytes a second; -1 failed
 	testing map[string]bool
 	cached  map[string]bool // the speed is from an earlier run
 }
@@ -110,17 +158,22 @@ var speedTests struct {
 	loaded    bool // the results of earlier runs were read
 }
 
-// speedInfo is what the outbounds info tells of tag's test in direction d.
-func speedInfo(d direction, tag string) (speed int64, testing bool, cached bool) {
+// speedInfo is what the outbounds info tells of the test in direction d of the proxy kept by key.
+func speedInfo(d direction, key string) (speed int64, testing bool, cached bool) {
 	speedTests.Lock()
 	defer speedTests.Unlock()
 	loadSpeedTestsLocked()
 	results := speedTests.results[d]
-	return results.speed[tag], results.testing[tag], results.cached[tag]
+	return results.speed[key], results.testing[key], results.cached[key]
 }
 
-// savedSpeedTests is speedTestsFile's content: the last speed of each tag, by direction.
+// savedSpeedTestsVersion is the version of speedTestsFile's content. 0 kept the speeds by tag
+// alone; they are not read, as they may be of another profile's proxy of the same name.
+const savedSpeedTestsVersion = 1
+
+// savedSpeedTests is speedTestsFile's content: the last speed of each proxy, by direction.
 type savedSpeedTests struct {
+	Version  int              `json:"version,omitempty"`
 	Upload   map[string]int64 `json:"upload,omitempty"`
 	Download map[string]int64 `json:"download,omitempty"`
 }
@@ -146,14 +199,14 @@ func loadSpeedTestsLocked() {
 		return
 	}
 	var saved savedSpeedTests
-	if json.Unmarshal(content, &saved) != nil {
+	if json.Unmarshal(content, &saved) != nil || saved.Version != savedSpeedTestsVersion {
 		return
 	}
 	for d, speeds := range map[direction]map[string]int64{upload: saved.Upload, download: saved.Download} {
 		results := resultsLocked(d)
-		for tag, speed := range speeds {
-			if _, known := results.speed[tag]; !known {
-				results.speed[tag], results.cached[tag] = speed, true
+		for key, speed := range speeds {
+			if _, known := results.speed[key]; !known {
+				results.speed[key], results.cached[key] = speed, true
 			}
 		}
 	}
@@ -166,6 +219,7 @@ func saveSpeedTestsLocked() {
 		return
 	}
 	content, err := json.Marshal(savedSpeedTests{
+		Version:  savedSpeedTestsVersion,
 		Upload:   speedTests.results[upload].speed,
 		Download: speedTests.results[download].speed,
 	})
@@ -215,26 +269,26 @@ func subscribeSpeedTests() (<-chan struct{}, func()) {
 	}
 }
 
-// setSpeedLocked records tag's test in direction d, testing or done with speed, keeps it, and tells
-// the listeners; speedTests must be locked.
-func setSpeedLocked(d direction, tag string, testing bool, speed int64) {
+// setSpeedLocked records the test in direction d of the proxy kept by key, testing or done with
+// speed, keeps it, and tells the listeners; speedTests must be locked.
+func setSpeedLocked(d direction, key string, testing bool, speed int64) {
 	loadSpeedTestsLocked()
 	results := resultsLocked(d)
 	if testing {
-		results.testing[tag] = true
+		results.testing[key] = true
 	} else {
-		delete(results.testing, tag)
-		delete(results.cached, tag)
-		results.speed[tag] = speed
+		delete(results.testing, key)
+		delete(results.cached, key)
+		results.speed[key] = speed
 		saveSpeedTestsLocked()
 	}
 	notifyLocked()
 }
 
-// dropTestLocked ends tag's test in direction d with no result, as one the core stopped; the speed
-// it had stays. speedTests must be locked.
-func dropTestLocked(d direction, tag string) {
-	delete(resultsLocked(d).testing, tag)
+// dropTestLocked ends the test in direction d of the proxy kept by key with no result, as one the
+// core stopped; the speed it had stays. speedTests must be locked.
+func dropTestLocked(d direction, key string) {
+	delete(resultsLocked(d).testing, key)
 	notifyLocked()
 }
 
@@ -305,30 +359,37 @@ func (h *HiddifyInstance) SpeedTest(d direction, in *SpeedTestRequest) (*hcommon
 	targets := speedTestTargets(outbound, box.Outbound().Outbound, proxyRests, func(group string) string {
 		return resolveActiveOutbound(box, group, h.UrlTestHistory())
 	})
+	// the key is taken now: a hot reload to another profile while the test runs must not give
+	// its result to that profile's proxy of the same tag
+	type queuedTest struct {
+		out adapter.Outbound
+		key string
+	}
 	speedTests.Lock()
-	queued := targets[:0]
+	var queued []queuedTest
 	for _, out := range targets {
-		if !speedTests.results[d].testing[out.Tag()] {
-			setSpeedLocked(d, out.Tag(), true, 0)
-			queued = append(queued, out)
+		key := speedKey(out.Tag())
+		if !speedTests.results[d].testing[key] {
+			setSpeedLocked(d, key, true, 0)
+			queued = append(queued, queuedTest{out, key})
 		}
 	}
 	speedTests.Unlock()
 
 	go func() {
 		var wg sync.WaitGroup
-		for _, out := range queued {
+		for _, test := range queued {
 			wg.Add(1)
 			speedTestSlots <- struct{}{}
-			go func(out adapter.Outbound) {
+			go func(out adapter.Outbound, key string) {
 				defer func() { <-speedTestSlots; wg.Done() }()
-				release := lockProxyTest(out.Tag())
+				release := lockProxyTest(key)
 				speed, err := measureSpeed(ctx, d, out, size)
 				release()
 				// the core stopped under it: no result, rather than a failure of the proxy
 				if err != nil && ctx.Err() != nil {
 					speedTests.Lock()
-					dropTestLocked(d, out.Tag())
+					dropTestLocked(d, key)
 					speedTests.Unlock()
 					return
 				}
@@ -337,9 +398,9 @@ func (h *HiddifyInstance) SpeedTest(d direction, in *SpeedTestRequest) (*hcommon
 					speed = -1
 				}
 				speedTests.Lock()
-				setSpeedLocked(d, out.Tag(), false, speed)
+				setSpeedLocked(d, key, false, speed)
 				speedTests.Unlock()
-			}(out)
+			}(test.out, test.key)
 		}
 		wg.Wait()
 	}()

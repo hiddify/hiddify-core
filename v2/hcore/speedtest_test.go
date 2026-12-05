@@ -3,6 +3,8 @@ package hcore
 import (
 	"bytes"
 	"io"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/outbound"
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
 	"github.com/stretchr/testify/require"
 )
 
@@ -165,4 +168,70 @@ func TestSpeedTestOfAGroupMeasuresWhatItShows(t *testing.T) {
 	require.Equal(t, []string{"p1"}, tags(speedTestTargets(p1, lookup, rests, member)))
 	// a group that stands for nothing yet: its proxies in use
 	require.Equal(t, []string{"p1", "p2"}, tags(speedTestTargets(lowest, lookup, rests, func(group string) string { return group })))
+}
+
+// Two profiles name their configs alike: a speed measured on one profile's "name § 1" is not the
+// speed of the other profile's "name § 1", another server, before or after a restart; the same
+// server in both profiles is one proxy, and shares it. Speeds kept by tag alone, by an earlier
+// version, may be of either, and are not read.
+func TestSpeedResultsAreOfTheProxyNotItsName(t *testing.T) {
+	saved := sWorkingPath
+	sWorkingPath = t.TempDir()
+	reset := func() {
+		speedTests.Lock()
+		speedTests.results, speedTests.loaded = [2]speedResults{}, false
+		speedTests.Unlock()
+	}
+	reset()
+	t.Cleanup(func() {
+		sWorkingPath = saved
+		runningProxyIdentities.Store(nil)
+		reset()
+	})
+	profile := func(server string) *option.Options {
+		return &option.Options{Outbounds: []option.Outbound{{Type: C.TypeVLESS, Tag: "name § 1", Options: &option.VLESSOutboundOptions{
+			ServerOptions: option.ServerOptions{Server: server, ServerPort: 443},
+		}}}}
+	}
+	speedOf := func() (int64, bool) {
+		speed, _, cached := speedInfo(download, speedKey("name § 1"))
+		return speed, cached
+	}
+
+	rememberProxyIdentities(profile("a.example"))
+	keyOfA := speedKey("name § 1")
+	speedTests.Lock()
+	setSpeedLocked(download, keyOfA, false, 1000)
+	speedTests.Unlock()
+
+	// the other profile: its proxy of the same name was never tested
+	rememberProxyIdentities(profile("b.example"))
+	require.NotEqual(t, keyOfA, speedKey("name § 1"))
+	speed, _ := speedOf()
+	require.Zero(t, speed, "the speed of a.example shown on b.example")
+
+	// back to the first profile, and after a restart: its own speed, from an earlier run
+	rememberProxyIdentities(profile("a.example"))
+	speed, cached := speedOf()
+	require.Equal(t, int64(1000), speed)
+	require.False(t, cached)
+	cacheSpeedTests()
+	reset()
+	speed, cached = speedOf()
+	require.Equal(t, int64(1000), speed)
+	require.True(t, cached)
+
+	// a third profile with the same server: the same proxy
+	rememberProxyIdentities(profile("a.example"))
+	require.Equal(t, keyOfA, speedKey("name § 1"))
+
+	// the file of an earlier version, by tag alone
+	require.NoError(t, os.WriteFile(speedTestsFile(), []byte(`{"download":{"name § 1":2000}}`), 0o644))
+	reset()
+	rememberProxyIdentities(profile("b.example"))
+	speed, _ = speedOf()
+	require.Zero(t, speed, "a speed kept by tag alone was read")
+	speed, _, _ = speedInfo(download, "name § 1")
+	require.Zero(t, speed, "a speed kept by tag alone was read")
+	require.FileExists(t, filepath.Join(sWorkingPath, "data", "speed_tests.json"))
 }

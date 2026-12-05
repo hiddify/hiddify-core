@@ -252,9 +252,9 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	if deps := detour.Dependencies(); len(deps) == 1 {
 		out.Detour = deps[0]
 	}
-	speedTag := h.speedTestTagOf(detour)
-	out.UploadSpeed, out.UploadTesting, out.UploadSpeedCached = speedInfo(upload, speedTag)
-	out.DownloadSpeed, out.DownloadTesting, out.DownloadSpeedCached = speedInfo(download, speedTag)
+	key := speedKey(h.speedTestTagOf(detour))
+	out.UploadSpeed, out.UploadTesting, out.UploadSpeedCached = speedInfo(upload, key)
+	out.DownloadSpeed, out.DownloadTesting, out.DownloadSpeedCached = speedInfo(download, key)
 	return out
 }
 

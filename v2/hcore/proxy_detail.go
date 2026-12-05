@@ -15,11 +15,13 @@ import (
 // real outbound, shows them as well as one in use.
 var runningProxyDetails atomic.Pointer[map[string]string]
 
-// rememberProxyDetails keeps the details of the config the engine runs now: after a start, or a
-// hot reload, that applied it.
+// rememberProxyDetails keeps the details, and the identities its speeds are kept by
+// (rememberProxyIdentities), of the config the engine runs now: after a start, or a hot reload,
+// that applied it.
 func rememberProxyDetails(options *option.Options) {
 	details := config.ProxyDetails(options)
 	runningProxyDetails.Store(&details)
+	rememberProxyIdentities(options)
 }
 
 // displayTypeWithDetail is the type the app shows for outbound: the display type, with the
