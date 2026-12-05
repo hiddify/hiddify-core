@@ -443,7 +443,7 @@ var serviceProbes = []serviceProbe{
 		"Opens a Netflix original (title 81280792), offered wherever Netflix is, and a licensed title (70143836), offered only where Netflix takes the address for a home. The region is in the path Netflix redirects to (/xx/title/). Only the original: originals only.",
 		checkNetflix},
 	{"youtube_premium", ServiceCategory_SERVICE_CATEGORY_STREAMING,
-		"Opens youtube.com/premium, which says \"Premium is not available in your country\" where it is not offered, and reads the country of the page (countryCode).",
+		"Opens youtube.com/premium and looks for a plan to buy (its price, the trial button): YouTube sells Premium only where it places the address (countryCode), and says \"Premium is not available in your country\" elsewhere. The page's \"ad-free\" text and its country are there everywhere, so they decide nothing alone.",
 		checkYouTubePremium},
 	{"spotify", ServiceCategory_SERVICE_CATEGORY_STREAMING,
 		"Opens spotify.com/premium/ without following its redirect, and reads the country it sends the visitor to (/xx/premium/).",
@@ -743,6 +743,11 @@ func netflixVerdict(original, licensed *servicePage) serviceVerdict {
 var (
 	youtubeCountry = regexp.MustCompile(`"countryCode":"([A-Z]{2})"`)
 	youtubeGL      = regexp.MustCompile(`"INNERTUBE_CONTEXT_GL":"([A-Z]{2})"`)
+	// a plan's price, "€7.99/month", with the joiners YouTube puts around the slash
+	youtubePrice = regexp.MustCompile(`"text":"([^"]{0,16}?\d[^"]{0,16}?/[\x{2060}\x{200b}]?month)"`)
+	// the button that starts a trial or a purchase: only where Premium is sold
+	youtubeOffer       = regexp.MustCompile(`"accessibilityId":"id\.ypc\.offer\.button"`)
+	youtubeUnavailable = regexp.MustCompile(`(?i)Premium (?:is not|isn't|isn\\u0026#39;t) available in your (?:country|region)`)
 )
 
 // checkYouTubePremium reads the Premium page, which says when Premium is not offered.
@@ -754,26 +759,37 @@ func checkYouTubePremium(ctx context.Context, c *serviceClient) serviceVerdict {
 	return youtubePremiumVerdict(page)
 }
 
+// youtubePremiumVerdict goes by whether the Premium page offers a plan to buy: its description
+// says "ad-free" everywhere, and the country it is served for is there even where Premium is not
+// sold. The country is YouTube's own placing of the address, which is what decides.
 func youtubePremiumVerdict(page *servicePage) serviceVerdict {
-	// the page's own country; the context's is US where the page does not know
 	region := page.find(youtubeCountry)
+	if region == "" {
+		region = page.find(youtubeGL)
+	}
 	switch {
 	case page.has("www.google.cn"):
 		return blocked("CN", "not available")
 	case googleSorry(page):
 		return blocked(region, "Google asks for a CAPTCHA")
-	case page.has("Premium is not available in your country"):
+	case page.matches(youtubeUnavailable, page.body):
 		return blocked(region, "not available")
-	case page.code == http.StatusOK && (region != "" || page.has("ad-free")):
-		if region == "" {
-			region = page.find(youtubeGL)
-		}
-		return available(region)
 	}
 	if verdict, ok := refused(page); ok {
 		return verdict
 	}
-	return unexpected(page)
+	if page.code != http.StatusOK {
+		return unexpected(page)
+	}
+	price := strings.NewReplacer("\u2060", "", "\u200b", "").Replace(page.find(youtubePrice))
+	if offer := page.matches(youtubeOffer, page.body); offer || price != "" {
+		verdict := available(region)
+		if price != "" {
+			verdict.detail = "offered from " + price
+		}
+		return verdict
+	}
+	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, region: strings.ToUpper(region), detail: "the Premium page offers no plan and gives no reason"}
 }
 
 var spotifyRegion = regexp.MustCompile(`^/([a-z]{2})(?:-[a-z]{2})?/premium`)

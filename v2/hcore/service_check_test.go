@@ -76,9 +76,13 @@ func TestServiceVerdicts(t *testing.T) {
 		{"netflix originals", netflixVerdict(netflix(200, "/jp/title/81280792"), netflix(404, "/jp/title/70143836")), partial, "JP"},
 		{"netflix none", netflixVerdict(netflix(404, "/title/81280792"), netflix(404, "/title/70143836")), blocked, ""},
 		{"netflix proxy", netflixVerdict(netflix(403, "/title/81280792"), netflix(403, "/title/70143836")), blocked, ""},
-		{"youtube premium", youtubePremiumVerdict(page(200, `"INNERTUBE_CONTEXT_GL":"US","countryCode":"US"`)), available, "US"},
+		{"youtube premium", youtubePremiumVerdict(page(200, "\"countryCode\":\"FR\" {\"text\":\"€7.99\u2060/\u2060month\"} \"accessibilityId\":\"id.ypc.offer.button\"")), available, "FR"},
+		{"youtube premium, offer only", youtubePremiumVerdict(page(200, `"countryCode":"US" "accessibilityId":"id.ypc.offer.button"`)), available, "US"},
+		// the description says ad-free and the page has a country everywhere: no plan, no verdict
+		{"youtube page without a plan", youtubePremiumVerdict(page(200, `"countryCode":"IR" content="With YouTube Premium, enjoy ad-free access"`)), unknown, "IR"},
 		{"youtube no premium", youtubePremiumVerdict(page(200, `"countryCode":"RU" Premium is not available in your country`)), blocked, "RU"},
-		{"youtube no premium, region unknown", youtubePremiumVerdict(page(200, `"INNERTUBE_CONTEXT_GL":"US" YouTube Premium is not available in your country`)), blocked, ""},
+		{"youtube no premium, other words", youtubePremiumVerdict(page(200, `"countryCode":"IR" YouTube Premium isn't available in your country ad-free`)), blocked, "IR"},
+		{"youtube no premium, region from the context", youtubePremiumVerdict(page(200, `"INNERTUBE_CONTEXT_GL":"IR" YouTube Premium is not available in your country`)), blocked, "IR"},
 		{"youtube china", youtubePremiumVerdict(page(200, `https://www.google.cn/`)), blocked, "CN"},
 		{"spotify", spotifyVerdict(&servicePage{code: 302, location: "https://www.spotify.com/de/premium/"}), available, "DE"},
 		{"spotify locale", spotifyVerdict(&servicePage{code: 302, location: "/hk-en/premium/"}), blocked, "HK"},
@@ -101,6 +105,11 @@ func TestServiceVerdicts(t *testing.T) {
 			require.Equal(t, tc.region, tc.got.region)
 		})
 	}
+}
+
+func TestYouTubePremiumPrice(t *testing.T) {
+	verdict := youtubePremiumVerdict(page(200, "\"countryCode\":\"FR\" {\"text\":\"€7.99\u2060/\u2060month\"}"))
+	require.Equal(t, "offered from €7.99/month", verdict.detail)
 }
 
 func TestIPTypeVerdict(t *testing.T) {
