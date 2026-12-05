@@ -172,9 +172,11 @@ func selectProxyLeaves(box *sbox.Box, histories map[string]*adapter.URLTestHisto
 	return leaves
 }
 
-// historyDelay is the delay of a url test, or 0 when there is none or it came from the cache.
+// historyDelay is the delay of a url test, or 0 when there is none, it came from the cache, or it
+// is a tentative miss: a test asked for that has not answered yet by its first mark is still
+// running, not failed (hiddify-app #2685).
 func historyDelay(history *adapter.URLTestHistory) int32 {
-	if history == nil || history.IsFromCache {
+	if history == nil || history.IsFromCache || history.Tentative {
 		return 0
 	}
 	return int32(history.Delay)
