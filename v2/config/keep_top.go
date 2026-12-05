@@ -50,7 +50,7 @@ var lazyTypes = map[string]bool{
 	C.TypeSOCKS: true, C.TypeHTTP: true, C.TypeHysteria: true, C.TypeHysteria2: true,
 	C.TypeTUIC: true, C.TypeAnyTLS: true, C.TypeShadowTLS: true, C.TypeSSH: true,
 	C.TypeNaive: true, C.TypeMieru: true, C.TypeSnell: true, C.TypeTrustTunnel: true,
-	C.TypeSudoku: true,
+	C.TypeSudoku: true, C.TypeJuicity: true,
 }
 
 // lazyEndpointTypes are the endpoints the core can create the same way: the clients, whose tunnel

@@ -258,3 +258,19 @@ func TestKeepTopOffWhenTheProfileHasNoMoreProxiesThanItKeeps(t *testing.T) {
 		}
 	}
 }
+
+// A Juicity outbound is managed by keep top like TUIC: its start is a QUIC handshake, nothing
+// searches first.
+func TestKeepTopManagesJuicity(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	input, err := ReadSingOptions(ctx, &ReadOptions{Content: `{"outbounds":[
+		{"type":"juicity","tag":"j","server":"127.0.0.1","server_port":443,"uuid":"2bd2d1f1-5fd5-4dfa-9b0a-5a1b3f6f4f5e","password":"p","tls":{"server_name":"example.com"}},
+		{"type":"tuic","tag":"t","server":"127.0.0.1","server_port":443,"uuid":"2bd2d1f1-5fd5-4dfa-9b0a-5a1b3f6f4f5e","password":"p","tls":{"enabled":true,"server_name":"example.com"}}
+	]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if candidates, want := LazyProxyTags(input), []string{"j", "t"}; !slices.Equal(candidates, want) {
+		t.Fatalf("candidates = %v, want %v", candidates, want)
+	}
+}
