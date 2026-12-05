@@ -178,6 +178,30 @@ func listedAsCrash(suffix string) bool {
 	return false
 }
 
+// CancelStart makes a start in progress give up, as a stop does, without stopping the core: the
+// platform's close, which waits for the start, comes after it.
+func TestCancelStartGivesUpTheStart(t *testing.T) {
+	setupOperationTest(t)
+	stuck := newStuckService()
+	withStuckStarts(t, stuck)
+	started := make(chan error, 1)
+	go func() {
+		_, err := StartService(static.BaseContext, &StartRequest{ConfigContent: profile(socks("proxy-a", 1080))})
+		started <- err
+	}()
+	waitStuck(t, stuck, started)
+
+	CancelStart()
+	stuck.unblock() // the interrupt cancelled the box; this start gives up when it returns
+	select {
+	case err := <-started:
+		require.ErrorIs(t, err, errStopped)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the start did not give up")
+	}
+	require.False(t, startedService())
+}
+
 func TestSplitOperationStacks(t *testing.T) {
 	dump := "goroutine profile: total 3\n" +
 		"1 @ 0x1 0x2\n#\t0x1\tmain.idle+0x1\t/a.go:1\n\n" +

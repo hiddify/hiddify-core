@@ -98,6 +98,15 @@ func signalStopLocked() {
 	queue.stop = make(chan struct{})
 }
 
+// CancelStart makes the start, restart or hot reload queued or running now give up, as a stop
+// does, without queueing a stop. A platform that stops by closing the core calls it first: its
+// close waits for the start to return, and without the signal the start was never asked to.
+func CancelStart() {
+	queue.Lock()
+	defer queue.Unlock()
+	signalStopLocked()
+}
+
 // startingLocked reports whether the core is started or will be once the queue is done; queue
 // must be locked.
 func startingLocked() bool {

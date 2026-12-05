@@ -80,6 +80,12 @@ func SetCoreStoppedListener(listener CoreStoppedListener) {
 	})
 }
 
+// CancelStart makes a start in progress give up, without stopping the core: a service that stops
+// by closing the core calls it first, as its close waits for the start to return.
+func CancelStart() {
+	hcore.CancelStart()
+}
+
 func Stop() error {
 	_, err := hcore.Stop()
 	return err
