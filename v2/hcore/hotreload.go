@@ -123,7 +123,7 @@ func reloadRunning(ctx context.Context, in *StartRequest) (MessageType, error) {
 	rememberProxyDetails(options)
 	static.previousStartRequest = in
 	saveLastStartRequest(in)
-	config.SaveCurrentConfig(ctx, filepath.Join(sWorkingPath, "data/current-config.json"), *options)
+	saveCurrentConfig(ctx, filepath.Join(sWorkingPath, "data/current-config.json"), *options)
 	Log(LogLevel_INFO, LogType_CORE, fmt.Sprintf("hot reload: %+v", result))
 	return MessageType_EMPTY, nil
 }

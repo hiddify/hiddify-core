@@ -53,6 +53,10 @@ const (
 	Core_FetchUrl_FullMethodName              = "/hcore.Core/FetchUrl"
 	Core_StartDeepSearch_FullMethodName       = "/hcore.Core/StartDeepSearch"
 	Core_CheckServices_FullMethodName         = "/hcore.Core/CheckServices"
+	Core_EncodifyEncode_FullMethodName        = "/hcore.Core/EncodifyEncode"
+	Core_EncodifyDecode_FullMethodName        = "/hcore.Core/EncodifyDecode"
+	Core_ConfigEncrypt_FullMethodName         = "/hcore.Core/ConfigEncrypt"
+	Core_ConfigInspect_FullMethodName         = "/hcore.Core/ConfigInspect"
 )
 
 // CoreClient is the client API for Core service.
@@ -122,6 +126,13 @@ type CoreClient interface {
 	// in which region they place it. Runs only when asked, for one proxy at a time (a group: the
 	// proxy it uses now). The report comes again as each service answers, the last one with done.
 	CheckServices(ctx context.Context, in *ServiceCheckRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ServiceCheckReport], error)
+	// encodify: write any text as Persian or English looking text, and back (method detected).
+	EncodifyEncode(ctx context.Context, in *EncodifyEncodeRequest, opts ...grpc.CallOption) (*EncodifyEncodeResponse, error)
+	EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequest, opts ...grpc.CallOption) (*EncodifyDecodeResponse, error)
+	// Config encryption with the app key: encrypt, and inspect (protection, password, public key)
+	// without revealing the content.
+	ConfigEncrypt(ctx context.Context, in *ConfigEncryptRequest, opts ...grpc.CallOption) (*ConfigEncryptResponse, error)
+	ConfigInspect(ctx context.Context, in *ConfigInspectRequest, opts ...grpc.CallOption) (*ConfigInspectResponse, error)
 }
 
 type coreClient struct {
@@ -525,6 +536,46 @@ func (c *coreClient) CheckServices(ctx context.Context, in *ServiceCheckRequest,
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_CheckServicesClient = grpc.ServerStreamingClient[ServiceCheckReport]
 
+func (c *coreClient) EncodifyEncode(ctx context.Context, in *EncodifyEncodeRequest, opts ...grpc.CallOption) (*EncodifyEncodeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EncodifyEncodeResponse)
+	err := c.cc.Invoke(ctx, Core_EncodifyEncode_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequest, opts ...grpc.CallOption) (*EncodifyDecodeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EncodifyDecodeResponse)
+	err := c.cc.Invoke(ctx, Core_EncodifyDecode_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) ConfigEncrypt(ctx context.Context, in *ConfigEncryptRequest, opts ...grpc.CallOption) (*ConfigEncryptResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConfigEncryptResponse)
+	err := c.cc.Invoke(ctx, Core_ConfigEncrypt_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) ConfigInspect(ctx context.Context, in *ConfigInspectRequest, opts ...grpc.CallOption) (*ConfigInspectResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConfigInspectResponse)
+	err := c.cc.Invoke(ctx, Core_ConfigInspect_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -592,6 +643,13 @@ type CoreServer interface {
 	// in which region they place it. Runs only when asked, for one proxy at a time (a group: the
 	// proxy it uses now). The report comes again as each service answers, the last one with done.
 	CheckServices(*ServiceCheckRequest, grpc.ServerStreamingServer[ServiceCheckReport]) error
+	// encodify: write any text as Persian or English looking text, and back (method detected).
+	EncodifyEncode(context.Context, *EncodifyEncodeRequest) (*EncodifyEncodeResponse, error)
+	EncodifyDecode(context.Context, *EncodifyDecodeRequest) (*EncodifyDecodeResponse, error)
+	// Config encryption with the app key: encrypt, and inspect (protection, password, public key)
+	// without revealing the content.
+	ConfigEncrypt(context.Context, *ConfigEncryptRequest) (*ConfigEncryptResponse, error)
+	ConfigInspect(context.Context, *ConfigInspectRequest) (*ConfigInspectResponse, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -700,6 +758,18 @@ func (UnimplementedCoreServer) StartDeepSearch(context.Context, *DeepSearchReque
 }
 func (UnimplementedCoreServer) CheckServices(*ServiceCheckRequest, grpc.ServerStreamingServer[ServiceCheckReport]) error {
 	return status.Errorf(codes.Unimplemented, "method CheckServices not implemented")
+}
+func (UnimplementedCoreServer) EncodifyEncode(context.Context, *EncodifyEncodeRequest) (*EncodifyEncodeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EncodifyEncode not implemented")
+}
+func (UnimplementedCoreServer) EncodifyDecode(context.Context, *EncodifyDecodeRequest) (*EncodifyDecodeResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method EncodifyDecode not implemented")
+}
+func (UnimplementedCoreServer) ConfigEncrypt(context.Context, *ConfigEncryptRequest) (*ConfigEncryptResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfigEncrypt not implemented")
+}
+func (UnimplementedCoreServer) ConfigInspect(context.Context, *ConfigInspectRequest) (*ConfigInspectResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ConfigInspect not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1267,6 +1337,78 @@ func _Core_CheckServices_Handler(srv interface{}, stream grpc.ServerStream) erro
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_CheckServicesServer = grpc.ServerStreamingServer[ServiceCheckReport]
 
+func _Core_EncodifyEncode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EncodifyEncodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).EncodifyEncode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_EncodifyEncode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).EncodifyEncode(ctx, req.(*EncodifyEncodeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_EncodifyDecode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EncodifyDecodeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).EncodifyDecode(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_EncodifyDecode_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).EncodifyDecode(ctx, req.(*EncodifyDecodeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_ConfigEncrypt_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfigEncryptRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).ConfigEncrypt(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_ConfigEncrypt_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).ConfigEncrypt(ctx, req.(*ConfigEncryptRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_ConfigInspect_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConfigInspectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).ConfigInspect(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_ConfigInspect_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).ConfigInspect(ctx, req.(*ConfigInspectRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1377,6 +1519,22 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartDeepSearch",
 			Handler:    _Core_StartDeepSearch_Handler,
+		},
+		{
+			MethodName: "EncodifyEncode",
+			Handler:    _Core_EncodifyEncode_Handler,
+		},
+		{
+			MethodName: "EncodifyDecode",
+			Handler:    _Core_EncodifyDecode_Handler,
+		},
+		{
+			MethodName: "ConfigEncrypt",
+			Handler:    _Core_ConfigEncrypt_Handler,
+		},
+		{
+			MethodName: "ConfigInspect",
+			Handler:    _Core_ConfigInspect_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

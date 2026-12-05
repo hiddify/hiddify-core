@@ -3,8 +3,8 @@ package hcore
 import (
 	"context"
 	"encoding/json"
-	"os"
 
+	"github.com/hiddify/hiddify-core/v2/confenc"
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/db"
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
@@ -68,27 +68,7 @@ func Parse(ctx context.Context, in *ParseRequest) (response *ParseResponse, err 
 		path = in.ConfigPath
 	}
 
-	config, err := config.ParseConfigBytes(ctx, &config.ReadOptions{Content: in.Content, Path: path}, true, static.HiddifyOptions, false)
-	if err != nil {
-		return &ParseResponse{
-			ResponseCode: hcommon.ResponseCode_FAILED,
-			Message:      err.Error(),
-		}, err
-	}
-	if in.ConfigPath != "" {
-		err = os.WriteFile(in.ConfigPath, config, 0o644)
-		if err != nil {
-			return &ParseResponse{
-				ResponseCode: hcommon.ResponseCode_FAILED,
-				Message:      err.Error(),
-			}, err
-		}
-	}
-	return &ParseResponse{
-		ResponseCode: hcommon.ResponseCode_OK,
-		Content:      string(config),
-		Message:      "",
-	}, err
+	return parseProtected(ctx, in, path)
 }
 
 func (s *CoreService) ChangeHiddifySettings(ctx context.Context, in *ChangeHiddifySettingsRequest) (*CoreInfoResponse, error) {
@@ -146,6 +126,10 @@ func GenerateConfig(ctx context.Context, in *GenerateConfigRequest) (response *G
 	})
 	if static.HiddifyOptions == nil {
 		static.HiddifyOptions = config.DefaultHiddifyOptions()
+	}
+	if content, err := config.ReadContent(ctx, &config.ReadOptions{Path: in.Path}); err == nil && confenc.Detect(content) != confenc.None {
+		// an encrypted profile runs, but its built config, which holds every secret, is never handed out
+		return nil, errEncryptedConfig
 	}
 	config, err := config.ParseBuildConfigBytes(ctx, static.HiddifyOptions, &config.ReadOptions{Path: in.Path})
 	if err != nil {

@@ -28,7 +28,7 @@ var file_v2_hcore_hcore_service_proto_rawDesc = []byte{
 	0x68, 0x63, 0x6f, 0x72, 0x65, 0x1a, 0x17, 0x76, 0x32, 0x2f, 0x68, 0x63, 0x6f, 0x6d, 0x6d, 0x6f,
 	0x6e, 0x2f, 0x63, 0x6f, 0x6d, 0x6d, 0x6f, 0x6e, 0x2e, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x1a, 0x14,
 	0x76, 0x32, 0x2f, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2f, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x70,
-	0x72, 0x6f, 0x74, 0x6f, 0x32, 0xab, 0x10, 0x0a, 0x04, 0x43, 0x6f, 0x72, 0x65, 0x12, 0x35, 0x0a,
+	0x72, 0x6f, 0x74, 0x6f, 0x32, 0xe1, 0x12, 0x0a, 0x04, 0x43, 0x6f, 0x72, 0x65, 0x12, 0x35, 0x0a,
 	0x05, 0x53, 0x74, 0x61, 0x72, 0x74, 0x12, 0x13, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x53,
 	0x74, 0x61, 0x72, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x17, 0x2e, 0x68, 0x63,
 	0x6f, 0x72, 0x65, 0x2e, 0x43, 0x6f, 0x72, 0x65, 0x49, 0x6e, 0x66, 0x6f, 0x52, 0x65, 0x73, 0x70,
@@ -159,12 +159,31 @@ var file_v2_hcore_hcore_service_proto_rawDesc = []byte{
 	0x65, 0x2e, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x52, 0x65,
 	0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x19, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x53, 0x65,
 	0x72, 0x76, 0x69, 0x63, 0x65, 0x43, 0x68, 0x65, 0x63, 0x6b, 0x52, 0x65, 0x70, 0x6f, 0x72, 0x74,
-	0x30, 0x01, 0x42, 0x49, 0x0a, 0x1d, 0x63, 0x6f, 0x6d, 0x2e, 0x68, 0x69, 0x64, 0x64, 0x69, 0x66,
-	0x79, 0x2e, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x61, 0x70, 0x69, 0x2e, 0x76, 0x32, 0x2e, 0x68, 0x63,
-	0x6f, 0x72, 0x65, 0x5a, 0x28, 0x67, 0x69, 0x74, 0x68, 0x75, 0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f,
-	0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79, 0x2f, 0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79, 0x2d,
-	0x63, 0x6f, 0x72, 0x65, 0x2f, 0x76, 0x32, 0x2f, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x62, 0x06, 0x70,
-	0x72, 0x6f, 0x74, 0x6f, 0x33,
+	0x30, 0x01, 0x12, 0x4d, 0x0a, 0x0e, 0x45, 0x6e, 0x63, 0x6f, 0x64, 0x69, 0x66, 0x79, 0x45, 0x6e,
+	0x63, 0x6f, 0x64, 0x65, 0x12, 0x1c, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x45, 0x6e, 0x63,
+	0x6f, 0x64, 0x69, 0x66, 0x79, 0x45, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65,
+	0x73, 0x74, 0x1a, 0x1d, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x45, 0x6e, 0x63, 0x6f, 0x64,
+	0x69, 0x66, 0x79, 0x45, 0x6e, 0x63, 0x6f, 0x64, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73,
+	0x65, 0x12, 0x4d, 0x0a, 0x0e, 0x45, 0x6e, 0x63, 0x6f, 0x64, 0x69, 0x66, 0x79, 0x44, 0x65, 0x63,
+	0x6f, 0x64, 0x65, 0x12, 0x1c, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x45, 0x6e, 0x63, 0x6f,
+	0x64, 0x69, 0x66, 0x79, 0x44, 0x65, 0x63, 0x6f, 0x64, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73,
+	0x74, 0x1a, 0x1d, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x45, 0x6e, 0x63, 0x6f, 0x64, 0x69,
+	0x66, 0x79, 0x44, 0x65, 0x63, 0x6f, 0x64, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65,
+	0x12, 0x4a, 0x0a, 0x0d, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x45, 0x6e, 0x63, 0x72, 0x79, 0x70,
+	0x74, 0x12, 0x1b, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67,
+	0x45, 0x6e, 0x63, 0x72, 0x79, 0x70, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1c,
+	0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x45, 0x6e, 0x63,
+	0x72, 0x79, 0x70, 0x74, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x4a, 0x0a, 0x0d,
+	0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x49, 0x6e, 0x73, 0x70, 0x65, 0x63, 0x74, 0x12, 0x1b, 0x2e,
+	0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x49, 0x6e, 0x73, 0x70,
+	0x65, 0x63, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x1a, 0x1c, 0x2e, 0x68, 0x63, 0x6f,
+	0x72, 0x65, 0x2e, 0x43, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x49, 0x6e, 0x73, 0x70, 0x65, 0x63, 0x74,
+	0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x42, 0x49, 0x0a, 0x1d, 0x63, 0x6f, 0x6d, 0x2e,
+	0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79, 0x2e, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x61, 0x70, 0x69,
+	0x2e, 0x76, 0x32, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x5a, 0x28, 0x67, 0x69, 0x74, 0x68, 0x75,
+	0x62, 0x2e, 0x63, 0x6f, 0x6d, 0x2f, 0x68, 0x69, 0x64, 0x64, 0x69, 0x66, 0x79, 0x2f, 0x68, 0x69,
+	0x64, 0x64, 0x69, 0x66, 0x79, 0x2d, 0x63, 0x6f, 0x72, 0x65, 0x2f, 0x76, 0x32, 0x2f, 0x68, 0x63,
+	0x6f, 0x72, 0x65, 0x62, 0x06, 0x70, 0x72, 0x6f, 0x74, 0x6f, 0x33,
 }
 
 var file_v2_hcore_hcore_service_proto_goTypes = []any{
@@ -186,22 +205,30 @@ var file_v2_hcore_hcore_service_proto_goTypes = []any{
 	(*FetchUrlRequest)(nil),              // 15: hcore.FetchUrlRequest
 	(*DeepSearchRequest)(nil),            // 16: hcore.DeepSearchRequest
 	(*ServiceCheckRequest)(nil),          // 17: hcore.ServiceCheckRequest
-	(*CoreInfoResponse)(nil),             // 18: hcore.CoreInfoResponse
-	(*OutboundGroupList)(nil),            // 19: hcore.OutboundGroupList
-	(*SystemInfo)(nil),                   // 20: hcore.SystemInfo
-	(*hcommon.Response)(nil),             // 21: hcommon.Response
-	(*ParseResponse)(nil),                // 22: hcore.ParseResponse
-	(*WarpGenerationResponse)(nil),       // 23: hcore.WarpGenerationResponse
-	(*SystemProxyStatus)(nil),            // 24: hcore.SystemProxyStatus
-	(*LogMessage)(nil),                   // 25: hcore.LogMessage
-	(*LANIPResponse)(nil),                // 26: hcore.LANIPResponse
-	(*IsAdminResponse)(nil),              // 27: hcore.IsAdminResponse
-	(*NeedAdminBgServiceResponse)(nil),   // 28: hcore.NeedAdminBgServiceResponse
-	(*EnsureAdminBgServiceEvent)(nil),    // 29: hcore.EnsureAdminBgServiceEvent
-	(*CrashReportList)(nil),              // 30: hcore.CrashReportList
-	(*ExportDiagnosticsResponse)(nil),    // 31: hcore.ExportDiagnosticsResponse
-	(*FetchUrlResponse)(nil),             // 32: hcore.FetchUrlResponse
-	(*ServiceCheckReport)(nil),           // 33: hcore.ServiceCheckReport
+	(*EncodifyEncodeRequest)(nil),        // 18: hcore.EncodifyEncodeRequest
+	(*EncodifyDecodeRequest)(nil),        // 19: hcore.EncodifyDecodeRequest
+	(*ConfigEncryptRequest)(nil),         // 20: hcore.ConfigEncryptRequest
+	(*ConfigInspectRequest)(nil),         // 21: hcore.ConfigInspectRequest
+	(*CoreInfoResponse)(nil),             // 22: hcore.CoreInfoResponse
+	(*OutboundGroupList)(nil),            // 23: hcore.OutboundGroupList
+	(*SystemInfo)(nil),                   // 24: hcore.SystemInfo
+	(*hcommon.Response)(nil),             // 25: hcommon.Response
+	(*ParseResponse)(nil),                // 26: hcore.ParseResponse
+	(*WarpGenerationResponse)(nil),       // 27: hcore.WarpGenerationResponse
+	(*SystemProxyStatus)(nil),            // 28: hcore.SystemProxyStatus
+	(*LogMessage)(nil),                   // 29: hcore.LogMessage
+	(*LANIPResponse)(nil),                // 30: hcore.LANIPResponse
+	(*IsAdminResponse)(nil),              // 31: hcore.IsAdminResponse
+	(*NeedAdminBgServiceResponse)(nil),   // 32: hcore.NeedAdminBgServiceResponse
+	(*EnsureAdminBgServiceEvent)(nil),    // 33: hcore.EnsureAdminBgServiceEvent
+	(*CrashReportList)(nil),              // 34: hcore.CrashReportList
+	(*ExportDiagnosticsResponse)(nil),    // 35: hcore.ExportDiagnosticsResponse
+	(*FetchUrlResponse)(nil),             // 36: hcore.FetchUrlResponse
+	(*ServiceCheckReport)(nil),           // 37: hcore.ServiceCheckReport
+	(*EncodifyEncodeResponse)(nil),       // 38: hcore.EncodifyEncodeResponse
+	(*EncodifyDecodeResponse)(nil),       // 39: hcore.EncodifyDecodeResponse
+	(*ConfigEncryptResponse)(nil),        // 40: hcore.ConfigEncryptResponse
+	(*ConfigInspectResponse)(nil),        // 41: hcore.ConfigInspectResponse
 }
 var file_v2_hcore_hcore_service_proto_depIdxs = []int32{
 	0,  // 0: hcore.Core.Start:input_type -> hcore.StartRequest
@@ -237,41 +264,49 @@ var file_v2_hcore_hcore_service_proto_depIdxs = []int32{
 	15, // 30: hcore.Core.FetchUrl:input_type -> hcore.FetchUrlRequest
 	16, // 31: hcore.Core.StartDeepSearch:input_type -> hcore.DeepSearchRequest
 	17, // 32: hcore.Core.CheckServices:input_type -> hcore.ServiceCheckRequest
-	18, // 33: hcore.Core.Start:output_type -> hcore.CoreInfoResponse
-	18, // 34: hcore.Core.CoreInfoListener:output_type -> hcore.CoreInfoResponse
-	19, // 35: hcore.Core.OutboundsInfo:output_type -> hcore.OutboundGroupList
-	19, // 36: hcore.Core.MainOutboundsInfo:output_type -> hcore.OutboundGroupList
-	20, // 37: hcore.Core.GetSystemInfo:output_type -> hcore.SystemInfo
-	20, // 38: hcore.Core.GetSystemInfoStream:output_type -> hcore.SystemInfo
-	21, // 39: hcore.Core.Setup:output_type -> hcommon.Response
-	22, // 40: hcore.Core.Parse:output_type -> hcore.ParseResponse
-	18, // 41: hcore.Core.ChangeHiddifySettings:output_type -> hcore.CoreInfoResponse
-	18, // 42: hcore.Core.StartService:output_type -> hcore.CoreInfoResponse
-	18, // 43: hcore.Core.Stop:output_type -> hcore.CoreInfoResponse
-	18, // 44: hcore.Core.Restart:output_type -> hcore.CoreInfoResponse
-	18, // 45: hcore.Core.HotReload:output_type -> hcore.CoreInfoResponse
-	21, // 46: hcore.Core.SelectOutbound:output_type -> hcommon.Response
-	21, // 47: hcore.Core.UrlTest:output_type -> hcommon.Response
-	21, // 48: hcore.Core.UrlTestActive:output_type -> hcommon.Response
-	21, // 49: hcore.Core.UploadTest:output_type -> hcommon.Response
-	21, // 50: hcore.Core.DownloadTest:output_type -> hcommon.Response
-	21, // 51: hcore.Core.ClearSpeedTests:output_type -> hcommon.Response
-	23, // 52: hcore.Core.GenerateWarpConfig:output_type -> hcore.WarpGenerationResponse
-	24, // 53: hcore.Core.GetSystemProxyStatus:output_type -> hcore.SystemProxyStatus
-	21, // 54: hcore.Core.SetSystemProxyEnabled:output_type -> hcommon.Response
-	25, // 55: hcore.Core.LogListener:output_type -> hcore.LogMessage
-	1,  // 56: hcore.Core.Close:output_type -> hcommon.Empty
-	26, // 57: hcore.Core.GetLANIP:output_type -> hcore.LANIPResponse
-	27, // 58: hcore.Core.IsAdmin:output_type -> hcore.IsAdminResponse
-	28, // 59: hcore.Core.NeedAdminBgService:output_type -> hcore.NeedAdminBgServiceResponse
-	29, // 60: hcore.Core.EnsureAdminBgService:output_type -> hcore.EnsureAdminBgServiceEvent
-	30, // 61: hcore.Core.ListCrashReports:output_type -> hcore.CrashReportList
-	31, // 62: hcore.Core.ExportDiagnostics:output_type -> hcore.ExportDiagnosticsResponse
-	32, // 63: hcore.Core.FetchUrl:output_type -> hcore.FetchUrlResponse
-	21, // 64: hcore.Core.StartDeepSearch:output_type -> hcommon.Response
-	33, // 65: hcore.Core.CheckServices:output_type -> hcore.ServiceCheckReport
-	33, // [33:66] is the sub-list for method output_type
-	0,  // [0:33] is the sub-list for method input_type
+	18, // 33: hcore.Core.EncodifyEncode:input_type -> hcore.EncodifyEncodeRequest
+	19, // 34: hcore.Core.EncodifyDecode:input_type -> hcore.EncodifyDecodeRequest
+	20, // 35: hcore.Core.ConfigEncrypt:input_type -> hcore.ConfigEncryptRequest
+	21, // 36: hcore.Core.ConfigInspect:input_type -> hcore.ConfigInspectRequest
+	22, // 37: hcore.Core.Start:output_type -> hcore.CoreInfoResponse
+	22, // 38: hcore.Core.CoreInfoListener:output_type -> hcore.CoreInfoResponse
+	23, // 39: hcore.Core.OutboundsInfo:output_type -> hcore.OutboundGroupList
+	23, // 40: hcore.Core.MainOutboundsInfo:output_type -> hcore.OutboundGroupList
+	24, // 41: hcore.Core.GetSystemInfo:output_type -> hcore.SystemInfo
+	24, // 42: hcore.Core.GetSystemInfoStream:output_type -> hcore.SystemInfo
+	25, // 43: hcore.Core.Setup:output_type -> hcommon.Response
+	26, // 44: hcore.Core.Parse:output_type -> hcore.ParseResponse
+	22, // 45: hcore.Core.ChangeHiddifySettings:output_type -> hcore.CoreInfoResponse
+	22, // 46: hcore.Core.StartService:output_type -> hcore.CoreInfoResponse
+	22, // 47: hcore.Core.Stop:output_type -> hcore.CoreInfoResponse
+	22, // 48: hcore.Core.Restart:output_type -> hcore.CoreInfoResponse
+	22, // 49: hcore.Core.HotReload:output_type -> hcore.CoreInfoResponse
+	25, // 50: hcore.Core.SelectOutbound:output_type -> hcommon.Response
+	25, // 51: hcore.Core.UrlTest:output_type -> hcommon.Response
+	25, // 52: hcore.Core.UrlTestActive:output_type -> hcommon.Response
+	25, // 53: hcore.Core.UploadTest:output_type -> hcommon.Response
+	25, // 54: hcore.Core.DownloadTest:output_type -> hcommon.Response
+	25, // 55: hcore.Core.ClearSpeedTests:output_type -> hcommon.Response
+	27, // 56: hcore.Core.GenerateWarpConfig:output_type -> hcore.WarpGenerationResponse
+	28, // 57: hcore.Core.GetSystemProxyStatus:output_type -> hcore.SystemProxyStatus
+	25, // 58: hcore.Core.SetSystemProxyEnabled:output_type -> hcommon.Response
+	29, // 59: hcore.Core.LogListener:output_type -> hcore.LogMessage
+	1,  // 60: hcore.Core.Close:output_type -> hcommon.Empty
+	30, // 61: hcore.Core.GetLANIP:output_type -> hcore.LANIPResponse
+	31, // 62: hcore.Core.IsAdmin:output_type -> hcore.IsAdminResponse
+	32, // 63: hcore.Core.NeedAdminBgService:output_type -> hcore.NeedAdminBgServiceResponse
+	33, // 64: hcore.Core.EnsureAdminBgService:output_type -> hcore.EnsureAdminBgServiceEvent
+	34, // 65: hcore.Core.ListCrashReports:output_type -> hcore.CrashReportList
+	35, // 66: hcore.Core.ExportDiagnostics:output_type -> hcore.ExportDiagnosticsResponse
+	36, // 67: hcore.Core.FetchUrl:output_type -> hcore.FetchUrlResponse
+	25, // 68: hcore.Core.StartDeepSearch:output_type -> hcommon.Response
+	37, // 69: hcore.Core.CheckServices:output_type -> hcore.ServiceCheckReport
+	38, // 70: hcore.Core.EncodifyEncode:output_type -> hcore.EncodifyEncodeResponse
+	39, // 71: hcore.Core.EncodifyDecode:output_type -> hcore.EncodifyDecodeResponse
+	40, // 72: hcore.Core.ConfigEncrypt:output_type -> hcore.ConfigEncryptResponse
+	41, // 73: hcore.Core.ConfigInspect:output_type -> hcore.ConfigInspectResponse
+	37, // [37:74] is the sub-list for method output_type
+	0,  // [0:37] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name

@@ -40,8 +40,15 @@ func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*Fetc
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, req.Url, nil)
+	target, err := subscriptionTarget(req.Url)
 	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		if target != req.Url { // never tell the link of an encrypted one
+			return nil, status.Error(codes.InvalidArgument, "the encrypted subscription link is not valid")
+		}
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 	if request.URL.Scheme != "http" && request.URL.Scheme != "https" {

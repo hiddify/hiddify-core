@@ -38,6 +38,15 @@ func buildRunningConfig(ctx context.Context, in *StartRequest) (*option.Options,
 }
 
 func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, error) {
+	options, err := buildConfigToRunUnprotected(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	protectRun(ctx, isProtectedContent(ctx, in), options)
+	return options, nil
+}
+
+func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest) (*option.Options, error) {
 	hopt := static.HiddifyOptions
 	if hopt == nil {
 		return nil, errors.New("HiddifyOptions not initialized")

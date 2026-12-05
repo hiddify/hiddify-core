@@ -57,6 +57,12 @@ func parseConfigContent(ctx context.Context, content []byte, debug bool, configO
 	if configOpt == nil {
 		configOpt = DefaultHiddifyOptions()
 	}
+	// an encodify text or an encrypted config is opened first, in memory only
+	unprotected, err := Unprotect(ctx, content)
+	if err != nil {
+		return nil, err
+	}
+	content = unprotected.Content
 
 	// The content is JSON, YAML or text. JSON and YAML are read as sing-box / hiddify-core first, then as Clash,
 	// then as Xray; text is share links.

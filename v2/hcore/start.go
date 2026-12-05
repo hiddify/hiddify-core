@@ -117,7 +117,7 @@ func saveLastStartRequest(in *StartRequest) error {
 		},
 		&hcommon.AppSettings{
 			Id:    "lastStartRequestContent",
-			Value: in.ConfigContent,
+			Value: lastStartContent(in),
 		},
 		&hcommon.AppSettings{
 			Id:    "lastStartRequestName",
@@ -247,8 +247,8 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 	currentBuildConfigPath := filepath.Join(sWorkingPath, "data/current-config.json")
 	Log(LogLevel_DEBUG, LogType_CORE, "Saving config to ", currentBuildConfigPath)
 
-	config.SaveCurrentConfig(ctx, currentBuildConfigPath, *options)
-	if static.debug {
+	saveCurrentConfig(ctx, currentBuildConfigPath, *options)
+	if static.debug && !protectedRun.Load() {
 		pout, err := options.MarshalJSONContext(ctx)
 		if err != nil {
 			return errorWrapper(MessageType_ERROR_BUILDING_CONFIG, err)
@@ -291,7 +291,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 			if options, delegatedProxy, err = buildRunningConfig(ctx, in); err == nil {
 				// a raw config comes back as it was
 				config.DropAutoRedirect(options)
-				config.SaveCurrentConfig(ctx, currentBuildConfigPath, *options)
+				saveCurrentConfig(ctx, currentBuildConfigPath, *options)
 				engineApplying(options)
 				instance, err = NewService(serviceContext(ctx), *options, stopSignal(ctx))
 				watch.step("starting the service without auto-redirect")

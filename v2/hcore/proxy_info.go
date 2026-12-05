@@ -254,6 +254,7 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	if deps := detour.Dependencies(); len(deps) == 1 {
 		out.Detour = deps[0]
 	}
+	out.Error = redactProtected(out.Error) // an encrypted profile's servers are not told in errors
 	key := speedKey(h.speedTestTagOf(detour))
 	out.UploadSpeed, out.UploadTesting, out.UploadSpeedCached = speedInfo(upload, key)
 	out.DownloadSpeed, out.DownloadTesting, out.DownloadSpeedCached = speedInfo(download, key)

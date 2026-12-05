@@ -70,6 +70,13 @@ service Core {
   // in which region they place it. Runs only when asked, for one proxy at a time (a group: the
   // proxy it uses now). The report comes again as each service answers, the last one with done.
   rpc CheckServices (ServiceCheckRequest) returns (stream ServiceCheckReport);
+  // encodify: write any text as Persian or English looking text, and back (method detected).
+  rpc EncodifyEncode (EncodifyEncodeRequest) returns (EncodifyEncodeResponse);
+  rpc EncodifyDecode (EncodifyDecodeRequest) returns (EncodifyDecodeResponse);
+  // Config encryption with the app key: encrypt, and inspect (protection, password, public key)
+  // without revealing the content.
+  rpc ConfigEncrypt (ConfigEncryptRequest) returns (ConfigEncryptResponse);
+  rpc ConfigInspect (ConfigInspectRequest) returns (ConfigInspectResponse);
 }
 
 

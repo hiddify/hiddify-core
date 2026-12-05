@@ -212,12 +212,102 @@ message ParseRequest {
   string config_path = 2; 
   string temp_path = 3; 
   bool debug = 4;
+  // This device's HWID: an encodify text locked for this device opens with it.
+  string hwid = 5;
+  // A password for an encodify text locked with one; with unlock, the decryption password of an
+  // encrypted config.
+  string password = 6;
+  // Turn an encrypted config into a plain one: it opens only with its decryption password.
+  bool unlock = 7;
+}
+
+// How a profile's content is protected (config encryption with the app key).
+enum Protection {
+  PROTECTION_NONE = 0;
+  // sensitive values are "enc:..." strings; the rest is readable and editable
+  PROTECTION_FIELDS = 1;
+  // the whole content is encrypted: no edit, no share, not written in plain anywhere
+  PROTECTION_FULL = 2;
 }
 
 message ParseResponse {
   hcommon.ResponseCode response_code = 1;
+  // the stored config; empty for PROTECTION_FULL
   string content = 2;  
   string message = 3;
+  Protection protection = 4;
+  // the config has a decryption password, so it can be unlocked
+  bool has_password = 5;
+  // the content is locked (an encodify password, or a wrong decryption password for unlock)
+  bool need_password = 6;
+}
+
+message EncodifyEncodeRequest {
+  bytes content = 1;
+  // letters, mini, compact, sentence, stealth or zwc; empty = letters
+  string method = 2;
+  // fa or en; empty = fa
+  string lang = 3;
+  // a light password, or the recipient's HWID; empty = no lock
+  string secret = 4;
+  // cover text for stealth and zwc
+  string carrier = 5;
+}
+
+message EncodifyEncodeResponse {
+  string text = 1;
+  string error = 2;
+}
+
+message EncodifyDecodeRequest {
+  string text = 1;
+  // tried in order on a locked text, for example the HWID, then a password
+  repeated string secrets = 2;
+}
+
+enum EncodifyStatus {
+  ENCODIFY_NOT_ENCODED = 0;
+  ENCODIFY_DECODED = 1;
+  ENCODIFY_NEED_PASSWORD = 2;
+}
+
+message EncodifyDecodeResponse {
+  EncodifyStatus status = 1;
+  bytes content = 2;
+  string method = 3;
+  string lang = 4;
+  bool locked = 5;
+}
+
+message ConfigEncryptRequest {
+  bytes content = 1;
+  // fields (sensitive values of a sing-box JSON config) or full
+  string mode = 2;
+  // optional decryption password
+  string password = 3;
+  // empty = this app's public key
+  string public_key = 4;
+}
+
+message ConfigEncryptResponse {
+  string content = 1;
+  string error = 2;
+}
+
+message ConfigInspectRequest {
+  bytes content = 1;
+}
+
+message ConfigInspectResponse {
+  Protection protection = 1;
+  bool has_password = 2;
+  // this build can run configs encrypted for the app
+  bool can_open = 3;
+  // a fully encrypted content that holds a subscription link
+  bool is_link = 4;
+  // the app public key to encrypt configs with
+  string public_key = 5;
+  string error = 6;
 }
 
 message ChangeHiddifySettingsRequest {

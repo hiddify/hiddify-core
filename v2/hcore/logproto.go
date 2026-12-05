@@ -54,7 +54,7 @@ func publishLog(level LogLevel, typ LogType, message string) {
 		Level:   level,
 		Type:    typ,
 		Time:    timestamppb.New(time.Now()),
-		Message: message,
+		Message: redactProtected(message),
 	})
 }
 
