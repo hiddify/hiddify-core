@@ -43,8 +43,15 @@ func BuildConfig(ctx context.Context, in *StartRequest) (*option.Options, error)
 
 }
 
+// Parse over gRPC: a profile that can not be read is told in the response, FAILED with the reason,
+// not as an error of the call. gRPC drops the response of a call that fails, so the app took the
+// profile's error for an unexpected failure of the core, and read the profile a second time.
 func (s *CoreService) Parse(ctx context.Context, in *ParseRequest) (*ParseResponse, error) {
-	return Parse(libbox.FromContext(ctx, nil), in)
+	response, err := Parse(libbox.FromContext(ctx, nil), in)
+	if err != nil && response != nil {
+		return response, nil
+	}
+	return response, err
 }
 
 // Parse reads a profile. A panic while reading it is the profile's error: it is returned, so the
