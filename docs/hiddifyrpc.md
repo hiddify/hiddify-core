@@ -58,6 +58,11 @@
     - [ParseRequest](#hcore-ParseRequest)
     - [ParseResponse](#hcore-ParseResponse)
     - [SelectOutboundRequest](#hcore-SelectOutboundRequest)
+    - [ServiceCheckAddress](#hcore-ServiceCheckAddress)
+    - [ServiceCheckReport](#hcore-ServiceCheckReport)
+    - [ServiceCheckRequest](#hcore-ServiceCheckRequest)
+    - [ServiceCheckResult](#hcore-ServiceCheckResult)
+    - [ServiceCheckStep](#hcore-ServiceCheckStep)
     - [SetSystemProxyEnabledRequest](#hcore-SetSystemProxyEnabledRequest)
     - [SetupRequest](#hcore-SetupRequest)
     - [SpeedTestRequest](#hcore-SpeedTestRequest)
@@ -78,6 +83,8 @@
     - [LogLevel](#hcore-LogLevel)
     - [LogType](#hcore-LogType)
     - [MessageType](#hcore-MessageType)
+    - [ServiceCategory](#hcore-ServiceCategory)
+    - [ServiceStatus](#hcore-ServiceStatus)
     - [SetupMode](#hcore-SetupMode)
     - [Status](#hcore-Status)
   
@@ -1042,6 +1049,119 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 
 
 
+<a name="hcore-ServiceCheckAddress"></a>
+
+### ServiceCheckAddress
+The address the services see: the proxy&#39;s exit, as a geolocation service knows it. The services
+that go by the address&#39;s country (Gemini, Antigravity) take it from here.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| ip | [string](#string) |  |  |
+| country_code | [string](#string) |  | ISO 3166 alpha-2 upper case |
+| country | [string](#string) |  |  |
+| region | [string](#string) |  | the state or province |
+| city | [string](#string) |  |  |
+| asn | [string](#string) |  | AS13335 |
+| org | [string](#string) |  |  |
+| isp | [string](#string) |  |  |
+| timezone | [string](#string) |  | Europe/Paris |
+| latitude | [double](#double) |  |  |
+| longitude | [double](#double) |  |  |
+| datacenter | [bool](#bool) |  |  |
+| vpn | [bool](#bool) |  |  |
+| proxy | [bool](#bool) |  |  |
+| tor | [bool](#bool) |  |  |
+| mobile | [bool](#bool) |  |  |
+| risk_score | [int32](#int32) |  | 0 to 100 |
+| source | [string](#string) |  | who told: ipquery.io, or cloudflare.com, which tells only the country |
+
+
+
+
+
+
+<a name="hcore-ServiceCheckReport"></a>
+
+### ServiceCheckReport
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tag | [string](#string) |  | the proxy the checks went through |
+| results | [ServiceCheckResult](#hcore-ServiceCheckResult) | repeated | every service, in a fixed order, checking until it answers |
+| done | [bool](#bool) |  |  |
+| ip | [string](#string) |  | the address the services see, when found |
+| address | [ServiceCheckAddress](#hcore-ServiceCheckAddress) |  | what is known of that address, when found |
+
+
+
+
+
+
+<a name="hcore-ServiceCheckRequest"></a>
+
+### ServiceCheckRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tag | [string](#string) |  | a proxy, or a group: the proxy it uses now; none: the proxy the selection uses |
+
+
+
+
+
+
+<a name="hcore-ServiceCheckResult"></a>
+
+### ServiceCheckResult
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | chatgpt, claude, gemini, grok, copilot, antigravity, netflix, youtube_premium, spotify, prime_video, tiktok, google_search, wikipedia_editing, steam, ip_type |
+| category | [ServiceCategory](#hcore-ServiceCategory) |  |  |
+| status | [ServiceStatus](#hcore-ServiceStatus) |  |  |
+| region | [string](#string) |  | the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown |
+| detail | [string](#string) |  | in technical English: why it is blocked or unknown, or what partial means |
+| about | [string](#string) |  | in technical English: what the check asks and what it reads in the answers |
+| steps | [ServiceCheckStep](#hcore-ServiceCheckStep) | repeated | the requests the check made, in order, once it answered |
+
+
+
+
+
+
+<a name="hcore-ServiceCheckStep"></a>
+
+### ServiceCheckStep
+One request a service check made through the proxy, and what came back.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| url | [string](#string) |  |  |
+| code | [int32](#int32) |  | the HTTP status; 0 when nothing came back |
+| location | [string](#string) |  | where a redirect that was not followed points |
+| redirects | [string](#string) | repeated | the addresses the redirects that were followed went through, in order |
+| duration_ms | [int64](#int64) |  |  |
+| error | [string](#string) |  | why nothing came back |
+| size | [int64](#int64) |  | bytes of the body read |
+| content_type | [string](#string) |  |  |
+| server | [string](#string) |  | the Server header: cloudflare, a CDN, the service&#39;s own |
+| found | [string](#string) | repeated | the text in the answer the verdict rests on |
+| excerpt | [string](#string) |  | the start of a short text or JSON answer |
+
+
+
+
+
+
 <a name="hcore-SetSystemProxyEnabledRequest"></a>
 
 ### SetSystemProxyEnabledRequest
@@ -1376,6 +1496,36 @@ Why a download got no answer from the server, for the app to tell the user what 
 
 
 
+<a name="hcore-ServiceCategory"></a>
+
+### ServiceCategory
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| SERVICE_CATEGORY_AI | 0 |  |
+| SERVICE_CATEGORY_STREAMING | 1 |  |
+| SERVICE_CATEGORY_SOCIAL | 2 |  |
+| SERVICE_CATEGORY_IP_REPUTATION | 3 | whether sites take the proxy&#39;s address for a bot or a proxy |
+
+
+
+<a name="hcore-ServiceStatus"></a>
+
+### ServiceStatus
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| SERVICE_STATUS_CHECKING | 0 |  |
+| SERVICE_STATUS_AVAILABLE | 1 |  |
+| SERVICE_STATUS_PARTIAL | 2 | works in part: Netflix originals only, a datacenter address |
+| SERVICE_STATUS_BLOCKED | 3 | the service refuses the proxy&#39;s region or address |
+| SERVICE_STATUS_UNKNOWN | 4 | it answered in a way the check does not know |
+| SERVICE_STATUS_FAILED | 5 | no answer through the proxy |
+
+
+
 <a name="hcore-SetupMode"></a>
 
 ### SetupMode
@@ -1466,6 +1616,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | ExportDiagnostics | [ExportDiagnosticsRequest](#hcore-ExportDiagnosticsRequest) | [ExportDiagnosticsResponse](#hcore-ExportDiagnosticsResponse) | A zip of this core&#39;s diagnostics: the crash, OOM and power reports, the stderr and core log files, the previous run&#39;s goroutines (a snapshot the core writes every minute while connected, kept aside at the next start), the running config with servers and secrets removed, and the files the request adds. Text is scrubbed of addresses, links and secrets. Returns the zip&#39;s path, and its bytes when the request asks for them (a core in another process, whose files the app cannot read). |
 | FetchUrl | [FetchUrlRequest](#hcore-FetchUrlRequest) | [FetchUrlResponse](#hcore-FetchUrlResponse) | Downloads a URL directly (not through the core&#39;s outbounds), with the TLS handshake of Chrome, so a server or a middlebox that drops other TLS clients still answers. The app tries it before its own download of a subscription. A failed download is a response with its error set, not a gRPC error. |
 | StartDeepSearch | [DeepSearchRequest](#hcore-DeepSearchRequest) | [.hcommon.Response](#hcommon-Response) | Starts a deep search on a proxy whose search for a way through gave up after its time (OutboundInfo.deep_search_available: WARP&#39;s endpoint scanner, Psiphon as the unblocker): no time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the user first. |
+| CheckServices | [ServiceCheckRequest](#hcore-ServiceCheckRequest) | [ServiceCheckReport](#hcore-ServiceCheckReport) stream | Checks, through one proxy, whether services such as ChatGPT, Netflix or Google Search work and in which region they place it. Runs only when asked, for one proxy at a time (a group: the proxy it uses now). The report comes again as each service answers, the last one with done. |
 
  
 
