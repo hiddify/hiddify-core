@@ -23,3 +23,6 @@ node_modules
 
 # the old WRT hash job committed the downloaded release tarball; never again
 /hiddify-core.tar.gz
+
+# local build secrets (HIDDIFY_PRIVATE_KEY, PSIPHON_CONFIG), read by the Makefile
+.env

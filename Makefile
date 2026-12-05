@@ -46,13 +46,19 @@ WRT_TAGS=$(call tags,$(COMMON_TAGS) with_dhcp with_low_memory)
 IOS_ADD_TAGS=with_dhcp,with_low_memory
 MACOS_ADD_TAGS=with_dhcp
 WINDOWS_ADD_TAGS=with_purego
-# Optional build-time secrets (GitHub Actions): HIDDIFY_SECRET_KEY (base64 AES-256 key) is embedded,
-# and PSIPHON_CONFIG (Psiphon config, JSON or base64) is embedded encrypted with it (config "hiddify").
+# Optional build-time secrets (GitHub Actions; locally from a git-ignored .env of KEY=value lines):
+# HIDDIFY_PRIVATE_KEY: the app's X25519 private key (base64url, hiddify-sing-box hiddify/secret). It
+# opens configs encrypted for the app (v2/confenc) and the embedded Psiphon config; its public key is
+# shown in the app. Unset, the build can encrypt configs but not run encrypted ones.
+# PSIPHON_CONFIG (Psiphon config, JSON or base64) is embedded sealed for the app public key (config
+# "hiddify"), only when the build has the private key to open it.
+-include .env
 EMBED_LDFLAGS=
-ifneq ($(strip $(HIDDIFY_SECRET_KEY)),)
-EMBED_LDFLAGS+=-X github.com/sagernet/sing-box/hiddify/secret.Key=$(strip $(HIDDIFY_SECRET_KEY))
+ifneq ($(strip $(HIDDIFY_PRIVATE_KEY)),)
+EMBED_LDFLAGS+=-X github.com/sagernet/sing-box/hiddify/secret.privateKey=$(strip $(HIDDIFY_PRIVATE_KEY))
 ifneq ($(strip $(PSIPHON_CONFIG)),)
-PSIPHON_CONFIG_ENCRYPTED:=$(shell go run ./cmd/internal/encryptconfig)
+# passed on the command line: make 3.81 gives $(shell) no variable set in a makefile (.env)
+PSIPHON_CONFIG_ENCRYPTED:=$(shell HIDDIFY_PRIVATE_KEY='$(strip $(HIDDIFY_PRIVATE_KEY))' PSIPHON_CONFIG='$(strip $(PSIPHON_CONFIG))' go run ./cmd/internal/encryptconfig)
 ifeq ($(PSIPHON_CONFIG_ENCRYPTED),)
 $(error failed to encrypt PSIPHON_CONFIG)
 endif

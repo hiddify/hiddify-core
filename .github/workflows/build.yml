@@ -159,8 +159,9 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-          # embedded at build time; the Psiphon config only in encrypted form (empty = not embedded)
-          HIDDIFY_SECRET_KEY: ${{ secrets.HIDDIFY_SECRET_KEY }}
+          # the app private key: opens configs encrypted for the app and the embedded Psiphon
+          # config (empty = this build cannot run them); the Psiphon config is embedded sealed
+          HIDDIFY_PRIVATE_KEY: ${{ secrets.HIDDIFY_PRIVATE_KEY }}
           PSIPHON_CONFIG: ${{ secrets.PSIPHON_CONFIG }}
           # the age public key diagnostics reports are encrypted to (empty = in the clear)
           DIAGNOSTICS_PUBLIC_KEY: ${{ secrets.DIAGNOSTICS_PUBLIC_KEY }}
@@ -215,7 +216,7 @@ jobs:
     needs:
       - calculate_version
     env:
-      CODE_VERSION: "-X github.com/hiddify/hiddify-core/v2/hcommon/constants.Version=${{ needs.calculate_version.outputs.hiddify_version }} -X github.com/sagernet/sing-box/constant.Version=${{ needs.calculate_version.outputs.singbox_version }} -X github.com/hiddify/hiddify-core/v2/hcore.diagnosticsPublicKey=${{ secrets.DIAGNOSTICS_PUBLIC_KEY }}"
+      CODE_VERSION: "-X github.com/hiddify/hiddify-core/v2/hcommon/constants.Version=${{ needs.calculate_version.outputs.hiddify_version }} -X github.com/sagernet/sing-box/constant.Version=${{ needs.calculate_version.outputs.singbox_version }} -X github.com/hiddify/hiddify-core/v2/hcore.diagnosticsPublicKey=${{ secrets.DIAGNOSTICS_PUBLIC_KEY }} -X github.com/sagernet/sing-box/hiddify/secret.privateKey=${{ secrets.HIDDIFY_PRIVATE_KEY }}"
       
     strategy:
       fail-fast: false
@@ -352,6 +353,18 @@ jobs:
             TAGS="${TAGS},with_musl"
           fi
           echo "BUILD_TAGS=${TAGS}" >> "${GITHUB_ENV}"
+      # as the Makefile does: the Psiphon config is embedded sealed for the app public key, and only
+      # in a build that has the private key to open it (no -x: the step reads secrets)
+      - name: Embed the Psiphon config
+        env:
+          HIDDIFY_PRIVATE_KEY: ${{ secrets.HIDDIFY_PRIVATE_KEY }}
+          PSIPHON_CONFIG: ${{ secrets.PSIPHON_CONFIG }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${HIDDIFY_PRIVATE_KEY}" || -z "${PSIPHON_CONFIG}" ]]; then exit 0; fi
+          # the tool runs here, on the runner, whatever the target of the build
+          SEALED="$(env -u GOOS -u GOARCH -u GOARM -u CGO_ENABLED -u CC go run ./cmd/internal/encryptconfig)"
+          echo "CODE_VERSION=${CODE_VERSION} -X github.com/sagernet/sing-box/protocol/psiphon.embeddedHiddifyConfig=${SEALED}" >> "${GITHUB_ENV}"
       - name: Build (purego)
         if: matrix.variant == 'purego'
         run: |
