@@ -1,0 +1,101 @@
+package config
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/protocol/group/balancer"
+)
+
+// The goal-based modes of HiddifyOptions.DefaultProxy, beside lowest and first (hiddify-app
+// #2522). Each is a setting of the balance group, which the select group then starts on; the user
+// sees the goal, not the strategy:
+//   - stable: the fastest member when chosen, kept while it answers, left only when it fails;
+//   - spread: three members by the sticky pool, each site and app staying on one of them;
+//   - first-alive: the first member in profile order that works (its §default§ one first),
+//     kept until it fails;
+//   - gaming: the member with the lowest delay plus twice its jitter, which the monitoring then
+//     measures; tested every minute unless the user chose another interval (the app's default);
+//   - streaming: delay plus jitter, and a member must be faster by 30% to take over.
+//
+// "balance", the old default, is spread; "lowest", or none, starts on the lowest group.
+const (
+	DefaultProxyBalance    = "balance"
+	DefaultProxyStable     = "stable"
+	DefaultProxySpread     = "spread"
+	DefaultProxyFirstAlive = "first-alive"
+	DefaultProxyGaming     = "gaming"
+	DefaultProxyStreaming  = "streaming"
+)
+
+// startsOnBalance says whether the select group starts on the balance group for the mode.
+func startsOnBalance(mode string) bool {
+	switch mode {
+	case DefaultProxyBalance, DefaultProxyStable, DefaultProxySpread, DefaultProxyFirstAlive, DefaultProxyGaming, DefaultProxyStreaming:
+		return true
+	}
+	return false
+}
+
+// measuresJitter says whether the mode ranks by jitter, so the monitoring has to measure it.
+// Only then: it costs a connection and a few requests per test of every proxy.
+func measuresJitter(mode string) bool {
+	return mode == DefaultProxyGaming || mode == DefaultProxyStreaming
+}
+
+// balanceGroupOptions are the options of the balance group for the mode, over the members tags.
+// With lowest or first the group is still there to pick by hand, as spread. A balancer-strategy a
+// subscription sets (round-robin, consistent-hashing, sticky-sessions, ...) is the advanced choice
+// and replaces spread's pool.
+func balanceGroupOptions(opt *HiddifyOptions, tags []string) *option.BalancerOutboundOptions {
+	options := &option.BalancerOutboundOptions{
+		Outbounds:                 tags,
+		InterruptExistConnections: true,
+	}
+	switch opt.DefaultProxy {
+	case DefaultProxyStable:
+		options.Strategy = balancer.StrategyLowestDelay
+		options.Tolerance = BalancerTolerance
+		options.ToleranceRatio = 1 // no member is faster by all of the selected one's delay
+	case DefaultProxyFirstAlive:
+		options.Strategy = balancer.StrategyPool
+		options.Pool = 1 // no tolerance: the slot keeps the first member that works
+		options.Outbounds = defaultFirst(tags)
+	case DefaultProxyGaming:
+		options.Strategy = balancer.StrategyLowestDelay
+		options.Tolerance = BalancerTolerance
+		options.ToleranceRatio = BalancerToleranceRatio
+		options.JitterWeight = 2
+	case DefaultProxyStreaming:
+		options.Strategy = balancer.StrategyLowestDelay
+		options.Tolerance = BalancerTolerance
+		options.ToleranceRatio = 0.3
+		options.JitterWeight = 1
+	default:
+		if opt.BalancerStrategy != "" {
+			options.Strategy = opt.BalancerStrategy
+			options.DelayAcceptableRatio = 2
+			// no tolerance: it is lowest-delay's, and the pool reads it too, and with it a faster
+			// member outside would take a slot, moving its sticky keys
+			break
+		}
+		// the three slots go to working members, and one is left for another only when that
+		// one is faster by half its delay: a slot that moves takes its sites along
+		options.Strategy = balancer.StrategyPool
+		options.Tolerance = BalancerTolerance
+		options.ToleranceRatio = 0.5
+	}
+	return options
+}
+
+// defaultFirst puts the profile's §default§ proxy first, for first-alive, as the select group
+// starts on it with first.
+func defaultFirst(tags []string) []string {
+	index := slices.IndexFunc(tags, func(tag string) bool { return strings.Contains(tag, "§default§") })
+	if index <= 0 {
+		return tags
+	}
+	ordered := append([]string{tags[index]}, tags[:index]...)
+	return append(ordered, tags[index+1:]...)
+}

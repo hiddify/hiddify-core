@@ -307,21 +307,9 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 	}
 
 	balancer := option.Outbound{
-		Type: C.TypeBalancer,
-		Tag:  OutboundRoundRobinTag,
-		Options: &option.BalancerOutboundOptions{
-			Outbounds:            balancerTags,
-			Strategy:             opt.BalancerStrategy,
-			DelayAcceptableRatio: 2,
-			// URL:       opt.ConnectionTestUrl,
-			// URLs:      opt.ConnectionTestUrls,
-			// Interval:  badoption.Duration(opt.URLTestInterval.Duration()),
-			// IdleTimeout: badoption.Duration(opt.URLTestIdleTimeout.Duration()),
-			// no tolerance: it is lowest-delay's, and the pool reads it too, and with it a faster
-			// member outside would take a slot, moving its sticky keys
-			// IdleTimeout:               badoption.Duration(opt.URLTestInterval.Duration().Nanoseconds() * 3),
-			InterruptExistConnections: true,
-		},
+		Type:    C.TypeBalancer,
+		Tag:     OutboundRoundRobinTag,
+		Options: balanceGroupOptions(opt, balancerTags), // the user's goal, see auto_mode.go
 	}
 	if len(tags) == 0 {
 		return fmt.Errorf("profile has no usable outbound")
@@ -341,12 +329,12 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 	if len(balancerTags) > 1 {
 		outbounds = append([]option.Outbound{balancer, urlTest}, outbounds...)
 		selectorTags = append([]string{urlTest.Tag, balancer.Tag}, selectorTags...)
-		switch opt.DefaultProxy {
-		case DefaultProxyLowest:
-			defaultSelect = urlTest.Tag
-		case DefaultProxyFirst:
-		default:
+		switch {
+		case opt.DefaultProxy == DefaultProxyFirst:
+		case startsOnBalance(opt.DefaultProxy):
 			defaultSelect = balancer.Tag
+		default: // lowest, and none: the fastest proxy (#2522: the round-robin balancer was the default)
+			defaultSelect = urlTest.Tag
 		}
 	}
 	selector := option.Outbound{
@@ -444,7 +432,9 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				IpInfoURL: hopt.IpInfoUrl,
 				// each proxy's IPv6 is verified once at its URL test, with the same test URL over
 				// IPv6, when the apps get IPv6 at all (see ipv6ForClients)
-				VerifyIPv6:     ipv6ForClients(hopt.IPv6Mode),
+				VerifyIPv6: ipv6ForClients(hopt.IPv6Mode),
+				// gaming and streaming rank by jitter, measured only for them
+				MeasureJitter:  measuresJitter(hopt.DefaultProxy),
 				Interval:       badoption.Duration(hopt.URLTestInterval.Duration()),
 				DebounceWindow: badoption.Duration(time.Millisecond * 500),
 				IdleTimeout:    badoption.Duration(hopt.URLTestInterval.Duration().Nanoseconds() * 3),

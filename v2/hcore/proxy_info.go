@@ -31,9 +31,9 @@ func groupNow(group adapter.OutboundGroup) string {
 }
 
 // connectedVia is the outbound a group sends every connection through, or "" when it picks one
-// per connection (a balancer other than lowest-delay), so which one is in use is not known.
+// per connection (a balancer that spreads them, see SendsThroughOne), so which one is in use is not known.
 func connectedVia(group adapter.OutboundGroup) string {
-	if b, ok := group.(*balancer.Balancer); ok && b.Strategy() != balancer.StrategyLowestDelay {
+	if b, ok := group.(*balancer.Balancer); ok && !b.SendsThroughOne() {
 		return ""
 	}
 	return groupNow(group)
@@ -200,7 +200,7 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 		dtag := TrimTagName(tag)
 		out.GroupSelectedTagDisplay = &dtag
 		if balancer, ok := detour.(*balancer.Balancer); ok {
-			if stg := balancer.Strategy(); stg != "lowest-delay" {
+			if stg := balancer.Strategy(); !balancer.SendsThroughOne() {
 				out.GroupSelectedTagDisplay = &stg
 			}
 		}

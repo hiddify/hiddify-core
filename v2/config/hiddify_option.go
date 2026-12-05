@@ -10,7 +10,8 @@ import (
 	"github.com/sagernet/sing-box/option"
 )
 
-// The values of HiddifyOptions.DefaultProxy besides the balancer, its default.
+// The values of HiddifyOptions.DefaultProxy that do not start on the balance group; the others are
+// in auto_mode.go.
 const (
 	DefaultProxyLowest = "lowest"
 	DefaultProxyFirst  = "first"
@@ -29,9 +30,13 @@ type HiddifyOptions struct {
 	BlockAds                bool   `json:"block-ads,omitempty" overridable:"true"`
 	UseXrayCoreWhenPossible bool   `json:"use-xray-core-when-possible,omitempty" overridable:"true"`
 	BalancerStrategy        string `json:"balancer-strategy,omitempty" overridable:"true"`
-	// DefaultProxy is what the select group starts on while the user has picked nothing in it yet:
-	// DefaultProxyLowest (the fastest proxy), DefaultProxyFirst (the profile's first proxy, or its
-	// §default§ one) or, unset, the balancer.
+	// BalancerStrategy, when set, is the advanced strategy of the balance group with spread (or
+	// balance), in place of its sticky pool: round-robin, consistent-hashing, sticky-sessions, ...
+	// The app no longer sets it; a subscription may.
+	// DefaultProxy is the auto mode, what the select group starts on while the user has picked
+	// nothing in it yet: DefaultProxyLowest (the fastest proxy; also when unset),
+	// DefaultProxyFirst (the profile's first proxy, or its §default§ one), or one of the goals
+	// of auto_mode.go, which set the balance group and start on it.
 	DefaultProxy string `json:"default-proxy,omitempty" overridable:"true"`
 	// KeepTop, when above 0, runs only that many of a profile's proxies, the fastest by their first
 	// pings, once the profile has more (see hcore's keep top); KeepTopAnswering runs the ones that
