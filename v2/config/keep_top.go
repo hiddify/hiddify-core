@@ -173,6 +173,54 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	return len(managed) + len(managedEndpoints)
 }
 
+// KindProxies are the profile's proxies (UserProxyTags) of the kinds hopt keeps: of one of
+// KeepTopProtocols when it is set, and of one of KeepTopTransports when it is set; a proxy with no
+// transport of its own to choose (ProxyTransport "") is of none of them. It is nil when neither is
+// set, and when no proxy is of those kinds: a subscription that changed its protocols then runs
+// them all, not none. Both lists are matched without case.
+func KindProxies(input *option.Options, hopt *HiddifyOptions) map[string]bool {
+	protocols, transports := lowerSet(hopt.KeepTopProtocols), lowerSet(hopt.KeepTopTransports)
+	if len(protocols) == 0 && len(transports) == 0 {
+		return nil
+	}
+	keep := make(map[string]bool)
+	matches := func(tag, typ string, options any) {
+		if !isUserProxy(tag, typ) {
+			return
+		}
+		if len(protocols) > 0 && !protocols[strings.ToLower(typ)] {
+			return
+		}
+		if len(transports) > 0 && !transports[ProxyTransport(options)] {
+			return
+		}
+		keep[tag] = true
+	}
+	for _, out := range input.Outbounds {
+		if !isDNSOutbound(out) {
+			matches(out.Tag, out.Type, out.Options)
+		}
+	}
+	for _, end := range input.Endpoints {
+		matches(end.Tag, end.Type, end.Options)
+	}
+	if len(keep) == 0 {
+		return nil
+	}
+	return keep
+}
+
+// lowerSet is values in lower case, without spaces around them or empty ones.
+func lowerSet(values []string) map[string]bool {
+	set := make(map[string]bool, len(values))
+	for _, value := range values {
+		if value = strings.ToLower(strings.TrimSpace(value)); value != "" {
+			set[value] = true
+		}
+	}
+	return set
+}
+
 // ChosenProxies are the tags of chosen that are the profile's proxies (UserProxyTags), to keep.
 func ChosenProxies(input *option.Options, chosen []string) map[string]bool {
 	keep := make(map[string]bool)

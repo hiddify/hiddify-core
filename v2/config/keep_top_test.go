@@ -274,3 +274,65 @@ func TestKeepTopManagesJuicity(t *testing.T) {
 		t.Fatalf("candidates = %v, want %v", candidates, want)
 	}
 }
+
+const keepKindsProfile = `{"outbounds":[
+	{"type":"vless","tag":"vless-tcp","server":"127.0.0.1","server_port":1081,"uuid":"11111111-1111-1111-1111-111111111111"},
+	{"type":"vless","tag":"vless-xhttp","server":"127.0.0.1","server_port":1082,"uuid":"11111111-1111-1111-1111-111111111111","transport":{"type":"xhttp","path":"/"}},
+	{"type":"vless","tag":"vless-grpc","server":"127.0.0.1","server_port":1083,"uuid":"11111111-1111-1111-1111-111111111111","transport":{"type":"grpc","service_name":"x"}},
+	{"type":"trojan","tag":"trojan-ws","server":"127.0.0.1","server_port":1084,"password":"x","transport":{"type":"ws","path":"/ws"},"detour":"via"},
+	{"type":"socks","tag":"via","server":"127.0.0.1","server_port":1085},
+	{"type":"hysteria2","tag":"hy2","server":"127.0.0.1","server_port":1086,"password":"x","tls":{"enabled":true}},
+	{"type":"direct","tag":"direct"}
+],"endpoints":[{"type":"warp","tag":"warp"}]}`
+
+// keep-top-protocols and keep-top-transports run only the proxies of those kinds, both of them
+// when both are set; a proxy that has no transport to choose is of none; and when no proxy is of
+// them, they all run, not none.
+func TestKindProxies(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	kinds := func(settings string) []string {
+		t.Helper()
+		var hopt HiddifyOptions
+		if err := json.Unmarshal([]byte(settings), &hopt); err != nil {
+			t.Fatal(err)
+		}
+		input, err := ReadSingOptions(ctx, &ReadOptions{Content: keepKindsProfile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		keep := KindProxies(input, &hopt)
+		if keep == nil {
+			return nil
+		}
+		tags := make([]string, 0, len(keep))
+		for tag := range keep {
+			tags = append(tags, tag)
+		}
+		slices.Sort(tags)
+		return tags
+	}
+	for settings, want := range map[string][]string{
+		`{}`:                               nil,
+		`{"keep-top-protocols":["vless"]}`: {"vless-grpc", "vless-tcp", "vless-xhttp"},
+		`{"keep-top-protocols":["Hysteria2","warp"]}`:                                   {"hy2", "warp"},
+		`{"keep-top-transports":["tcp"]}`:                                               {"vless-tcp"},
+		`{"keep-top-transports":["XHTTP","gRPC"]}`:                                      {"vless-grpc", "vless-xhttp"},
+		`{"keep-top-transports":["ws"]}`:                                                {"trojan-ws"},
+		`{"keep-top-protocols":["vless"],"keep-top-transports":["ws"]}`:                 nil, // none: all run
+		`{"keep-top-protocols":["vless","trojan"],"keep-top-transports":["ws","grpc"]}`: {"trojan-ws", "vless-grpc"},
+		`{"keep-top-protocols":["tuic"]}`:                                               nil,
+		`{"keep-top-protocols":[" ",""]}`:                                               nil,
+	} {
+		if got := kinds(settings); !slices.Equal(got, want) {
+			t.Errorf("%s: kept %v, want %v", settings, got, want)
+		}
+	}
+	// a kept proxy's detour stays, of whatever kind
+	var hopt HiddifyOptions
+	_ = json.Unmarshal([]byte(`{"keep-top-transports":["ws"]}`), &hopt)
+	input, _ := ReadSingOptions(ctx, &ReadOptions{Content: keepKindsProfile})
+	KeepOnlyProxies(ctx, input, KindProxies(input, &hopt))
+	if tags := UserProxyTags(input); !slices.Equal(tags, []string{"trojan-ws", "via"}) {
+		t.Fatalf("left %v", tags)
+	}
+}

@@ -57,6 +57,14 @@ func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, e
 		Log(LogLevel_INFO, LogType_CORE, fmt.Sprintf("keep chosen: running %d of the %d proxies", total-stopped, total))
 		return config.BuildConfig(ctx, hopt, &config.ReadOptions{Options: input})
 	}
+	// of the protocols and transports the user keeps, only those, while any is in the profile
+	if keep := config.KindProxies(input, hopt); keep != nil {
+		total := len(config.UserProxyTags(input))
+		stopped := config.KeepOnlyProxies(ctx, input, keep)
+		Log(LogLevel_INFO, LogType_CORE, fmt.Sprintf("keep kinds: %d of the %d proxies are of the protocols and transports kept", total-stopped, total))
+	} else if len(hopt.KeepTopProtocols)+len(hopt.KeepTopTransports) > 0 {
+		Log(LogLevel_WARNING, LogType_CORE, "keep kinds: no proxy is of the protocols and transports kept; all of them run")
+	}
 	candidates := config.LazyProxyTags(input)
 	options, err := config.BuildConfig(ctx, hopt, &config.ReadOptions{Options: input})
 	if err != nil {

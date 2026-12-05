@@ -53,6 +53,12 @@ type HiddifyOptions struct {
 	// KeepTopCountries, when set, keeps only proxies of these countries (two-letter codes), by
 	// where their IP is, else by the flag in their name; with keep-top 0 or -1, all of them.
 	KeepTopCountries []string `json:"keep-top-countries,omitempty"`
+	// KeepTopProtocols, when set, runs only the profile's proxies of these protocols (sing-box
+	// types: vless, hysteria2, ...), and KeepTopTransports only those of these transports (tcp, ws,
+	// grpc, xhttp, ..., see ProxyTransport); the others are dropped from the config, whatever keep
+	// top does with the rest. None of them left, they all run (see KindProxies).
+	KeepTopProtocols  []string `json:"keep-top-protocols,omitempty"`
+	KeepTopTransports []string `json:"keep-top-transports,omitempty"`
 	// KeepTopPinned are the tags of the profile's proxies keep top always uses, whatever their
 	// ping, beside the fastest: the ones the user asked to keep loaded.
 	KeepTopPinned []string `json:"keep-top-pinned,omitempty"`

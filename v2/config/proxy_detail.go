@@ -1,6 +1,8 @@
 package config
 
 import (
+	"strings"
+
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 )
@@ -11,15 +13,34 @@ import (
 // and for anything that is not a proxy. Two configs of the same protocol that a filter treats
 // differently differ here: a REALITY one and a TLS one, a TCP one and an XHTTP one.
 func ProxyDetail(options any) string {
-	switch o := options.(type) {
-	case *option.VLESSOutboundOptions:
-		return joinDetail(transportName(o.Transport), securityName(o.TLS))
-	case *option.VMessOutboundOptions:
-		return joinDetail(transportName(o.Transport), securityName(o.TLS))
-	case *option.TrojanOutboundOptions:
-		return joinDetail(transportName(o.Transport), securityName(o.TLS))
+	if transport, tls, ok := proxyStream(options); ok {
+		return joinDetail(transportName(transport), securityName(tls))
 	}
 	return ""
+}
+
+// ProxyTransport is the transport of a proxy that has one of its own to choose, as the app keeps
+// it in keep-top-transports: transportName in lower case, "tcp", "ws", "grpc", "xhttp", ... It is
+// "" for any other proxy, as for ProxyDetail.
+func ProxyTransport(options any) string {
+	if transport, _, ok := proxyStream(options); ok {
+		return strings.ToLower(transportName(transport))
+	}
+	return ""
+}
+
+// proxyStream is the V2Ray transport and the TLS of a proxy of a protocol that has them to choose;
+// ok is false for any other.
+func proxyStream(options any) (transport *option.V2RayTransportOptions, tls *option.OutboundTLSOptions, ok bool) {
+	switch o := options.(type) {
+	case *option.VLESSOutboundOptions:
+		return o.Transport, o.TLS, true
+	case *option.VMessOutboundOptions:
+		return o.Transport, o.TLS, true
+	case *option.TrojanOutboundOptions:
+		return o.Transport, o.TLS, true
+	}
+	return nil, nil, false
 }
 
 // ProxyDetails are the details (ProxyDetail) of the outbounds and endpoints of options that have

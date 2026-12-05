@@ -3,6 +3,7 @@ package hcore
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -53,6 +54,17 @@ func TestKeepTopAnsweringPicks(t *testing.T) {
 func TestKeepTopCountriesPicks(t *testing.T) {
 	keepTopCore(t, `"keep-top":-1,"keep-top-countries":["de"]`, socks("proxy-a", 1080), socks("proxy-b", 1081))
 	require.True(t, monitoring.Get(static.Context()).KeepTopSearching(), "the core looks for the ones of those countries")
+}
+
+// keep-top-protocols runs only the proxies of those protocols: the others are not in the config
+// the core runs. Of a protocol no proxy has, they all run.
+func TestKeepTopProtocolsRunOnlyThose(t *testing.T) {
+	http := `{"type":"http","tag":"proxy-http","server":"127.0.0.1","server_port":1090}`
+	keepTopCore(t, `"keep-top":-1,"keep-top-protocols":["http"]`, socks("proxy-a", 1080), http, socks("proxy-b", 1081))
+	require.Equal(t, []string{"proxy-http"}, slices.Sorted(maps.Keys(profileProxies())))
+	Stop()
+	keepTopCore(t, `"keep-top":-1,"keep-top-protocols":["vless"]`, socks("proxy-a", 1080), http)
+	require.Len(t, profileProxies(), 2)
 }
 
 // A profile with no more proxies than keep-top keeps uses them all: none rests.
