@@ -48,8 +48,9 @@ func (s *CoreService) CheckServices(in *ServiceCheckRequest, stream grpc.ServerS
 	return static.CheckServices(stream.Context(), in, stream.Send)
 }
 
-// CheckServices asks every service through the proxy of in, or the one its group uses now, and
-// sends the report as each answers; it returns once all have, or ctx or the core ends.
+// CheckServices asks every service through the proxy of in, or the one its group uses now, or,
+// with no tag, the way the user's traffic leaves (extra security hop included), and sends the
+// report as each answers; it returns once all have, or ctx or the core ends.
 func (h *HiddifyInstance) CheckServices(ctx context.Context, in *ServiceCheckRequest, send func(*ServiceCheckReport) error) error {
 	box, coreCtx := h.running()
 	if box == nil || coreCtx == nil {
@@ -65,6 +66,14 @@ func (h *HiddifyInstance) CheckServices(ctx context.Context, in *ServiceCheckReq
 	if !loaded {
 		return status.Error(codes.NotFound, "outbound not found: "+tag)
 	}
+	if in.Tag == "" {
+		// the connection in use is the way the user's traffic leaves: the route's final outbound,
+		// which is the extra security hop (Psiphon, WARP) in front of the proxy when one is on. The
+		// sites see its exit, not the proxy's; the report still names the proxy.
+		if final := box.Outbound().Default(); final != nil {
+			outbound = final
+		}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(coreCtx, cancel)
@@ -72,7 +81,7 @@ func (h *HiddifyInstance) CheckServices(ctx context.Context, in *ServiceCheckReq
 	transport := chromeTransport{dial: func(ctx context.Context, address string) (net.Conn, error) {
 		return outbound.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddr(address))
 	}}
-	Log(LogLevel_DEBUG, LogType_CORE, "checking services through ", tag)
+	Log(LogLevel_DEBUG, LogType_CORE, "checking services through ", outbound.Tag(), " for ", tag)
 	return runServiceChecks(ctx, tag, serviceProbes, transport, send)
 }
 
