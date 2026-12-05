@@ -66,7 +66,7 @@ func enqueueLocked(kind operationKind, name string, run func() (*CoreInfoRespons
 		if waited := time.Since(queuedAt); waited > 50*time.Millisecond {
 			reportTiming(fmt.Sprintf("%s waited %dms in the queue for the operations before it", name, waited.Milliseconds()))
 		}
-		response, err := runOperation(name, run)
+		response, err := runOperation(name, kind, run)
 		queue.Lock()
 		queue.pending--
 		queue.Unlock()
@@ -75,9 +75,11 @@ func enqueueLocked(kind operationKind, name string, run func() (*CoreInfoRespons
 	return result
 }
 
-func runOperation(name string, run func() (*CoreInfoResponse, error)) (response *CoreInfoResponse, err error) {
+func runOperation(name string, kind operationKind, run func() (*CoreInfoResponse, error)) (response *CoreInfoResponse, err error) {
 	static.lock.Lock()
 	defer static.lock.Unlock()
+	// an operation that does not end holds up every one after it: write down where it is (hang.go)
+	defer watchOperation(name, kind)()
 	defer config.DeferPanicToError(name, func(recovered error) {
 		response, err = errorWrapper(MessageType_UNEXPECTED_ERROR, recovered)
 	})

@@ -38,6 +38,7 @@ func (s *stopwatch) report(message string) {
 }
 
 func reportTiming(message string) {
+	lastStep.Store(&timedStep{message: message, at: time.Now()}) // for a hang report (hang.go)
 	log.Printf("[timing] %s", message)
 	fmt.Fprintf(os.Stderr, "%s [timing] %s\n", time.Now().Format("15:04:05.000"), message)
 	Log(LogLevel_INFO, LogType_CORE, "[timing] ", message)

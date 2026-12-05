@@ -298,6 +298,15 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 			}
 		}
 	}
+	if errors.Is(err, errStartAbandoned) {
+		// the stop that asked it goes on; the service left behind closes when its start ends, so
+		// the marker stays for what it may have set in the host meanwhile
+		if routerMode {
+			restoreRouterHost()
+		}
+		watch.done("left behind: " + err.Error())
+		return cancelledStart(fmt.Errorf("%w: %w", errStopped, err))
+	}
 	if err != nil {
 		if routerMode {
 			restoreRouterHost()

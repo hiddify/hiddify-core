@@ -56,9 +56,10 @@ func setupStderrFiles() []string {
 	return files
 }
 
-// crashMarker is what a Go crash writes to stderr: a panic, a fatal error or a signal. Other
-// stderr output (a library's warning) is not a crash.
-var crashMarker = regexp.MustCompile(`(?m)^(panic: |fatal error: |runtime: |SIG[A-Z]+: |\[signal )|goroutine \d+ \[`)
+// crashMarker is what a Go crash writes to stderr: a panic, a fatal error or a signal, and what
+// begins the report of an operation that hung (hang.go). Other stderr output (a library's
+// warning) is not a crash.
+var crashMarker = regexp.MustCompile(`(?m)^(panic: |fatal error: |runtime: |SIG[A-Z]+: |\[signal |hang: )|goroutine \d+ \[`)
 
 // The goroutines that matter after a crash are the crashed run's, and a run killed by the
 // system (an OOM kill, iOS ending the extension) writes nothing. So while the core is connected,

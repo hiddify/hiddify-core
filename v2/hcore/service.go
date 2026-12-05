@@ -2,7 +2,9 @@ package hcore
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	box "github.com/sagernet/sing-box"
@@ -18,11 +20,95 @@ import (
 	"github.com/sagernet/sing/service"
 )
 
+// startInterruptGrace is how long a start may go on once a stop asked it to give up. A variable
+// for the tests.
+var startInterruptGrace = 5 * time.Second
+
+// errStartAbandoned: the start did not give up when a stop asked it to, and was left behind.
+var errStartAbandoned = errors.New("the start did not give up when the stop asked it to")
+
+// extraServices are the services every core runs beside its config's; tests add their own.
+var extraServices = func() []adapter.LifecycleService {
+	return []adapter.LifecycleService{&hiddifyMainServiceManager{}}
+}
+
 // NewService creates the service and starts it. Once [stop] closes, the start in progress is
 // interrupted, so a stop does not wait for a slow start (a download, a handshake) to finish; nil when
 // nothing stops it.
+//
+// A start that still has not returned startInterruptGrace after the stop is stuck somewhere that does
+// not listen (hiddify-app#2688), and the operations run one at a time: waiting for it held up the
+// stop and every start after it, until the app was killed. So it is left behind: it is reported as
+// hung (hang.go), NewService returns errStartAbandoned, and the service it makes is closed when its
+// start ends, if ever. It is a service of its own, so nothing it does reaches the next one; what it
+// holds meanwhile (a port) makes the next start fail with that error instead of waiting.
 func NewService(ctx context.Context, options option.Options, stop <-chan struct{}) (*daemon.StartedService, error) {
+	if stop == nil {
+		return buildService(ctx, options, nil, nil)
+	}
+	type outcome struct {
+		instance *daemon.StartedService
+		err      error
+	}
+	var created atomic.Pointer[daemon.StartedService]
+	var abandoned atomic.Bool
+	result := make(chan outcome, 1)
+	go func() {
+		instance, err := buildService(ctx, options, &created, &abandoned)
+		result <- outcome{instance, err}
+	}()
+	select {
+	case out := <-result:
+		return out.instance, out.err
+	case <-stop:
+	}
+	// the instance only becomes interruptible once it is created, so keep asking until the start
+	// has given up
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	grace := time.NewTimer(startInterruptGrace)
+	defer grace.Stop()
+	for {
+		if instance := created.Load(); instance != nil {
+			instance.InterruptStart()
+		}
+		select {
+		case out := <-result:
+			return out.instance, out.err
+		case <-ticker.C:
+		case <-grace.C:
+			reportHang(fmt.Sprintf("it did not give up %s after a stop asked it to, and is left behind", startInterruptGrace), true)
+			abandoned.Store(true)
+			go func() {
+				// still interrupted, should it get as far as a start it can give up
+				ticker := time.NewTicker(50 * time.Millisecond)
+				defer ticker.Stop()
+				var out outcome
+			wait:
+				for {
+					if instance := created.Load(); instance != nil {
+						instance.InterruptStart()
+					}
+					select {
+					case out = <-result:
+						break wait
+					case <-ticker.C:
+					}
+				}
+				Log(LogLevel_WARNING, LogType_CORE, "the start left behind has ended")
+				if out.instance != nil {
+					closeService(out.instance)
+				}
+			}()
+			return nil, errStartAbandoned
+		}
+	}
+}
 
+// buildService creates the service, stores it in created (when given) as soon as it can be
+// interrupted, and starts it, unless abandoned (when given) is set by then: a start left behind
+// in the config check never starts its service.
+func buildService(ctx context.Context, options option.Options, created *atomic.Pointer[daemon.StartedService], abandoned *atomic.Bool) (*daemon.StartedService, error) {
 	// ctx = filemanager.WithDefault(ctx, sWorkingPath, sTempPath, sUserID, sGroupID)
 	logInterface := LogInterface{}
 	bopts := daemon.ServiceOptions{
@@ -30,10 +116,8 @@ func NewService(ctx context.Context, options option.Options, stop <-chan struct{
 		Debug:       static.debug,
 		LogMaxLines: 100,
 		// Options:           *options,
-		Handler: &logInterface,
-		ExtraServices: []adapter.LifecycleService{
-			&hiddifyMainServiceManager{},
-		},
+		Handler:       &logInterface,
+		ExtraServices: extraServices(),
 	}
 	withOOMKiller(ctx, &bopts)
 	watch := newStopwatch("start/service")
@@ -43,35 +127,9 @@ func NewService(ctx context.Context, options option.Options, stop <-chan struct{
 	}
 	watch.step("checking the config")
 	instance := daemon.NewStartedService(bopts)
-	if stop != nil {
-		started := make(chan struct{})
-		defer close(started)
-		go func() {
-			select {
-			case <-stop:
-			case <-started:
-				return
-			}
-			// the instance only becomes interruptible once it is created, so keep asking until the
-			// start has given up
-			ticker := time.NewTicker(50 * time.Millisecond)
-			defer ticker.Stop()
-			for {
-				instance.InterruptStart()
-				select {
-				case <-started:
-					return
-				case <-ticker.C:
-				}
-			}
-		}()
+	if created != nil {
+		created.Store(instance)
 	}
-
-	// for i := 0; i < 10; i++ {
-	// 	if hutils.IsPortInUse(options.Inbounds[0].SocksOptions.ListenPort) {
-	// 		<-time.After(100 * time.Millisecond)
-	// 	}
-	// }
 
 	content, err := json.MarshalContext(ctx, options)
 	if err != nil {
@@ -79,18 +137,15 @@ func NewService(ctx context.Context, options option.Options, stop <-chan struct{
 		return nil, err
 	}
 	watch.step("encoding the config")
+	if abandoned != nil && abandoned.Load() {
+		closeService(instance)
+		return nil, errStartAbandoned
+	}
 	if err := instance.StartOrReloadService(ctx, string(content), nil); err != nil {
 		closeService(instance)
 		return nil, err
 	}
 	watch.step("starting the inbounds, outbounds and services")
-
-	// instance.GetInstance().AddPostService("hiddifyMainServiceManager", &hiddifyMainServiceManager{})
-
-	// if err := startCommandServer(instance); err != nil {
-	// 	return errorWrapper(MessageType_START_COMMAND_SERVER, err)
-	// }
-
 	return instance, nil
 }
 
