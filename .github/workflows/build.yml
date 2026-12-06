@@ -362,8 +362,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${HIDDIFY_PRIVATE_KEY}" || -z "${PSIPHON_CONFIG}" ]]; then exit 0; fi
-          # the tool runs here, on the runner, whatever the target of the build
-          SEALED="$(env -u GOOS -u GOARCH -u GOARM -u CGO_ENABLED -u CC go run ./cmd/internal/encryptconfig)"
+          # the tool runs here, on the runner, whatever the target of the build: pure Go, without the
+          # target's C toolchain (a naive build sets CC to its clang and CGO_LDFLAGS to -fuse-ld=lld,
+          # which the runner's gcc cannot link with)
+          SEALED="$(env -u GOOS -u GOARCH -u GOARM -u GO386 -u CC -u CXX -u CGO_CFLAGS -u CGO_CXXFLAGS -u CGO_LDFLAGS CGO_ENABLED=0 go run ./cmd/internal/encryptconfig)"
           echo "CODE_VERSION=${CODE_VERSION} -X github.com/sagernet/sing-box/protocol/psiphon.embeddedHiddifyConfig=${SEALED}" >> "${GITHUB_ENV}"
       - name: Build (purego)
         if: matrix.variant == 'purego'
