@@ -198,6 +198,13 @@ type TLSTricks struct {
 	MixedSNICase   bool   `json:"mixed-sni-case,omitempty" overridable:"true"`
 	EnablePadding  bool   `json:"enable-padding,omitempty" overridable:"true"`
 	PaddingSize    string `json:"padding-size,omitempty" overridable:"true"`
+	// SpoofSNI sends a fake ClientHello with this (allowed) server name before the real one, on
+	// every TLS-over-TCP proxy that is not REALITY and has no spoof of its own from its link (see
+	// patchOutboundTLSSpoof). It needs raw packets, that is administrator/root rights.
+	SpoofSNI string `json:"spoof-sni,omitempty" overridable:"true"`
+	// SpoofMethod is how the server is made to drop the fake ClientHello: wrong-sequence,
+	// wrong-checksum, wrong-ack, wrong-md5 or wrong-timestamp.
+	SpoofMethod string `json:"spoof-method,omitempty" overridable:"true"`
 }
 
 type MuxOptions struct {
@@ -285,6 +292,7 @@ func DefaultHiddifyOptions() *HiddifyOptions {
 			MixedSNICase:   false,
 			EnablePadding:  false,
 			PaddingSize:    "1200-1500",
+			SpoofMethod:    "wrong-sequence",
 		},
 		UseXrayCoreWhenPossible: false,
 	}

@@ -183,7 +183,29 @@ func scanAdminNeededFeatures(settingsJSON string) []*AdminNeededProxy {
 			Detail:  "TLS mixed-SNI case needs administrator permission on this platform.",
 		})
 	}
+	// the fake ClientHello is sent with raw packets (config.CanSpoofTLS); without the rights the
+	// builder leaves the spoof out
+	if spoofSNI(root) != "" {
+		out = append(out, &AdminNeededProxy{
+			Tag:     "tls-tricks",
+			Summary: "SNI spoof",
+			Detail:  "SNI spoof sends raw packets, which needs administrator/root permission.",
+		})
+	}
 	return out
+}
+
+func spoofSNI(root map[string]any) string {
+	for _, key := range []string{"tls-tricks", "tls_tricks"} {
+		if tricks, ok := root[key].(map[string]any); ok {
+			for _, field := range []string{"spoof-sni", "spoofSni", "spoof_sni"} {
+				if v, ok := tricks[field].(string); ok && strings.TrimSpace(v) != "" {
+					return strings.TrimSpace(v)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func mixedSNIEnabled(root map[string]any) bool {

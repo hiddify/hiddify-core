@@ -270,6 +270,8 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 	}
 	fitWireGuardInWireGuard(endpoints)
 	warpBehindDetour(outbounds, endpoints)
+	// before the engine choice: a spoof needs Go's or uTLS's TLS
+	patchOutboundsTLSSpoof(outbounds, *opt)
 	systemEngine := ""
 	if opt.UseSystemTLSEngine == nil || *opt.UseSystemTLSEngine {
 		systemEngine = usableTLSEngine()

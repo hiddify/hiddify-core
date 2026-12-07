@@ -41,6 +41,16 @@ New
   selector (OutboundInfo last_use, Unix milliseconds), across restarts, so a
   long list shows the servers already tried and can sort by the latest;
   ClearUsedMarks forgets them. Groups are never marked.
+- SNI spoof (experimental, hiddify-app#2773): `tls-tricks.spoof-sni` and
+  `spoof-method` in the settings, and `spoof=`/`spoof_method=` in TLS share
+  links, send a fake ClientHello with an allowed server name before the real
+  one (sing-box `tls.spoof`). Only a core with administrator/root rights on
+  Linux, macOS or Windows sends it; elsewhere it is left out with a warning,
+  and the app's admin check lists it as needing administrator permission.
+  It is also left out, with a warning, of a proxy that cannot carry it or
+  that sing-box refuses with it: one that dials through a chain hop, the TLS
+  fragment or TCP fast open, sends no server name, or has the spoofed name
+  as its own. An unknown method becomes the default one.
 - Kill switch firewall on Windows, Linux and macOS: while the app's kill
   switch and its firewall option are on, the VPN service keeps a system
   firewall rule (WFP, nftables, pf) that blocks everything outside the tunnel
