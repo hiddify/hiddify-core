@@ -137,6 +137,14 @@ type InboundOptions struct {
 	// AutoRedirect lets a Linux TUN use nftables routing (sing-box auto_redirect) where the process
 	// can; on by default, off only to force the plain TUN. Nothing elsewhere (see AutoRedirectAvailable).
 	AutoRedirect bool `json:"auto-redirect"`
+	// TunExcludeVirtualNetworks keeps the mesh VPNs' ranges (VirtualNetworkPrefixes: Tailscale's
+	// CGNAT range and ULA) out of the TUN's routes, so the system sends them to their own
+	// interface; a route rule cannot, as the TUN has the packet by then. Off by default: a proxy
+	// or site in 100.64.0.0/10 (carrier-grade NAT) would leave the tunnel. Not behind the kill
+	// switch, whose firewall blocks everything outside the tunnel, nor on a Linux TUN without
+	// auto_redirect, where a mesh VPN's own ip rules already come first (see
+	// tunRouteExcludeAddressOn).
+	TunExcludeVirtualNetworks bool `json:"tun-exclude-virtual-networks,omitempty"`
 	// RouterMode makes a Linux router or gateway a transparent proxy for its whole network: the
 	// TUN with auto_redirect takes the TCP, UDP and ICMP the router forwards and its own, and lets
 	// connections from outside (to the router, or port forwarded) and their replies pass. It turns

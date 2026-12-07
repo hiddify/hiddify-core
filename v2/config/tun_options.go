@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"strings"
 	"sync/atomic"
 
@@ -49,4 +50,34 @@ func AutoRedirectFailed(options *option.Options, err error) bool {
 		}
 	}
 	return false
+}
+
+// VirtualNetworkPrefixes are the ranges of the mesh VPNs a TUN keeps out of its routes while
+// TunExcludeVirtualNetworks is on: Tailscale's addresses (the CGNAT range of RFC 6598, also its
+// MagicDNS 100.100.100.100) and its IPv6 ULA. Docker, WSL, Hyper-V and ZeroTier use private
+// ranges, which the TUN's own address (172.19.0.1/28) is in, so they stay with the bypass LAN
+// rule.
+var VirtualNetworkPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("fd7a:115c:a1e0::/48"),
+}
+
+// tunRouteExcludeAddress is the TUN's route_exclude_address for hopts: VirtualNetworkPrefixes
+// when asked, never behind the kill switch, whose firewall would block them outside the tunnel.
+func tunRouteExcludeAddress(hopts *HiddifyOptions) []netip.Prefix {
+	return tunRouteExcludeAddressOn(hopts, C.IsLinux && !C.IsAndroid && !tunAutoRedirect(hopts))
+}
+
+// tunRouteExcludeAddressOn is tunRouteExcludeAddress, with plainLinuxTun for a Linux TUN without
+// auto_redirect, which gets no exclusion. It routes by ip rules, and a mesh VPN's own rules
+// (Tailscale's 5210 to 5270) come before the TUN's (from 9000), so it works there as it is. An
+// exclusion would split the default route of the TUN's table into prefixes, and the TUN's rule
+// that looks its table up first (suppress_prefixlength 0, which only holds a default route back)
+// would then take everything before the main table's routes of the local network, Docker and
+// other VPNs (hiddify-app #2489).
+func tunRouteExcludeAddressOn(hopts *HiddifyOptions, plainLinuxTun bool) []netip.Prefix {
+	if !hopts.TunExcludeVirtualNetworks || hopts.KillSwitch || plainLinuxTun {
+		return nil
+	}
+	return append([]netip.Prefix(nil), VirtualNetworkPrefixes...)
 }

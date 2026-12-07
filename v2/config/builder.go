@@ -601,6 +601,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 		// }
 		// both families, always (see TunAddresses)
 		opts.Address = append([]netip.Prefix(nil), TunAddresses...)
+		opts.RouteExcludeAddress = tunRouteExcludeAddress(hopt)
 		setKillSwitchTun(&opts, hopt)
 
 		options.Inbounds = append(options.Inbounds, tunInbound)

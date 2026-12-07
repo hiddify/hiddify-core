@@ -7,6 +7,11 @@ Changelog
 
 New
 ~~~
+- `tun-exclude-virtual-networks`: the TUN leaves Tailscale's ranges
+  (100.64.0.0/10, fd7a:115c:a1e0::/48) out of its routes, so a mesh VPN beside
+  it keeps reaching its devices. Off by default, and ignored behind the kill
+  switch and on a Linux TUN without auto_redirect, where a mesh VPN's own ip
+  rules already come first. [hiddify]
 - Kill switch firewall on Windows, Linux and macOS: while the app's kill
   switch and its firewall option are on, the VPN service keeps a system
   firewall rule (WFP, nftables, pf) that blocks everything outside the tunnel
