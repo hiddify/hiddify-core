@@ -994,6 +994,7 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | insecure_reason | [string](#string) |  | why is_secure is false: plaintext, no_cipher, weak_cipher or tls_insecure (sing-box C.Insecure*); empty for a secure proxy or a group |
 | deep_search_available | [bool](#bool) |  | its search for a way through (WARP endpoint, Psiphon CDN edge) found nothing in its time; StartDeepSearch searches on, for hours maybe |
 | needs_upgrade | [ServerUpgrade](#hcore-ServerUpgrade) | repeated | the compatibility paths it takes whose warning has started: its server needs an upgrade before they are removed |
+| last_use | [int64](#int64) |  | when the user last picked it in a selector (SelectOutbound), in this run or an earlier one, in Unix milliseconds; 0 never. Kept by what it connects to, like its speeds, until ClearUsedMarks; a group never has one |
 
 
 
@@ -1638,6 +1639,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | FetchUrl | [FetchUrlRequest](#hcore-FetchUrlRequest) | [FetchUrlResponse](#hcore-FetchUrlResponse) | Downloads a URL directly (not through the core&#39;s outbounds), with the TLS handshake of Chrome, so a server or a middlebox that drops other TLS clients still answers. The app tries it before its own download of a subscription. A failed download is a response with its error set, not a gRPC error. |
 | StartDeepSearch | [DeepSearchRequest](#hcore-DeepSearchRequest) | [.hcommon.Response](#hcommon-Response) | Starts a deep search on a proxy whose search for a way through gave up after its time (OutboundInfo.deep_search_available: WARP&#39;s endpoint scanner, Psiphon as the unblocker): no time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the user first. |
 | CheckServices | [ServiceCheckRequest](#hcore-ServiceCheckRequest) | [ServiceCheckReport](#hcore-ServiceCheckReport) stream | Checks, through one proxy, whether services such as ChatGPT, Netflix or Google Search work and in which region they place it. Runs only when asked, for one proxy at a time (a group: the proxy it uses now). The report comes again as each service answers, the last one with done. |
+| ClearUsedMarks | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the earlier ones. |
 
  
 

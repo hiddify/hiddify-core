@@ -18,6 +18,10 @@ New
   it keeps reaching its devices. Off by default, and ignored behind the kill
   switch and on a Linux TUN without auto_redirect, where a mesh VPN's own ip
   rules already come first. [hiddify]
+- Used marks: the core keeps when the user last picked each proxy in a
+  selector (OutboundInfo last_use, Unix milliseconds), across restarts, so a
+  long list shows the servers already tried and can sort by the latest;
+  ClearUsedMarks forgets them. Groups are never marked.
 - Kill switch firewall on Windows, Linux and macOS: while the app's kill
   switch and its firewall option are on, the VPN service keeps a system
   firewall rule (WFP, nftables, pf) that blocks everything outside the tunnel

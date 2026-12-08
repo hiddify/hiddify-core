@@ -77,6 +77,9 @@ service Core {
   // without revealing the content.
   rpc ConfigEncrypt (ConfigEncryptRequest) returns (ConfigEncryptResponse);
   rpc ConfigInspect (ConfigInspectRequest) returns (ConfigInspectResponse);
+  // Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
+  // earlier ones.
+  rpc ClearUsedMarks (hcommon.Empty) returns (hcommon.Response);
 }
 
 

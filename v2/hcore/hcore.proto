@@ -146,6 +146,7 @@ message OutboundInfo {
   string insecure_reason = 28; // why is_secure is false: plaintext, no_cipher, weak_cipher or tls_insecure (sing-box C.Insecure*); empty for a secure proxy or a group
   bool deep_search_available = 29; // its search for a way through (WARP endpoint, Psiphon CDN edge) found nothing in its time; StartDeepSearch searches on, for hours maybe
   repeated ServerUpgrade needs_upgrade = 30; // the compatibility paths it takes whose warning has started: its server needs an upgrade before they are removed
+  int64 last_use = 31; // when the user last picked it in a selector (SelectOutbound), in this run or an earlier one, in Unix milliseconds; 0 never. Kept by what it connects to, like its speeds, until ClearUsedMarks; a group never has one
 }
 
 // ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because

@@ -258,6 +258,10 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	key := speedKey(h.speedTestTagOf(detour))
 	out.UploadSpeed, out.UploadTesting, out.UploadSpeedCached = speedInfo(upload, key)
 	out.DownloadSpeed, out.DownloadTesting, out.DownloadSpeedCached = speedInfo(download, key)
+	// when the user last picked it; a group, an automatic mode or a list, never has one
+	if !out.IsGroup {
+		out.LastUse = lastUse(speedKey(out.Tag))
+	}
 	return out
 }
 
@@ -473,6 +477,9 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 	// the monitoring may not test again for minutes
 	deepch, unsubscribeDeepSearch := adapter.SubscribeDeepSearch()
 	defer unsubscribeDeepSearch()
+	// a proxy was marked as used, or the marks were cleared
+	usedch, unsubscribeUsedMarks := subscribeUsedMarks()
+	defer unsubscribeUsedMarks()
 
 	// Debounce URL-test / traffic bursts; selection events (GroupEvent.Priority) flush at once.
 	const debounceWindow = 1000 * time.Millisecond
@@ -510,6 +517,11 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 				timerCh = timer.C
 			}
 		case <-deepch:
+			if timer == nil {
+				timer = time.NewTimer(debounceWindow)
+				timerCh = timer.C
+			}
+		case <-usedch:
 			if timer == nil {
 				timer = time.NewTimer(debounceWindow)
 				timerCh = timer.C

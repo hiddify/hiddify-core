@@ -242,6 +242,9 @@ func (h *HiddifyInstance) SelectOutbound(in *SelectOutboundRequest) (*hcommon.Re
 				Message: E.New("outbound not found in selector:: ", in.GroupTag).Error(),
 			}, E.New("outbound not found in selector: ", in.GroupTag)
 		}
+		if picked, loaded := box.Outbound().Outbound(in.OutboundTag); loaded {
+			markPickedUsed(picked)
+		}
 	} else {
 		err := E.New("service not started")
 		return &hcommon.Response{Code: hcommon.ResponseCode_FAILED, Message: err.Error()}, err

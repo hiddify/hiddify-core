@@ -57,6 +57,7 @@ const (
 	Core_EncodifyDecode_FullMethodName        = "/hcore.Core/EncodifyDecode"
 	Core_ConfigEncrypt_FullMethodName         = "/hcore.Core/ConfigEncrypt"
 	Core_ConfigInspect_FullMethodName         = "/hcore.Core/ConfigInspect"
+	Core_ClearUsedMarks_FullMethodName        = "/hcore.Core/ClearUsedMarks"
 )
 
 // CoreClient is the client API for Core service.
@@ -133,6 +134,9 @@ type CoreClient interface {
 	// without revealing the content.
 	ConfigEncrypt(ctx context.Context, in *ConfigEncryptRequest, opts ...grpc.CallOption) (*ConfigEncryptResponse, error)
 	ConfigInspect(ctx context.Context, in *ConfigInspectRequest, opts ...grpc.CallOption) (*ConfigInspectResponse, error)
+	// Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
+	// earlier ones.
+	ClearUsedMarks(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error)
 }
 
 type coreClient struct {
@@ -576,6 +580,16 @@ func (c *coreClient) ConfigInspect(ctx context.Context, in *ConfigInspectRequest
 	return out, nil
 }
 
+func (c *coreClient) ClearUsedMarks(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(hcommon.Response)
+	err := c.cc.Invoke(ctx, Core_ClearUsedMarks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -650,6 +664,9 @@ type CoreServer interface {
 	// without revealing the content.
 	ConfigEncrypt(context.Context, *ConfigEncryptRequest) (*ConfigEncryptResponse, error)
 	ConfigInspect(context.Context, *ConfigInspectRequest) (*ConfigInspectResponse, error)
+	// Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
+	// earlier ones.
+	ClearUsedMarks(context.Context, *hcommon.Empty) (*hcommon.Response, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -770,6 +787,9 @@ func (UnimplementedCoreServer) ConfigEncrypt(context.Context, *ConfigEncryptRequ
 }
 func (UnimplementedCoreServer) ConfigInspect(context.Context, *ConfigInspectRequest) (*ConfigInspectResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ConfigInspect not implemented")
+}
+func (UnimplementedCoreServer) ClearUsedMarks(context.Context, *hcommon.Empty) (*hcommon.Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClearUsedMarks not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1409,6 +1429,24 @@ func _Core_ConfigInspect_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_ClearUsedMarks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(hcommon.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).ClearUsedMarks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_ClearUsedMarks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).ClearUsedMarks(ctx, req.(*hcommon.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1535,6 +1573,10 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ConfigInspect",
 			Handler:    _Core_ConfigInspect_Handler,
+		},
+		{
+			MethodName: "ClearUsedMarks",
+			Handler:    _Core_ClearUsedMarks_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
