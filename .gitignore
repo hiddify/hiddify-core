@@ -26,3 +26,7 @@ node_modules
 
 # local build secrets (HIDDIFY_PRIVATE_KEY, PSIPHON_CONFIG), read by the Makefile
 .env
+
+# a local Go build cache and temp dir (GOCACHE, GOTMPDIR)
+/.gocache/
+/.gotmp/
