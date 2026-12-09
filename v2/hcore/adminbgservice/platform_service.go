@@ -154,7 +154,7 @@ func serviceRunArguments() []string {
 
 func StartAdminBgService(goArg string) (int, string) {
 	dataDirectory := serviceDataDirectory()
-	if err := os.MkdirAll(dataDirectory, 0o755); err != nil {
+	if err := prepareServiceDirectory(dataDirectory, goArg); err != nil {
 		return 3, fmt.Sprintf("Error: %v", err)
 	}
 	if goArg == "install" {

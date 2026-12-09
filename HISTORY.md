@@ -34,6 +34,8 @@ New
 
 Fix
 ~~~
+- On Linux, switching from the AppImage to an installed package no longer
+  leaves the desktop app unable to read the VPN service credentials. [pipikatze]
 - Keep top looks at the proxies at rest again every hour, and at once when a
   subscription's update brings new ones: a proxy that got faster, a new one, or
   one that failed once and works again takes the place of the slowest kept

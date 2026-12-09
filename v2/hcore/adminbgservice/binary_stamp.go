@@ -25,7 +25,7 @@ func WriteRunningBinaryStamp() error {
 	if err := os.MkdirAll(filepath.Dir(buildStampPath()), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(buildStampPath(), []byte(id+"\n"), 0o644)
+	return writeBuildStamp(buildStampPath(), []byte(id+"\n"))
 }
 
 // ReadBinaryStamp returns the build id the running service last wrote.
