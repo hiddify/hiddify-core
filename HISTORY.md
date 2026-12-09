@@ -7,6 +7,12 @@ Changelog
 
 New
 ~~~
+- OpenVPN profiles may pin the server's certificate with peer-fingerprint
+  (a directive or a <peer-fingerprint> block) in place of <ca>, as
+  OpenVPN 2.6 does. An OpenVPN proxy that gave up (refused user name and
+  password, untrusted server certificate) is shown as failed with its error,
+  which for a certificate carries the peer-fingerprint to trust it with.
+  [hiddify]
 - `tun-exclude-virtual-networks`: the TUN leaves Tailscale's ranges
   (100.64.0.0/10, fd7a:115c:a1e0::/48) out of its routes, so a mesh VPN beside
   it keeps reaching its devices. Off by default, and ignored behind the kill
