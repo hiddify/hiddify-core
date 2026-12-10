@@ -444,6 +444,7 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				VerifyIPv6: ipv6ForClients(hopt.IPv6Mode),
 				// gaming and streaming rank by jitter, measured only for them
 				MeasureJitter:  measuresJitter(hopt.DefaultProxy),
+				TransferCheck:  transferCheck(hopt.TransferCheck),
 				Interval:       badoption.Duration(hopt.URLTestInterval.Duration()),
 				DebounceWindow: badoption.Duration(time.Millisecond * 500),
 				IdleTimeout:    badoption.Duration(hopt.URLTestInterval.Duration().Nanoseconds() * 3),

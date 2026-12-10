@@ -1,11 +1,14 @@
 package config
 
 import (
+	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/group/balancer"
+	"github.com/sagernet/sing/common/json/badoption"
 )
 
 // The goal-based modes of HiddifyOptions.DefaultProxy, beside lowest and first (hiddify-app
@@ -42,6 +45,49 @@ func startsOnBalance(mode string) bool {
 // Only then: it costs a connection and a few requests per test of every proxy.
 func measuresJitter(mode string) bool {
 	return mode == DefaultProxyGaming || mode == DefaultProxyStreaming
+}
+
+// DefaultTransferCheckEndpoint is the transfer check's endpoint when the user sets none: the
+// speed test the core's own speed test uses (hcore speedtest.go).
+const DefaultTransferCheckEndpoint = "https://speed.cloudflare.com"
+
+// The transfer check's number of proxies checked and its timeout, set here rather than left to the
+// fork's defaults: the four fastest of each group and its selection, 10s each, small enough to run
+// after every cycle.
+const (
+	transferCheckCandidates = 4
+	transferCheckTimeout    = 10 * time.Second
+)
+
+// transferCheck is the monitoring's transfer check (the app's "select by real speed test") for the
+// user's setting; nil when off, or when it moves nothing either way. The sizes are the user's: up
+// to 128 KiB each in the app, 0 for a direction not checked; a path that throttles a stream after
+// its first kilobytes stalls on them.
+//
+// An endpoint that is not an http or https URL (empty, or typed without its scheme) is left out:
+// every transfer through it fails, which reads as an endpoint that is down, so the check, turned
+// on, would say nothing and nothing would tell the user.
+func transferCheck(setting TransferCheckOptions) *option.TransferCheckOptions {
+	if !setting.Enable || (setting.UploadBytes <= 0 && setting.DownloadBytes <= 0) {
+		return nil
+	}
+	endpoints := make([]string, 0, len(setting.Endpoints))
+	for _, endpoint := range setting.Endpoints {
+		endpoint = strings.TrimSpace(endpoint)
+		if parsed, err := url.Parse(endpoint); err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != "" {
+			endpoints = append(endpoints, endpoint)
+		}
+	}
+	if len(endpoints) == 0 {
+		endpoints = []string{DefaultTransferCheckEndpoint}
+	}
+	return &option.TransferCheckOptions{
+		Endpoints:     endpoints,
+		UploadBytes:   max(setting.UploadBytes, 0),
+		DownloadBytes: max(setting.DownloadBytes, 0),
+		Candidates:    transferCheckCandidates,
+		Timeout:       badoption.Duration(transferCheckTimeout),
+	}
 }
 
 // balanceGroupOptions are the options of the balance group for the mode, over the members tags.

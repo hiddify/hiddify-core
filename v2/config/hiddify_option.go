@@ -178,7 +178,24 @@ type URLTestOptions struct {
 	URLTestInterval    DurationInSeconds `json:"url-test-interval,omitempty" overridable:"true"`
 	// Custom IP geolocation endpoint (subscription `ipinfo-url`); ipapi.co-compatible JSON.
 	IpInfoUrl string `json:"ipinfo-url,omitempty" overridable:"true"`
+	// TransferCheck makes the fastest proxies of the automatic groups carry an upload, a download
+	// or both, not only a URL test: the app's "select by real speed test" (see transferCheck). The
+	// user's choice, as it costs data: a subscription does not set it.
+	TransferCheck TransferCheckOptions `json:"transfer-check,omitempty"`
 	// URLTestIdleTimeout DurationInSeconds `json:"url-test-idle-timeout"`
+}
+
+// TransferCheckOptions are the settings of the transfer check. Off by default, and off with both
+// sizes 0.
+type TransferCheckOptions struct {
+	Enable bool `json:"enable,omitempty"`
+	// UploadBytes and DownloadBytes are the sizes moved through each proxy checked, in bytes; 0
+	// checks no upload, or no download.
+	UploadBytes   int `json:"upload-bytes,omitempty"`
+	DownloadBytes int `json:"download-bytes,omitempty"`
+	// Endpoints are base URLs of the speed test contract (POST /__up, GET /__down?bytes=n);
+	// DefaultTransferCheckEndpoint when none.
+	Endpoints []string `json:"endpoints,omitempty"`
 }
 
 type RouteOptions struct {

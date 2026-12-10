@@ -62,6 +62,15 @@ New
   that sing-box refuses with it: one that dials through a chain hop, the TLS
   fragment or TCP fast open, sends no server name, or has the spoofed name
   as its own. An unknown method becomes the default one.
+- Select by real speed test (setting `transfer-check: {enable,
+  upload-bytes, download-bytes, endpoints}`, off by default, and off with
+  both sizes 0): after each test cycle the four fastest proxies of each
+  automatic group, and the one it uses, must carry the upload and download
+  sizes the user chose (a direction of 0 is skipped) through Cloudflare's
+  speed test (or the endpoints set); once one
+  passed, a proxy that failed ranks behind the others, so the groups no
+  longer pick a proxy that answers a URL test but stalls real traffic. An
+  unreachable endpoint changes nothing. [hiddify]
 - Kill switch firewall on Windows, Linux and macOS: while the app's kill
   switch and its firewall option are on, the VPN service keeps a system
   firewall rule (WFP, nftables, pf) that blocks everything outside the tunnel
