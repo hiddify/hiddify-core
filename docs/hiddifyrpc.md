@@ -995,6 +995,7 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | deep_search_available | [bool](#bool) |  | its search for a way through (WARP endpoint, Psiphon CDN edge) found nothing in its time; StartDeepSearch searches on, for hours maybe |
 | needs_upgrade | [ServerUpgrade](#hcore-ServerUpgrade) | repeated | the compatibility paths it takes whose warning has started: its server needs an upgrade before they are removed |
 | last_use | [int64](#int64) |  | when the user last picked it in a selector (SelectOutbound), in this run or an earlier one, in Unix milliseconds; 0 never. Kept by what it connects to, like its speeds, until ClearUsedMarks; a group never has one |
+| server_ipinfo | [IpInfo](#hcore-IpInfo) | optional | where its server is, the address it connects to: its entry; ipinfo is its exit. Unset until looked up, and for a group or a proxy without a single server |
 
 
 

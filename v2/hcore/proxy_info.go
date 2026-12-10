@@ -229,21 +229,9 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 		} else {
 			out.Error = url_test_history.Error // why its last URL test failed
 		}
-		if url_test_history.IpInfo != nil {
-			out.Ipinfo = &IpInfo{
-				Ip:          url_test_history.IpInfo.IP,
-				CountryCode: url_test_history.IpInfo.CountryCode,
-				Region:      url_test_history.IpInfo.Region,
-				City:        url_test_history.IpInfo.City,
-				Asn:         int32(url_test_history.IpInfo.ASN),
-				Org:         url_test_history.IpInfo.Org,
-				Latitude:    url_test_history.IpInfo.Latitude,
-				Longitude:   url_test_history.IpInfo.Longitude,
-				PostalCode:  url_test_history.IpInfo.PostalCode,
-				FromCache:   url_test_history.IpInfoFromCache,
-			}
-		}
-
+		out.Ipinfo = ipInfoMessage(url_test_history.IpInfo, url_test_history.IpInfoFromCache)
+		// where its server is, its entry, beside its exit (hiddify-app #2837)
+		out.ServerIpinfo = serverIpInfoMessage(url_test_history.ServerIpInfo, url_test_history.ServerIpInfoFromCache, protectedRun.Load())
 	}
 	// not ready, so not tested: why it is not ready says more than an earlier test did
 	if err := adapter.StatusError(detour); err != nil {

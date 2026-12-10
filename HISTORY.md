@@ -21,6 +21,12 @@ New
   password, untrusted server certificate) is shown as failed with its error,
   which for a certificate carries the peer-fingerprint to trust it with.
   [hiddify]
+- A proxy tells where its server is beside where it exits:
+  `OutboundInfo.server_ipinfo`, the IP info of the server it connects to,
+  looked up through the proxy itself after its test, once per server. A relay
+  or a tunnel through a CDN exits in another country than its server is in,
+  and its name usually names the server's (hiddify-app #2837). An encrypted
+  profile's server IP is not told, only its country and network. [hiddify]
 - `tun-exclude-virtual-networks`: the TUN leaves Tailscale's ranges
   (100.64.0.0/10, fd7a:115c:a1e0::/48) out of its routes, so a mesh VPN beside
   it keeps reaching its devices. Off by default, and ignored behind the kill
