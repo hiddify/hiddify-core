@@ -162,6 +162,7 @@ func (b *appRouteRules) add(rule *Rule) {
 		ProcessPath:     rule.GetProcessPaths(),
 		PackageName:     rule.GetPackageNames(),
 		RuleSet:         ruleSets,
+		Invert:          rule.GetInvert(),
 	}
 	if rule.GetNetwork() != Network_all {
 		raw.Network = []string{rule.GetNetwork().String()}
@@ -209,9 +210,11 @@ func (b *appRouteRules) add(rule *Rule) {
 
 // addDNSRule resolves the names a rule sends direct with the direct DNS (and refuses the ones it
 // blocks), so a direct site isn't looked up through the proxy. Only rules that match on names alone
-// get one: a port, network, protocol or IP condition can't be checked on a DNS query.
+// get one: a port, network, protocol or IP condition can't be checked on a DNS query. An inverted
+// rule gets none either: as a DNS rule it would also match the core's own lookups, which have no
+// process or domain of an app, while its route rule never sees them.
 func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRuleSets []string) {
-	if len(raw.Network) > 0 || len(raw.Protocol) > 0 || len(raw.Port) > 0 || len(raw.PortRange) > 0 ||
+	if raw.Invert || len(raw.Network) > 0 || len(raw.Protocol) > 0 || len(raw.Port) > 0 || len(raw.PortRange) > 0 ||
 		len(raw.SourcePort) > 0 || len(raw.SourcePortRange) > 0 || len(raw.IPCIDR) > 0 || len(raw.SourceIPCIDR) > 0 {
 		return
 	}

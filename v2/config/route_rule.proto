@@ -25,6 +25,7 @@ message Rule {
   repeated string domain_suffixes = 16 [json_name = "domain_suffix"];
   repeated string domain_keywords = 17 [json_name = "domain_keyword"];
   repeated string domain_regexes = 18 [json_name = "domain_regex"];
+  bool invert = 19 [json_name = "invert"];
 }
 
 enum Outbound {
