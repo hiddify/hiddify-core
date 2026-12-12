@@ -40,10 +40,7 @@ func fwpCall(proc *windows.LazyProc, arguments ...uintptr) error {
 		return err
 	}
 	result, _, _ := proc.Call(arguments...)
-	if result != 0 {
-		return syscall.Errno(result)
-	}
-	return nil
+	return wfpResult(result)
 }
 
 func wfpFilterKey(index int) guid {
@@ -69,7 +66,7 @@ func openEngine() (uintptr, error) {
 // transaction runs operation in one WFP transaction: the rule changes whole or not at all.
 func transaction(engine uintptr, operation func() error) error {
 	if err := fwpCall(procFwpmTransactionBegin0, engine, 0); err != nil {
-		return err
+		return fmt.Errorf("begin a firewall transaction: %w", err)
 	}
 	if err := operation(); err != nil {
 		_ = fwpCall(procFwpmTransactionAbort0, engine)
@@ -77,7 +74,7 @@ func transaction(engine uintptr, operation func() error) error {
 	}
 	if err := fwpCall(procFwpmTransactionCommit0, engine); err != nil {
 		_ = fwpCall(procFwpmTransactionAbort0, engine)
-		return err
+		return fmt.Errorf("commit a firewall transaction: %w", err)
 	}
 	return nil
 }
@@ -172,7 +169,7 @@ func objectExists(get *windows.LazyProc, engine uintptr, key *guid, notFound uin
 		return false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%s: %w", get.Name, err)
 	}
 	_ = fwpCall(procFwpmFreeMemory0, uintptr(unsafe.Pointer(&object)))
 	return true, nil

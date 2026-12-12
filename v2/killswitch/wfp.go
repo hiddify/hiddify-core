@@ -3,6 +3,7 @@ package killswitch
 import (
 	"fmt"
 	"net/netip"
+	"syscall"
 )
 
 // The rule on Windows is a set of persistent WFP filters (they stay until deleted, also across a
@@ -134,4 +135,14 @@ func (f wfpFilter) String() string {
 		text += fmt.Sprintf(" remote=%v", f.remote)
 	}
 	return text + " # " + f.name
+}
+
+// wfpResult is the error of a WFP function's result. The functions return a 32-bit DWORD and the
+// upper half of the register that holds it is undefined, so only the lower half is the code: with
+// the whole register a "not found" may not equal fwpErr*NotFound and become a failure.
+func wfpResult(result uintptr) error {
+	if code := uint32(result); code != 0 {
+		return syscall.Errno(code)
+	}
+	return nil
 }

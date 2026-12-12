@@ -100,7 +100,7 @@ func shellExecuteRunAsWait(exe, params string) (uint32, error) {
 	}
 	info.cbSize = uint32(unsafe.Sizeof(info))
 	ok, _, callErr := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&info)))
-	if ok == 0 {
+	if uint32(ok) == 0 { // a 32-bit BOOL: the upper half of the register is undefined
 		return 0, callErr
 	}
 	if info.hProcess == 0 {
