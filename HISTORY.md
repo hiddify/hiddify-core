@@ -7,6 +7,7 @@ Changelog
 
 New
 ~~~
+- The core runs on sing-box v1.15.0-beta.1 (was v1.15.0-alpha.16). [hiddify]
 - A proxy route rule can pick its proxies by name: proxy_filter, a
   case-insensitive regular expression ("🇩🇪|germany"), sends the rule's
   traffic to a group of the profile's proxies that match it. The group is a
