@@ -12,6 +12,22 @@ import (
 
 // mixedInbounds builds the config of settings and returns its mixed inbounds by "address port", and
 // each transparent port that opened by its type.
+// The package's tests build as on a host with IPv6, whatever this one has (a container often has
+// none); withIPv6 changes that for one test.
+func init() {
+	hostHasIPv6Loopback = func() bool { return true }
+	hostHasIPv6 = func() bool { return true }
+}
+
+// withIPv6 builds as on a host that has IPv6 or not, whatever this one has.
+func withIPv6(t *testing.T, has bool) {
+	t.Helper()
+	loopback, kernel := hostHasIPv6Loopback, hostHasIPv6
+	t.Cleanup(func() { hostHasIPv6Loopback, hostHasIPv6 = loopback, kernel })
+	hostHasIPv6Loopback = func() bool { return has }
+	hostHasIPv6 = func() bool { return has }
+}
+
 func mixedInbounds(t *testing.T, settings string) map[string]*option.HTTPMixedInboundOptions {
 	t.Helper()
 	options, err := BuildConfig(libbox.BaseContext(nil), chainTestOptions(t, settings), &ReadOptions{Content: oneProxyProfile})
@@ -124,4 +140,35 @@ func TestTransparentPortsAreOffUntilAskedFor(t *testing.T) {
 	if got["127.0.0.1 12334"] == nil {
 		t.Fatal("the proxy port, on by default, did not open")
 	}
+}
+
+// Without IPv6 on the host (unkernel's kernel has none), the local port and the sharing port listen
+// on IPv4 only: a ::1 or :: listener failed the whole start ("address family not supported by
+// protocol"). The TUN gets no IPv6 address either.
+func TestNoIPv6ListensOnIPv4Only(t *testing.T) {
+	withIPv6(t, false)
+	got := mixedInbounds(t, `{`+ports+`}`)
+	if got["127.0.0.1 12334"] == nil || len(got) != 1 {
+		t.Fatalf("proxy mode without IPv6: %v", got)
+	}
+	got = mixedInbounds(t, `{"enable-tun":true,"allow-connection-from-lan":true,`+ports+`}`)
+	if got["0.0.0.0 12338"] == nil || got[":: 12338"] != nil {
+		t.Fatalf("shared VPN without IPv6: %v", got)
+	}
+	options, err := BuildConfig(libbox.BaseContext(nil), chainTestOptions(t, `{"enable-tun":true,`+ports+`}`), &ReadOptions{Content: oneProxyProfile})
+	if err != nil {
+		t.Fatalf("BuildConfig: %v", err)
+	}
+	for _, inbound := range options.Inbounds {
+		if inbound.Type != C.TypeTun {
+			continue
+		}
+		for _, prefix := range inbound.Options.(*option.TunInboundOptions).Address {
+			if prefix.Addr().Is6() {
+				t.Fatalf("the TUN got %v without IPv6", prefix)
+			}
+		}
+		return
+	}
+	t.Fatal("no TUN inbound")
 }

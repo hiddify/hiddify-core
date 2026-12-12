@@ -489,12 +489,34 @@ func tunMTUOn(ios bool, mtu uint32) uint32 {
 	return mtu
 }
 
+// kernelHasIPv6 says whether the kernel has IPv6 sockets at all (unkernel's has none, nor Linux
+// booted with ipv6.disable=1). Unlike isIPv6Supported it does not need IPv6 on loopback.
+func kernelHasIPv6() bool {
+	if C.IsIos || C.IsDarwin {
+		return true
+	}
+	conn, err := net.ListenPacket("udp6", "[::]:0")
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
+}
+
+// isIPv6Supported says whether this host can listen on IPv6 loopback. It opens a socket there:
+// resolving "::1" only parses the address, so it said yes on a kernel without IPv6 (unkernel's,
+// or Linux booted with ipv6.disable=1), and the ::1 listener then failed the whole start with
+// "address family not supported by protocol".
 func isIPv6Supported() bool {
 	if C.IsIos || C.IsDarwin {
 		return true
 	}
-	_, err := net.ResolveIPAddr("ip6", "::1")
-	return err == nil
+	listener, err := net.Listen("tcp6", "[::1]:0")
+	if err != nil {
+		return false
+	}
+	_ = listener.Close()
+	return true
 }
 
 // dnsStrategy is the strategy of a DNS rule: the explicit setting when there is one, else what
@@ -559,8 +581,15 @@ func clientDNSStrategy(explicit, ipv6Mode option.DomainStrategy) option.DomainSt
 // shouldEnableIPv6 says whether the local listeners also bind IPv6: whenever the host has it. The
 // IPv6 mode is a preference between the families, never a switch; it used to leave ::1 unbound.
 func shouldEnableIPv6() bool {
-	return isIPv6Supported()
+	return hostHasIPv6Loopback()
 }
+
+// hostHasIPv6Loopback and hostHasIPv6 ask this host; tests set them to build for a host with or
+// without IPv6.
+var (
+	hostHasIPv6Loopback = isIPv6Supported
+	hostHasIPv6         = kernelHasIPv6
+)
 
 func setInbound(options *option.Options, hopt *HiddifyOptions) {
 	ipv6Enable := shouldEnableIPv6()
@@ -599,8 +628,17 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 		// default:
 
 		// }
-		// both families, always (see TunAddresses)
+		// both families, always (see TunAddresses), unless the kernel has no IPv6 at all: adding
+		// the IPv6 address then fails the start, and there is no IPv6 traffic to keep in the tunnel
 		opts.Address = append([]netip.Prefix(nil), TunAddresses...)
+		if !hostHasIPv6() {
+			opts.Address = opts.Address[:0]
+			for _, prefix := range TunAddresses {
+				if prefix.Addr().Is4() {
+					opts.Address = append(opts.Address, prefix)
+				}
+			}
+		}
 		setKillSwitchTun(&opts, hopt)
 
 		options.Inbounds = append(options.Inbounds, tunInbound)
