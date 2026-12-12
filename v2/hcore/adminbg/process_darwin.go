@@ -37,7 +37,9 @@ func FindConnectionOwner(ipProtocol int32, sourceAddress string, sourcePort int3
 	// Darwin identifies the socket by its local endpoint, including wildcard UDP
 	// binds. A destination may still be a domain and is not needed by its searcher.
 	owner, err := searcher.FindProcessInfo(context.Background(), network,
-		netip.AddrPortFrom(source.Unmap(), uint16(sourcePort)), netip.AddrPort{})
+		netip.AddrPortFrom(source.Unmap(), uint16(sourcePort)), netip.AddrPort{},
+		// The tunnel reports the owner's user and its path.
+		process.FindLevelPath)
 	if err != nil {
 		return nil, err
 	}
