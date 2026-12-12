@@ -7,6 +7,17 @@ Changelog
 
 New
 ~~~
+- A proxy route rule can pick its proxies by name: proxy_filter, a
+  case-insensitive regular expression ("🇩🇪|germany"), sends the rule's
+  traffic to a group of the profile's proxies that match it. The group is a
+  selector like the main one, listed next to it (its tag ends in
+  "§rule-N§", its shown name is the filter): its own auto (lowest) and
+  balance groups, which follow the chosen auto mode, then its proxies, any
+  of which the user can pick. With keep top the group keeps its own fastest
+  proxies in use (keep_top.groups), and only those join the main ones; with
+  IPv6 on, IPv6 the group cannot carry is refused before the sniff rule.
+  No match, an invalid expression or the extra security chain leave the
+  main proxy. [rmsff]
 - The route-exclude-address setting keeps IPs and CIDR prefixes out of the
   VPN's TUN, so another VPN on the device (a corporate OpenVPN, WireGuard)
   still reaches its server. It joins the Tailscale ranges of

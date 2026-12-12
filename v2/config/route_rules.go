@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,27 +40,49 @@ func (r RouteRuleOptions) MarshalJSON() ([]byte, error) {
 // appRouteRules turns the app's enabled rules, in their order, into route rules, DNS rules and the
 // remote rule-sets they use. A rule-set URL may hold "{region}"; it is dropped while the region is
 // unset or "other", and a rule left without any condition is dropped too (it would match everything).
+// A proxy rule with a proxy filter gets a group of the proxies it picks (outbounds, ruleGroups).
 type appRouteRules struct {
 	region    string
 	fakeDNS   bool
 	strategy  option.DomainStrategy
 	blockQuic bool
+	hopt      *HiddifyOptions
+	proxies   []string // the select group's proxies, which a proxy filter picks from
+	// with the extra security chain all proxied traffic must enter its hop, so no filter applies
+	chained bool
 
-	routeRules []option.Rule
-	dnsRules   []option.DefaultDNSRule
-	ruleSets   []option.RuleSet
-	tagByURL   map[string]string
-	usedTags   map[string]bool
+	routeRules  []option.Rule
+	dnsRules    []option.DefaultDNSRule
+	ruleSets    []option.RuleSet
+	outbounds   []option.Outbound
+	ruleGroups  []ruleProxyGroup
+	tagByURL    map[string]string
+	usedTags    map[string]bool
+	tagByFilter map[string]string
+	takenTags   map[string]bool // the config's outbound and endpoint tags
 }
 
-func buildAppRouteRules(hopt *HiddifyOptions) *appRouteRules {
+// buildAppRouteRules builds the app's rules for the config built so far (options), whose
+// selectable proxies a proxy filter picks from.
+func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) *appRouteRules {
 	b := &appRouteRules{
-		region:    hopt.Region,
-		fakeDNS:   hopt.EnableFakeDNS,
-		strategy:  hopt.DirectDnsDomainStrategy,
-		blockQuic: hopt.BlockQuic,
-		tagByURL:  map[string]string{},
-		usedTags:  map[string]bool{},
+		region:      hopt.Region,
+		fakeDNS:     hopt.EnableFakeDNS,
+		strategy:    hopt.DirectDnsDomainStrategy,
+		blockQuic:   hopt.BlockQuic,
+		hopt:        hopt,
+		proxies:     selectableProxies(options),
+		chained:     hopt.ChainStatus == ChainStatusExtraSecurity,
+		tagByURL:    map[string]string{},
+		usedTags:    map[string]bool{},
+		tagByFilter: map[string]string{},
+		takenTags:   map[string]bool{},
+	}
+	for _, out := range options.Outbounds {
+		b.takenTags[out.Tag] = true
+	}
+	for _, end := range options.Endpoints {
+		b.takenTags[end.Tag] = true
 	}
 	if hopt.RouteRule == nil || hopt.RouteRule.RouteRule == nil {
 		return b
@@ -190,7 +213,9 @@ func (b *appRouteRules) add(rule *Rule) {
 			RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault},
 		}
 	default:
-		action.RouteOptions.Outbound = OutboundMainDetour
+		// a proxy filter's group, or the main proxy (see proxyOutbound); the IPv6 a group cannot
+		// carry is refused before the sniff rule, beside the main proxy's (setRoutingOptions)
+		action.RouteOptions.Outbound = b.proxyOutbound(rule.GetProxyFilter())
 		// block-quic: the QUIC this rule sends through the proxy is rejected first, as the rule
 		// after the list rejects what reaches the proxy by default
 		if b.blockQuic {
@@ -264,6 +289,154 @@ func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRul
 		}
 	}
 	b.dnsRules = append(b.dnsRules, option.DefaultDNSRule{RawDefaultDNSRule: dnsRaw, DNSRuleAction: action})
+}
+
+// selectableProxies are the profile's proxies the user can pick in the select group, without its
+// lowest and balance groups.
+func selectableProxies(options *option.Options) []string {
+	for _, out := range options.Outbounds {
+		if out.Tag != OutboundSelectTag || out.Type != C.TypeSelector {
+			continue
+		}
+		var proxies []string
+		for _, tag := range out.Options.(*option.SelectorOutboundOptions).Outbounds {
+			if tag != OutboundURLTestTag && tag != OutboundRoundRobinTag {
+				proxies = append(proxies, tag)
+			}
+		}
+		return proxies
+	}
+	return nil
+}
+
+// A proxy filter's group (ruleGroupTag): a selector the user picks in, beside the main select
+// group, as in it: its auto (lowest) and balance groups, then the proxies the filter picked. The
+// marker after the name hides it from the shown name (TrimTagName) and tells the app that a
+// routing rule made it.
+const ruleGroupMarker = "§rule-"
+
+// ruleGroupKeepTopDefault is how many proxies of a filter's group keep top keeps in use when its
+// own count does not say (it keeps the answering ones, or the ones of some countries): the group
+// needs some that work, whatever the main count leaves at rest.
+const ruleGroupKeepTopDefault = 3
+
+func ruleGroupTag(name string, n int) string {
+	return name + " " + ruleGroupMarker + strconv.Itoa(n) + "§"
+}
+
+// IsRuleGroupTag reports the tag of a proxy filter's group or of one of its auto groups.
+func IsRuleGroupTag(tag string) bool {
+	return strings.Contains(tag, ruleGroupMarker)
+}
+
+// ruleProxyGroup is a proxy filter's group in a built config: its selector and the proxies in it.
+type ruleProxyGroup struct {
+	tag     string
+	members []string
+}
+
+// ruleProxyGroups are the proxy filters' groups of a built config.
+func ruleProxyGroups(options *option.Options) []ruleProxyGroup {
+	var groups []ruleProxyGroup
+	for _, out := range options.Outbounds {
+		if out.Type != C.TypeSelector || !IsRuleGroupTag(out.Tag) {
+			continue
+		}
+		group := ruleProxyGroup{tag: out.Tag}
+		for _, tag := range out.Options.(*option.SelectorOutboundOptions).Outbounds {
+			if !IsRuleGroupTag(tag) {
+				group.members = append(group.members, tag)
+			}
+		}
+		groups = append(groups, group)
+	}
+	return groups
+}
+
+// proxyOutbound is where a proxy rule sends its traffic: with a proxy filter, a group of the
+// profile's proxies whose name, as the proxy list shows it, matches it (one group per filter);
+// otherwise the main proxy. A filter that is not a valid expression or matches no proxy leaves the
+// main proxy too, as the rule list is built with no way to fail.
+//
+// The group is a selector like the main one, shown next to it in the app: the user picks one of
+// its proxies, its auto group (the fastest of them) or its balance group (the goal chosen for the
+// main balance group, balanceGroupOptions). It starts on the one the main group starts on.
+func (b *appRouteRules) proxyOutbound(filter string) string {
+	filter = strings.TrimSpace(filter)
+	if filter == "" || b.chained {
+		return OutboundMainDetour
+	}
+	if tag, ok := b.tagByFilter[filter]; ok {
+		return tag
+	}
+	tag := OutboundMainDetour
+	if re, err := regexp.Compile("(?i)" + filter); err == nil {
+		var members []string
+		for _, proxy := range b.proxies {
+			// without the numbering of repeated names (" § 2") and the markers (§default§)
+			if re.MatchString(ChainTagDisplay(proxy)) {
+				members = append(members, proxy)
+			}
+		}
+		if len(members) > 0 {
+			tag = b.addRuleGroup(filter, members)
+		}
+	}
+	b.tagByFilter[filter] = tag
+	return tag
+}
+
+// addRuleGroup adds the group of a proxy filter (see proxyOutbound) and returns its tag.
+func (b *appRouteRules) addRuleGroup(name string, members []string) string {
+	n := 1
+	for ; b.takenTags[ruleGroupTag(name, n)] || b.takenTags[ruleGroupTag(OutboundURLTestTag, n)] ||
+		b.takenTags[ruleGroupTag(OutboundRoundRobinTag, n)]; n++ {
+	}
+	tag := ruleGroupTag(name, n)
+	selectorTags := members
+	defaultSelect := members[0]
+	var groups []option.Outbound
+	if len(members) > 1 {
+		lowest, balance := ruleGroupTag(OutboundURLTestTag, n), ruleGroupTag(OutboundRoundRobinTag, n)
+		groups = []option.Outbound{
+			{
+				Type: C.TypeBalancer,
+				Tag:  lowest,
+				Options: &option.BalancerOutboundOptions{
+					Outbounds:                 members,
+					Strategy:                  "lowest-delay",
+					DelayAcceptableRatio:      2,
+					Tolerance:                 BalancerTolerance,
+					ToleranceRatio:            BalancerToleranceRatio,
+					InterruptExistConnections: true,
+				},
+			},
+			{Type: C.TypeBalancer, Tag: balance, Options: balanceGroupOptions(b.hopt, members)},
+		}
+		selectorTags = append([]string{lowest, balance}, members...)
+		switch {
+		case b.hopt.DefaultProxy == DefaultProxyFirst:
+		case startsOnBalance(b.hopt.DefaultProxy):
+			defaultSelect = balance
+		default:
+			defaultSelect = lowest
+		}
+	}
+	for _, out := range groups {
+		b.takenTags[out.Tag] = true
+	}
+	b.takenTags[tag] = true
+	b.outbounds = append(b.outbounds, option.Outbound{
+		Type: C.TypeSelector,
+		Tag:  tag,
+		Options: &option.SelectorOutboundOptions{
+			Outbounds:                 selectorTags,
+			Default:                   defaultSelect,
+			InterruptExistConnections: true,
+		},
+	})
+	b.outbounds = append(b.outbounds, groups...)
+	return tag
 }
 
 // ruleSet returns the tag of the remote rule-set at url, adding it once. The tag is the file name

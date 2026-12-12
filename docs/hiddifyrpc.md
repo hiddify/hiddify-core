@@ -395,6 +395,7 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | domain_suffixes | [string](#string) | repeated |  |
 | domain_keywords | [string](#string) | repeated |  |
 | domain_regexes | [string](#string) | repeated |  |
+| proxy_filter | [string](#string) |  | With the proxy outbound: a regular expression (RE2, case-insensitive) on the names of the profile&#39;s proxies, e.g. &#34;🇩🇪|germany&#34;. The rule&#39;s traffic goes to a group of the proxies whose name matches it: a selector beside the main one, shown with the filter as its name (its tag ends in &#34;§rule-N§&#34;), with its own auto and balance groups, where the user picks as in the main one. Rules with the same filter share it. Empty, matching no proxy, not a valid expression, or the extra security chain: the main proxy. A filter that matches most proxies (&#34;.&#34;) makes keep top keep the group&#39;s fastest too, so it keeps more. The rule&#39;s domains are resolved by the remote DNS, through the main proxy, as for any proxy rule. |
 
 
 

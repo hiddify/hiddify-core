@@ -165,6 +165,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		Batch:     hopt.KeepTopBatch,
 		Quick:     hopt.KeepTopQuick,
 		Pinned:    hopt.KeepTopPinned,
+		Groups:    ruleKeepTopGroups(options, count),
 		// every hour the ones at rest are looked at again: a proxy that got faster, a new one, or
 		// one that failed once, takes the place of the slowest kept one; without it they rested
 		// for as long as the kept ones answered, a day for one that failed once
@@ -322,4 +323,19 @@ func walkJSON(value any, visit func(object map[string]any, key string, field any
 			walkJSON(field, visit)
 		}
 	}
+}
+
+// ruleKeepTopGroups are the keep top groups of the proxy filters' groups (ruleProxyGroups): each
+// keeps its own fastest in use, as many as the main keep top keeps (ruleGroupKeepTopDefault when
+// it keeps the answering ones, or those of some countries), and only those join the ones in use.
+// Without it the group's proxies may all rest, and its auto group would use the first, untested.
+func ruleKeepTopGroups(options *option.Options, count int) []option.KeepTopGroupOptions {
+	if count <= 0 {
+		count = ruleGroupKeepTopDefault
+	}
+	var groups []option.KeepTopGroupOptions
+	for _, group := range ruleProxyGroups(options) {
+		groups = append(groups, option.KeepTopGroupOptions{Outbounds: group.members, Count: count})
+	}
+	return groups
 }

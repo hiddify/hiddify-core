@@ -732,6 +732,13 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 
 	dnsRules = append(dnsRules, forceDirectRules...)
 
+	// the app's rules, and the groups of their proxy filters, which the IPv6 rejects below need
+	appRules := buildAppRouteRules(hopt, options)
+	useAppRules := hopt.RouteRule != nil && hopt.RouteRule.RouteRule != nil
+	if useAppRules {
+		options.Outbounds = append(options.Outbounds, appRules.outbounds...)
+	}
+
 	// An IPv6 connection is refused at once, before its handshake, so the app falls back to IPv4
 	// instead of being accepted and then closed by the proxy: every one while IPv6 is off for the
 	// apps (see ipv6ForClients); otherwise those through a proxy the monitoring has not found
@@ -759,16 +766,27 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 				},
 			})
 		}
-		routeRules = append(routeRules, option.Rule{
-			Type: C.RuleTypeDefault,
-			DefaultOptions: option.DefaultRule{
-				RawDefaultRule: option.RawDefaultRule{IPVersion: 6, IPv6UnavailableVia: ipv6ByOutbound(hopt, OutboundMainDetour)},
-				RuleAction: option.RuleAction{
-					Action:        C.RuleActionTypeReject,
-					RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault, NoDrop: true},
+		// the main proxy, and each proxy filter's group the app's rules send to: ipv6_unavailable_via
+		// judges by where the later rules route the connection, so one rule per group covers all
+		// the rules that use it
+		ipv6Via := []string{ipv6ByOutbound(hopt, OutboundMainDetour)}
+		if ipv6ForClients(hopt.IPv6Mode) {
+			for _, group := range ruleProxyGroups(&option.Options{Outbounds: appRules.outbounds}) {
+				ipv6Via = append(ipv6Via, group.tag)
+			}
+		}
+		for _, via := range ipv6Via {
+			routeRules = append(routeRules, option.Rule{
+				Type: C.RuleTypeDefault,
+				DefaultOptions: option.DefaultRule{
+					RawDefaultRule: option.RawDefaultRule{IPVersion: 6, IPv6UnavailableVia: via},
+					RuleAction: option.RuleAction{
+						Action:        C.RuleActionTypeReject,
+						RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault, NoDrop: true},
+					},
 				},
-			},
-		})
+			})
+		}
 	}
 	routeRules = append(routeRules, option.Rule{
 		Type: C.RuleTypeDefault,
@@ -824,8 +842,6 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	// 	},
 	// },	}
 
-	appRules := buildAppRouteRules(hopt)
-	useAppRules := hopt.RouteRule != nil && hopt.RouteRule.RouteRule != nil
 	if useAppRules {
 		routeRules = append(routeRules, appRules.routeRules...)
 	}
