@@ -28,6 +28,7 @@ func serverIpInfoMessage(info *ipinfo.IpInfo, fromCache bool, protected bool) *I
 	message := ipInfoMessage(info, fromCache)
 	if message != nil && protected {
 		message.Ip = ""
+		message.Region, message.City = "", ""
 		message.Latitude, message.Longitude = 0, 0
 		message.PostalCode = ""
 	}
