@@ -12,6 +12,7 @@ import (
 )
 
 const controlSecretFileName = "control.secret"
+const linuxControlDataDir = "/var/lib/hiddify-admin-bgservice"
 
 // controlDataDir is a fixed, OS-standard location shared by the elevated service and the
 // unelevated app. It must not live next to a debug build path (those move) and must not be a
@@ -33,7 +34,7 @@ func controlDataDir() string {
 		}
 		return filepath.Join(base, "Hiddify", "AdminBgService")
 	default:
-		return "/var/lib/hiddify-admin-bgservice"
+		return linuxControlDataDir
 	}
 }
 

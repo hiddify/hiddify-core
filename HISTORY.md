@@ -102,6 +102,8 @@ Fix
   config, not by its tag ("proxy", "proxy-2"). A proxy that an aggregate
   config ("Automatic") lists under such a generic tag shows once, under the
   name of its own config. [wywywywycloud]
+- On Linux, switching from the AppImage to an installed package no longer
+  leaves the desktop app unable to read the VPN service credentials. [pipikatze]
 - Keep top looks at the proxies at rest again every hour, and at once when a
   subscription's update brings new ones: a proxy that got faster, a new one, or
   one that failed once and works again takes the place of the slowest kept
