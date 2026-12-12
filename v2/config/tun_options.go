@@ -1,13 +1,17 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"sync/atomic"
 
 	"github.com/hiddify/hiddify-core/v2/hutils"
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
+	"go4.org/netipx"
 )
 
 // TunStack is the TUN `stack` option for the app's setting. "sing15" (the app's name for it),
@@ -20,6 +24,67 @@ func TunStack(setting string) string {
 		return ""
 	}
 	return setting
+}
+
+// routeExcludePrefixes reads the route-exclude-address setting: an IP stands for itself (a /32 or
+// /128 prefix), a CIDR prefix for its network, an IPv4-mapped IPv6 one for its IPv4 address.
+// Blank entries, left by a list edited line by line, are skipped. A /0 is refused: it takes a
+// whole address family out of the VPN, which is a typo far more often than a wish. extra (the mesh
+// VPNs' ranges) joins the list. The TUN's own networks (TunAddresses; its gateway is the DNS
+// server the system is given) are cut out of the result (a corporate 172.16.0.0/12 covers
+// 172.19.0.0/28), as are keep (the fake DNS's ranges, while it is on), and the rest is merged
+// into the fewest prefixes, nil for none.
+func routeExcludePrefixes(addresses []string, extra []netip.Prefix, keep ...netip.Prefix) ([]netip.Prefix, error) {
+	var excluded netipx.IPSetBuilder
+	for _, prefix := range extra {
+		excluded.AddPrefix(prefix.Masked())
+	}
+	for _, address := range addresses {
+		address = strings.TrimSpace(address)
+		if address == "" {
+			continue
+		}
+		prefix, err := parseRouteExclude(address)
+		if err != nil {
+			return nil, fmt.Errorf("route-exclude-address: %q %w", address, err)
+		}
+		excluded.AddPrefix(prefix)
+	}
+	for _, own := range TunAddresses {
+		excluded.RemovePrefix(own.Masked())
+	}
+	for _, prefix := range keep {
+		excluded.RemovePrefix(prefix.Masked())
+	}
+	set, err := excluded.IPSet()
+	if err != nil {
+		return nil, fmt.Errorf("route-exclude-address: %w", err)
+	}
+	if prefixes := set.Prefixes(); len(prefixes) > 0 {
+		return prefixes, nil
+	}
+	return nil, nil
+}
+
+func parseRouteExclude(address string) (netip.Prefix, error) {
+	prefix, err := netip.ParsePrefix(address)
+	if err != nil {
+		ip, ipErr := netip.ParseAddr(address)
+		if ipErr != nil || ip.Zone() != "" {
+			return netip.Prefix{}, errors.New("is not an IP or a CIDR prefix")
+		}
+		prefix = netip.PrefixFrom(ip, ip.BitLen())
+	}
+	if prefix.Addr().Is4In6() {
+		if prefix.Bits() < 96 {
+			return netip.Prefix{}, errors.New("mixes IPv4-mapped and plain IPv6 addresses")
+		}
+		prefix = netip.PrefixFrom(prefix.Addr().Unmap(), prefix.Bits()-96)
+	}
+	if prefix.Bits() == 0 {
+		return netip.Prefix{}, errors.New("would take every address of its family out of the VPN")
+	}
+	return prefix.Masked(), nil
 }
 
 // autoRedirectUnavailable is set once a TUN failed to start because of auto_redirect: the
@@ -62,22 +127,48 @@ var VirtualNetworkPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("fd7a:115c:a1e0::/48"),
 }
 
-// tunRouteExcludeAddress is the TUN's route_exclude_address for hopts: VirtualNetworkPrefixes
-// when asked, never behind the kill switch, whose firewall would block them outside the tunnel.
-func tunRouteExcludeAddress(hopts *HiddifyOptions) []netip.Prefix {
+// tunRouteExcludeAddress is the TUN's route_exclude_address for hopts: the user's
+// route-exclude-address together with VirtualNetworkPrefixes when asked, merged (see
+// tunRouteExcludeAddressOn). An entry that is not an IP or a prefix, or a /0, is an error.
+func tunRouteExcludeAddress(hopts *HiddifyOptions) ([]netip.Prefix, error) {
 	return tunRouteExcludeAddressOn(hopts, C.IsLinux && !C.IsAndroid && !tunAutoRedirect(hopts))
 }
 
 // tunRouteExcludeAddressOn is tunRouteExcludeAddress, with plainLinuxTun for a Linux TUN without
-// auto_redirect, which gets no exclusion. It routes by ip rules, and a mesh VPN's own rules
-// (Tailscale's 5210 to 5270) come before the TUN's (from 9000), so it works there as it is. An
-// exclusion would split the default route of the TUN's table into prefixes, and the TUN's rule
-// that looks its table up first (suppress_prefixlength 0, which only holds a default route back)
-// would then take everything before the main table's routes of the local network, Docker and
-// other VPNs (hiddify-app #2489).
-func tunRouteExcludeAddressOn(hopts *HiddifyOptions, plainLinuxTun bool) []netip.Prefix {
-	if !hopts.TunExcludeVirtualNetworks || hopts.KillSwitch || plainLinuxTun {
-		return nil
+// auto_redirect. The user's list is always read, so a wrong entry fails the start in every mode,
+// but nothing is excluded in two cases, with a warning when the user's own list is dropped:
+//   - behind the kill switch, whose firewall blocks everything sent outside the tunnel: an
+//     excluded address would only become unreachable, and the kill switch is the stronger wish.
+//   - on a Linux TUN without auto_redirect. It routes by ip rules, and the main table's routes
+//     other than its default come before the TUN's table (suppress_prefixlength 0): another VPN's
+//     route to its server and a mesh VPN's own rules (Tailscale's 5210 to 5270, before the TUN's
+//     from 9000) already win there. An exclusion would split the default route of the TUN's table
+//     into prefixes, and the TUN's rule that looks its table up first (suppress_prefixlength 0,
+//     which only holds a default route back) would then take everything before the main table's
+//     routes of the local network, Docker and other VPNs (hiddify-app #2489).
+func tunRouteExcludeAddressOn(hopts *HiddifyOptions, plainLinuxTun bool) ([]netip.Prefix, error) {
+	var virtual []netip.Prefix
+	if hopts.TunExcludeVirtualNetworks {
+		virtual = VirtualNetworkPrefixes
 	}
-	return append([]netip.Prefix(nil), VirtualNetworkPrefixes...)
+	// a fake address the DNS answered with only leads anywhere through the TUN
+	var keep []netip.Prefix
+	if hopts.EnableFakeDNS {
+		keep = FakeIPRanges
+	}
+	excluded, err := routeExcludePrefixes(hopts.RouteExcludeAddress, virtual, keep...)
+	if err != nil || excluded == nil {
+		return nil, err
+	}
+	if !hopts.KillSwitch && !plainLinuxTun {
+		return excluded, nil
+	}
+	if user, _ := routeExcludePrefixes(hopts.RouteExcludeAddress, nil, keep...); user != nil {
+		if hopts.KillSwitch {
+			log.Warn("route-exclude-address is ignored while the kill switch is on: it keeps everything in the tunnel")
+		} else {
+			log.Warn("route-exclude-address is ignored on a Linux TUN without auto_redirect: the system's own routes there already come before the TUN's")
+		}
+	}
+	return nil, nil
 }

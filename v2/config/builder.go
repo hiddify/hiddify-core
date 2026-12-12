@@ -95,7 +95,9 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 
 	setLog(&options, hopts)
 	setCertificateStore(&options, input, hopts)
-	setInbound(&options, hopts)
+	if err := setInbound(&options, hopts); err != nil {
+		return nil, err
+	}
 	staticIPs := make(map[string][]string)
 	// staticIPs["api.cloudflareclient.com"] = []string{"104.16.192.82", "2606:4700::6810:1854", getRandomWarpIP()}
 	// setNTP(&options)
@@ -562,10 +564,16 @@ func shouldEnableIPv6() bool {
 	return isIPv6Supported()
 }
 
-func setInbound(options *option.Options, hopt *HiddifyOptions) {
+func setInbound(options *option.Options, hopt *HiddifyOptions) error {
 	ipv6Enable := shouldEnableIPv6()
 	if hopt.EnableTun {
-
+		// Left out of the TUN's routes: sing-tun subtracts them (and with auto_redirect skips them
+		// in nftables, for a router's whole network too), and the platform tunnels (Android,
+		// Apple's Network Extension) get them as excluded routes.
+		routeExclude, err := tunRouteExcludeAddress(hopt)
+		if err != nil {
+			return err
+		}
 		opts := option.TunInboundOptions{
 			Stack:       TunStack(hopt.TUNStack),
 			MTU:         tunMTU(hopt.MTU),
@@ -575,7 +583,8 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 			// performance than the TUN alone, and no conflict with Docker bridges. Left out where it
 			// cannot run, and after a start it made fail (see AutoRedirectFailed). Router mode
 			// always asks for it (see router_mode.go).
-			AutoRedirect: tunAutoRedirect(hopt),
+			AutoRedirect:        tunAutoRedirect(hopt),
+			RouteExcludeAddress: routeExclude,
 
 			// EndpointIndependentNat: true,
 			// GSO:                    runtime.GOOS != "windows",
@@ -601,7 +610,6 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 		// }
 		// both families, always (see TunAddresses)
 		opts.Address = append([]netip.Prefix(nil), TunAddresses...)
-		opts.RouteExcludeAddress = tunRouteExcludeAddress(hopt)
 		setKillSwitchTun(&opts, hopt)
 
 		options.Inbounds = append(options.Inbounds, tunInbound)
@@ -622,7 +630,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 	}
 
 	if !transparentPortsOpen(hopt) {
-		return
+		return nil
 	}
 	// the transparent ports, on the addresses they always had: every one while shared (a Linux
 	// gateway sends the network's traffic to them), this device's own otherwise
@@ -664,6 +672,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) {
 			})
 		}
 	}
+	return nil
 }
 
 func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {

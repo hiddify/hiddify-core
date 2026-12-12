@@ -46,7 +46,9 @@ func TestTunAddressesInTheBuiltTun(t *testing.T) {
 	hopts := DefaultHiddifyOptions()
 	hopts.EnableTun = true
 	var options option.Options
-	setInbound(&options, hopts)
+	if err := setInbound(&options, hopts); err != nil {
+		t.Fatal(err)
+	}
 	tunOptions := options.Inbounds[0].Options.(*option.TunInboundOptions)
 	if len(tunOptions.Address) != len(TunAddresses) || tunOptions.Address[0] != TunAddresses[0] || tunOptions.Address[1] != TunAddresses[1] {
 		t.Fatalf("TUN addresses %v", tunOptions.Address)

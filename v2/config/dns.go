@@ -32,6 +32,13 @@ var DnsRemoteTags = []string{
 
 var DEFAULT_DNS_TTL = uint32(60 * 60 * 24)
 
+// FakeIPRanges are the IPv4 and IPv6 ranges the fake DNS answers from while EnableFakeDNS is on.
+// They stay in the TUN (see tunRouteExcludeAddressOn): a fake address only means something there.
+var FakeIPRanges = []netip.Prefix{
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("fc00::/18"),
+}
+
 func getDnsAddress(d string) string {
 	// the system resolver is no host: "udp://local" was a server named "local"
 	if d == C.DNSTypeLocal {
@@ -176,8 +183,8 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 		},
 	}
 	if opt.EnableFakeDNS {
-		inet4Range := badoption.Prefix(netip.MustParsePrefix("198.18.0.0/15"))
-		inet6Range := badoption.Prefix(netip.MustParsePrefix("fc00::/18"))
+		inet4Range := badoption.Prefix(FakeIPRanges[0])
+		inet6Range := badoption.Prefix(FakeIPRanges[1])
 		dnsOptions.Servers = append(dnsOptions.Servers, option.DNSServerOptions{
 			Tag:  DNSFakeTag,
 			Type: C.DNSTypeFakeIP,

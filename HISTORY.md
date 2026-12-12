@@ -7,6 +7,14 @@ Changelog
 
 New
 ~~~
+- The route-exclude-address setting keeps IPs and CIDR prefixes out of the
+  VPN's TUN, so another VPN on the device (a corporate OpenVPN, WireGuard)
+  still reaches its server. It joins the Tailscale ranges of
+  `tun-exclude-virtual-networks` in one list. The TUN's own network, and the
+  fake DNS's ranges while it is on, stay in it; a /0, or a value that is not an IP or a prefix, fails the start with an
+  error naming it. Like `tun-exclude-virtual-networks` it is ignored, with a
+  warning, behind the kill switch and on a Linux TUN without auto_redirect,
+  where the system's own routes already come first. [rmsff]
 - OpenVPN profiles may pin the server's certificate with peer-fingerprint
   (a directive or a <peer-fingerprint> block) in place of <ca>, as
   OpenVPN 2.6 does. An OpenVPN proxy that gave up (refused user name and
