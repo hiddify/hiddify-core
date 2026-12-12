@@ -7,6 +7,10 @@ Changelog
 
 New
 ~~~
+- The service check also asks NotebookLM, Qwen, Meta AI, YouTube Music Premium and
+  PlayStation Network. When TikTok's page tells no region, the country of
+  the address decides instead of an unknown result, and an answer a check
+  cannot read keeps its page title in the report. [hiddify]
 - The core runs on sing-box v1.15.0-beta.1 (was v1.15.0-alpha.16). [hiddify]
 - A proxy route rule can pick its proxies by name: proxy_filter, a
   case-insensitive regular expression ("🇩🇪|germany"), sends the rule's

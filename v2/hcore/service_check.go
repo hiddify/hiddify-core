@@ -362,7 +362,13 @@ func failed(err error) serviceVerdict {
 	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_FAILED, detail: err.Error()}
 }
 
+// pageTitle is the title of an HTML page.
+var pageTitle = regexp.MustCompile(`(?is)<title[^>]*>([^<]{1,200})</title>`)
+
+// unexpected is the verdict of an answer the check cannot read; the page's title is kept, so the
+// report tells what came instead.
 func unexpected(page *servicePage) serviceVerdict {
+	page.find(pageTitle)
 	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, detail: fmt.Sprintf("unexpected response (HTTP %d)", page.code)}
 }
 
@@ -394,6 +400,14 @@ var sanctioned = map[string]bool{"CN": true, "HK": true, "MO": true, "RU": true,
 
 func byRegion(region string) serviceVerdict {
 	if sanctioned[strings.ToUpper(region)] {
+		return blocked(region, "not offered in this region")
+	}
+	return available(region)
+}
+
+// byAbsence is blocked where the service is absent, available elsewhere.
+func byAbsence(region string, absent map[string]bool) serviceVerdict {
+	if absent[strings.ToUpper(region)] {
 		return blocked(region, "not offered in this region")
 	}
 	return available(region)
@@ -448,12 +462,24 @@ var serviceProbes = []serviceProbe{
 	{"antigravity", ServiceCategory_SERVICE_CATEGORY_AI,
 		"Opens antigravity.google, which must answer, looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where Antigravity is offered. Antigravity also goes by the country of the Google account, which no check can see.",
 		checkAntigravity},
+	{"notebooklm", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens notebooklm.google.com, which must answer without a CAPTCHA (/sorry/), looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where NotebookLM is offered, those of the Gemini web app. NotebookLM also goes by the country of the Google account, which no check can see.",
+		checkNotebookLM},
+	{"qwen", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens chat.qwen.ai, which must answer without turning the address away or saying Qwen is not available in the region. Qwen publishes no list of countries, so nothing else decides; the country shown is the address's (ipquery.io).",
+		checkQwen},
+	{"meta_ai", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens meta.ai, Meta AI with its Muse models, the site of the Meta AI app, which must answer without turning the address away or saying Meta AI is not available in the region; Meta offers it nowhere in the sanctioned countries, Russia and China (by the country of the address, ipquery.io).",
+		checkMetaAI},
 	{"netflix", ServiceCategory_SERVICE_CATEGORY_STREAMING,
 		"Opens a Netflix original (title 81280792), offered wherever Netflix is, and a licensed title (70143836), offered only where Netflix takes the address for a home. The region is in the path Netflix redirects to (/xx/title/). Only the original: originals only.",
 		checkNetflix},
 	{"youtube_premium", ServiceCategory_SERVICE_CATEGORY_STREAMING,
 		"Opens youtube.com/premium and looks for a plan to buy (its price, the trial button): YouTube sells Premium only where it places the address (countryCode), and says \"Premium is not available in your country\" elsewhere. The page's \"ad-free\" text and its country are there everywhere, so they decide nothing alone.",
 		checkYouTubePremium},
+	{"youtube_music", ServiceCategory_SERVICE_CATEGORY_STREAMING,
+		"Opens youtube.com/musicpremium and looks for a plan to buy (its price, the trial button), as for YouTube Premium: YouTube sells Music Premium only where it places the address (countryCode), and says \"Premium is not available in your country\" elsewhere.",
+		checkYouTubeMusic},
 	{"spotify", ServiceCategory_SERVICE_CATEGORY_STREAMING,
 		"Opens spotify.com/premium/ without following its redirect, and reads the country it sends the visitor to (/xx/premium/).",
 		checkSpotify},
@@ -461,7 +487,7 @@ var serviceProbes = []serviceProbe{
 		"Opens primevideo.com and reads the territory of the page (currentTerritory), and whether it says the service is restricted there (isServiceRestricted).",
 		checkPrimeVideo},
 	{"tiktok", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
-		"Opens tiktok.com and reads the region of the page (\"region\").",
+		"Opens tiktok.com and reads the region of the page (\"region\"). When the page tells none, as the short page TikTok first serves some addresses does, the country of the address (ipquery.io) decides: TikTok is not offered in China, Hong Kong and India.",
 		checkTikTok},
 	{"google_search", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Searches Google without following its redirect: Google sends an address it takes for a bot to a CAPTCHA (/sorry/) or answers 429.",
@@ -472,6 +498,9 @@ var serviceProbes = []serviceProbe{
 	{"steam", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Opens the Steam store and reads the country it prices for (g_strCountryCode).",
 		checkSteam},
+	{"playstation", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
+		"Opens playstation.com without following its redirect: Sony's CDN turns away addresses it distrusts (HTTP 403, Access Denied), and sends the others to the site of their country (/xx-yy/). PlayStation Network is not offered in Russia, Belarus and the sanctioned countries.",
+		checkPlayStation},
 	{"ip_type", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Asks ipquery.io (api.ipquery.io) where the address the services see is, and whether it belongs to a datacenter, a VPN, a proxy or Tor, which is what makes sites turn it away, with its risk score and network. Cloudflare tells the country when ipquery.io does not answer.",
 		checkIPType},
@@ -630,6 +659,12 @@ func checkAntigravity(ctx context.Context, c *serviceClient) serviceVerdict {
 }
 
 func antigravityVerdict(site, google *servicePage, googleErr error, address *ServiceCheckAddress, err error) serviceVerdict {
+	return googleAppVerdict(site, google, googleErr, address, err, antigravityCountries)
+}
+
+// googleAppVerdict is the verdict of a Google app whose site must answer, by the country of the
+// address and Google's list of where the app is offered.
+func googleAppVerdict(site, google *servicePage, googleErr error, address *ServiceCheckAddress, err error, offered map[string]bool) serviceVerdict {
 	if verdict, ok := refused(site); ok {
 		return verdict
 	}
@@ -640,7 +675,58 @@ func antigravityVerdict(site, google *servicePage, googleErr error, address *Ser
 		// only the note on Google's own country is missing
 		google = &servicePage{}
 	}
-	return byAddress(google, address, err, antigravityCountries)
+	return byAddress(google, address, err, offered)
+}
+
+// checkNotebookLM opens NotebookLM, and goes by the country of the address the services see and
+// Google's list of where NotebookLM is offered.
+func checkNotebookLM(ctx context.Context, c *serviceClient) serviceVerdict {
+	site, err := c.get(ctx, "https://notebooklm.google.com/", true)
+	if err != nil {
+		return failed(err)
+	}
+	google, googleErr := c.googlePage(ctx)
+	address, err := c.exitAddress(ctx)
+	return notebookLMVerdict(site, google, googleErr, address, err)
+}
+
+func notebookLMVerdict(site, google *servicePage, googleErr error, address *ServiceCheckAddress, err error) serviceVerdict {
+	if googleSorry(site) {
+		return blocked("", "Google asks for a CAPTCHA")
+	}
+	return googleAppVerdict(site, google, googleErr, address, err, notebooklmCountries)
+}
+
+// serviceUnavailable is a page saying the service is not offered where the address is.
+var serviceUnavailable = regexp.MustCompile(`(?i)(?:not|isn't|is not) (?:yet |currently )?(?:available|supported|offered) in your (?:country|region|location)`)
+
+// checkQwen opens Qwen's chat, which must answer. Qwen lists no countries, so the country shown is
+// the address's.
+func checkQwen(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://chat.qwen.ai/", true)
+	if err != nil {
+		return failed(err)
+	}
+	address, _ := c.exitAddress(ctx)
+	return qwenVerdict(page, address)
+}
+
+func qwenVerdict(page *servicePage, address *ServiceCheckAddress) serviceVerdict {
+	region := ""
+	if address != nil {
+		region = address.CountryCode
+	}
+	if verdict, ok := refused(page); ok {
+		verdict.region = strings.ToUpper(region)
+		return verdict
+	}
+	switch {
+	case page.matches(serviceUnavailable, page.body):
+		return blocked(region, "not offered in this region")
+	case page.code == http.StatusOK:
+		return available(region)
+	}
+	return unexpected(page)
 }
 
 var (
@@ -801,6 +887,50 @@ func youtubePremiumVerdict(page *servicePage) serviceVerdict {
 	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, region: strings.ToUpper(region), detail: "the Premium page offers no plan and gives no reason"}
 }
 
+// checkMetaAI opens Meta AI's site, which must answer; where the page says nothing, the country of
+// the address decides.
+func checkMetaAI(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.meta.ai/", true)
+	if err != nil {
+		return failed(err)
+	}
+	address, addressErr := c.exitAddress(ctx)
+	return metaAIVerdict(page, address, addressErr)
+}
+
+func metaAIVerdict(page *servicePage, address *ServiceCheckAddress, err error) serviceVerdict {
+	region := ""
+	if address != nil {
+		region = address.CountryCode
+	}
+	if verdict, ok := refused(page); ok {
+		verdict.region = strings.ToUpper(region)
+		return verdict
+	}
+	switch {
+	case page.matches(serviceUnavailable, page.body):
+		return blocked(region, "not offered in this region")
+	case page.code != http.StatusOK:
+		return unexpected(page)
+	case region == "":
+		if err == nil {
+			err = E.New("the address's country is not known")
+		}
+		return failed(err)
+	}
+	return byRegion(region)
+}
+
+// checkYouTubeMusic reads the Music Premium page, which offers a plan where it is sold and says
+// when it is not, as the Premium page does.
+func checkYouTubeMusic(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.youtube.com/musicpremium", true, "Cookie", "SOCS=CAI; CONSENT=YES+")
+	if err != nil {
+		return failed(err)
+	}
+	return youtubePremiumVerdict(page)
+}
+
 var spotifyRegion = regexp.MustCompile(`^/([a-z]{2})(?:-[a-z]{2})?/premium`)
 
 // checkSpotify reads the country Spotify's site redirects to.
@@ -850,21 +980,45 @@ func primeVideoVerdict(page *servicePage) serviceVerdict {
 
 var tiktokRegion = regexp.MustCompile(`"region":"([A-Z]{2})"`)
 
-// checkTikTok reads the region TikTok's page is for.
+// tiktokAbsent are the countries TikTok is not offered in: China has Douyin instead, TikTok left
+// Hong Kong, and India bans it.
+var tiktokAbsent = countries("CN HK IN")
+
+// regionOfAddress is the detail of a verdict that goes by the country of the address, as the page
+// told none.
+const regionOfAddress = "the page tells no region: the country of the address"
+
+// checkTikTok reads the region TikTok's page is for, or, when the page tells none, the country of
+// the address.
 func checkTikTok(ctx context.Context, c *serviceClient) serviceVerdict {
 	page, err := c.get(ctx, "https://www.tiktok.com/", true)
 	if err != nil {
 		return failed(err)
 	}
-	return tiktokVerdict(page)
+	var address *ServiceCheckAddress
+	if page.code == http.StatusOK && !tiktokRegion.MatchString(page.body) {
+		address, _ = c.exitAddress(ctx)
+	}
+	return tiktokVerdict(page, address)
 }
 
-func tiktokVerdict(page *servicePage) serviceVerdict {
+// tiktokVerdict goes by the region of TikTok's page. Some addresses first get a short page that
+// tells none, which a browser passes by running its script: there the country of the address
+// decides.
+func tiktokVerdict(page *servicePage, address *ServiceCheckAddress) serviceVerdict {
 	if verdict, ok := refused(page); ok {
 		return verdict
 	}
 	if region := page.find(tiktokRegion); region != "" {
 		return available(region)
+	}
+	if page.code == http.StatusOK && address != nil && address.CountryCode != "" {
+		page.find(pageTitle)
+		verdict := byAbsence(address.CountryCode, tiktokAbsent)
+		if verdict.status == ServiceStatus_SERVICE_STATUS_AVAILABLE {
+			verdict.detail = regionOfAddress
+		}
+		return verdict
 	}
 	return unexpected(page)
 }
@@ -935,6 +1089,36 @@ func steamVerdict(page *servicePage) serviceVerdict {
 	}
 	if page.code == http.StatusOK && region != "" {
 		return available(region)
+	}
+	return unexpected(page)
+}
+
+// playstationLocale is the country of a locale path, with or without a script (/zh-hant-hk/).
+var playstationLocale = regexp.MustCompile(`^/[a-z]{2}(?:-[a-z]{4})?-([a-z]{2})(?:/|$)`)
+
+// playstationAbsent are the countries PlayStation Network is not offered in: Sony stopped it in
+// Russia and Belarus, and the sanctioned countries never had it.
+var playstationAbsent = countries("RU BY IR KP CU SY")
+
+// checkPlayStation reads whether Sony's CDN turns the address away, and the country site it sends
+// the visitor to.
+func checkPlayStation(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.playstation.com/", false)
+	if err != nil {
+		return failed(err)
+	}
+	return playstationVerdict(page)
+}
+
+func playstationVerdict(page *servicePage) serviceVerdict {
+	if verdict, ok := refused(page); ok {
+		page.find(pageTitle)
+		return verdict
+	}
+	if location, err := url.Parse(page.location); err == nil && page.location != "" {
+		if region := page.findIn(playstationLocale, location.Path); region != "" {
+			return byAbsence(region, playstationAbsent)
+		}
 	}
 	return unexpected(page)
 }
@@ -1110,6 +1294,10 @@ KE KG KH KI KM KN KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG
 MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RW
 SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG
 UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW`)
+
+// notebooklmCountries are where Google offers NotebookLM to personal accounts: the countries of
+// the Gemini web app (NotebookLM Help, "Where NotebookLM is available").
+var notebooklmCountries = geminiCountries
 
 // antigravityCountries are where Google offers Antigravity, from antigravity.google/docs/faq
 // (2026-12).

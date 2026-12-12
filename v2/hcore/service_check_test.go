@@ -90,8 +90,40 @@ func TestServiceVerdicts(t *testing.T) {
 		{"prime video", primeVideoVerdict(page(200, `{"currentTerritory":"DE"}`)), available, "DE"},
 		{"prime video restricted", primeVideoVerdict(page(200, `{"isServiceRestricted":true}`)), blocked, ""},
 		{"prime video changed", primeVideoVerdict(page(200, `<html>`)), unknown, ""},
-		{"tiktok", tiktokVerdict(page(200, `{"region":"US"}`)), available, "US"},
-		{"tiktok refused", tiktokVerdict(page(403, ``)), blocked, ""},
+		{"tiktok", tiktokVerdict(page(200, `{"region":"US"}`), nil), available, "US"},
+		{"tiktok page before the address", tiktokVerdict(page(200, `{"region":"US"}`), at("DE")), available, "US"},
+		{"tiktok refused", tiktokVerdict(page(403, ``), at("DE")), blocked, ""},
+		// hiddify-core#215: a short page of TikTok's own servers, with no region
+		{"tiktok short page", tiktokVerdict(page(200, `<html><head><title>TikTok</title><script>`), at("DE")), available, "DE"},
+		{"tiktok short page, india", tiktokVerdict(page(200, `<html><script>`), at("IN")), blocked, "IN"},
+		{"tiktok short page, address unknown", tiktokVerdict(page(200, `<html><script>`), nil), unknown, ""},
+		{"tiktok error page", tiktokVerdict(page(500, `<html>`), at("DE")), unknown, ""},
+		{"notebooklm", notebookLMVerdict(page(200, ""), page(200, `,2,1,200,"DEU"`), nil, at("DE"), nil), available, "DE"},
+		// hiddify-core#219: an exit in Russia
+		{"notebooklm russia", notebookLMVerdict(page(200, ""), page(200, ""), nil, at("RU"), nil), blocked, "RU"},
+		{"notebooklm captcha", notebookLMVerdict(&servicePage{code: 302, location: "https://www.google.com/sorry/index"}, page(200, ""), nil, at("DE"), nil), blocked, ""},
+		{"notebooklm refused", notebookLMVerdict(page(403, ""), page(200, ""), nil, at("DE"), nil), blocked, ""},
+		{"notebooklm address unknown", notebookLMVerdict(page(200, ""), page(200, ""), nil, nil, errors.New("reset")), failed, ""},
+		{"qwen", qwenVerdict(page(200, "<html>"), at("DE")), available, "DE"},
+		{"qwen address unknown", qwenVerdict(page(200, "<html>"), nil), available, ""},
+		{"qwen not offered", qwenVerdict(page(200, "Qwen Chat is not available in your region"), at("XY")), blocked, "XY"},
+		{"qwen refused", qwenVerdict(page(403, ""), at("IR")), blocked, "IR"},
+		{"qwen challenge", qwenVerdict(&servicePage{code: 403, header: http.Header{"Cf-Mitigated": {"challenge"}}}, at("DE")), unknown, "DE"},
+		{"qwen error", qwenVerdict(page(502, ""), at("DE")), unknown, ""},
+		// hiddify-core#201: Muse is Meta AI's model, in the Meta AI app and on meta.ai
+		{"meta ai", metaAIVerdict(page(200, "<html>"), at("DE"), nil), available, "DE"},
+		{"meta ai iran", metaAIVerdict(page(200, "<html>"), at("IR"), nil), blocked, "IR"},
+		{"meta ai says not available", metaAIVerdict(page(200, "Meta AI isn't available in your country yet"), at("XY"), nil), blocked, "XY"},
+		{"meta ai refused", metaAIVerdict(page(403, ""), at("DE"), nil), blocked, "DE"},
+		{"meta ai error", metaAIVerdict(page(500, ""), at("DE"), nil), unknown, ""},
+		{"meta ai address unknown", metaAIVerdict(page(200, "<html>"), nil, errors.New("reset")), failed, ""},
+		{"playstation", playstationVerdict(&servicePage{code: 302, location: "https://www.playstation.com/en-gb/"}), available, "GB"},
+		{"playstation relative", playstationVerdict(&servicePage{code: 301, location: "/de-de/"}), available, "DE"},
+		{"playstation hong kong", playstationVerdict(&servicePage{code: 302, location: "/zh-hant-hk/"}), available, "HK"},
+		{"playstation russia", playstationVerdict(&servicePage{code: 302, location: "/ru-ru/"}), blocked, "RU"},
+		{"playstation iran", playstationVerdict(&servicePage{code: 302, location: "/en-ir/"}), blocked, "IR"},
+		{"playstation akamai", playstationVerdict(page(403, "<HTML><HEAD><TITLE>Access Denied</TITLE>")), blocked, ""},
+		{"playstation no redirect", playstationVerdict(page(200, "<html>")), unknown, ""},
 		{"google", googleSearchVerdict(page(200, "")), available, ""},
 		{"google captcha", googleSearchVerdict(&servicePage{code: 302, location: "https://www.google.com/sorry/index?continue="}), blocked, ""},
 		{"wikipedia open", wikipediaVerdict(page(200, `<textarea id="wpTextbox1">`)), available, ""},
@@ -104,6 +136,23 @@ func TestServiceVerdicts(t *testing.T) {
 			require.Equal(t, tc.status, tc.got.status, tc.got.detail)
 			require.Equal(t, tc.region, tc.got.region)
 		})
+	}
+}
+
+// An answer a check cannot read keeps its title, so a report tells what came instead.
+func TestUnexpectedKeepsTheTitle(t *testing.T) {
+	answer := page(200, "<html><head>\n<title> Security\n check </title></head>")
+	answer.step = &ServiceCheckStep{}
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_UNKNOWN, unexpected(answer).status)
+	require.Equal(t, []string{"<title> Security check </title>"}, answer.step.Found)
+}
+
+func TestServiceProbeIDsAreUnique(t *testing.T) {
+	seen := map[string]bool{}
+	for _, probe := range serviceProbes {
+		require.False(t, seen[probe.id], probe.id)
+		seen[probe.id] = true
+		require.NotEmpty(t, probe.about, probe.id)
 	}
 }
 

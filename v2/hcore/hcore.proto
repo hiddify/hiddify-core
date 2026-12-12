@@ -567,7 +567,7 @@ enum ServiceStatus {
 }
 
 message ServiceCheckResult {
-  string id = 1; // chatgpt, claude, gemini, grok, copilot, antigravity, netflix, youtube_premium, spotify, prime_video, tiktok, google_search, wikipedia_editing, steam, ip_type
+  string id = 1; // chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, google_search, wikipedia_editing, steam, playstation, ip_type
   ServiceCategory category = 2;
   ServiceStatus status = 3;
   string region = 4; // the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown
