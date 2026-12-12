@@ -89,6 +89,10 @@ New
 
 Fix
 ~~~
+- An Xray JSON subscription names each proxy by the remarks of its own
+  config, not by its tag ("proxy", "proxy-2"). A proxy that an aggregate
+  config ("Automatic") lists under such a generic tag shows once, under the
+  name of its own config. [wywywywycloud]
 - Keep top looks at the proxies at rest again every hour, and at once when a
   subscription's update brings new ones: a proxy that got faster, a new one, or
   one that failed once and works again takes the place of the slowest kept
