@@ -106,6 +106,11 @@ Fix
 - A deep search starts again while the VPN runs in the admin service or the
   macOS tunnel: their control API refused it ("method not allowed on the
   tunnel control service"). [hiddify]
+- VayDNS (dnstt) profiles with a short DNS name length, such as dnstt-compat
+  with a name length of 101, connect and carry traffic again. They failed
+  with "failed to set KCP MTU to 35": the core was built with upstream
+  kcp-go, which refuses an MTU below 50, instead of the kcp-go fork VayDNS
+  needs. [hiddify]
 - On Windows the kill switch's firewall is set again. A lookup of a filter
   that was not there failed ("The filter does not exist."), because the
   WFP result was read with the undefined upper half of its register, so
