@@ -18,15 +18,20 @@ const (
 )
 
 type HiddifyOptions struct {
-	EnableFullConfig        bool   `json:"enable-full-config,omitempty" overridable:"true"`
-	LogLevel                string `json:"log-level,omitempty"`
-	LogLevelUntil           string `json:"log-level-until,omitempty"` // RFC 3339: LogLevel ends then, back to LogLevelAfter, also with the app closed (a trace session from Report a problem)
-	LogLevelAfter           string `json:"log-level-after,omitempty"`
-	LogFile                 string `json:"log-file,omitempty"`
-	EnableClashApi          bool   `json:"enable-clash-api,omitempty"`
-	ClashApiPort            uint16 `json:"clash-api-port,omitempty"`
-	ClashApiSecret          string `json:"web-secret,omitempty"`
-	Region                  string `json:"region,omitempty"`
+	EnableFullConfig bool   `json:"enable-full-config,omitempty" overridable:"true"`
+	LogLevel         string `json:"log-level,omitempty"`
+	LogLevelUntil    string `json:"log-level-until,omitempty"` // RFC 3339: LogLevel ends then, back to LogLevelAfter, also with the app closed (a trace session from Report a problem)
+	LogLevelAfter    string `json:"log-level-after,omitempty"`
+	LogFile          string `json:"log-file,omitempty"`
+	EnableClashApi   bool   `json:"enable-clash-api,omitempty"`
+	ClashApiPort     uint16 `json:"clash-api-port,omitempty"`
+	ClashApiSecret   string `json:"web-secret,omitempty"`
+	Region           string `json:"region,omitempty"`
+	// GithubProxy is the user's GitHub proxy (a mirror that takes the whole GitHub URL after its
+	// own address, https://mirror.example/https://raw.githubusercontent.com/...), for regions where
+	// GitHub is blocked: the core downloads its rule sets from GitHub through it. Empty: directly.
+	// Not overridable: a subscription must not choose where the routing rules come from.
+	GithubProxy             string `json:"github-proxy,omitempty"`
 	BlockAds                bool   `json:"block-ads,omitempty" overridable:"true"`
 	UseXrayCoreWhenPossible bool   `json:"use-xray-core-when-possible,omitempty" overridable:"true"`
 	BalancerStrategy        string `json:"balancer-strategy,omitempty" overridable:"true"`

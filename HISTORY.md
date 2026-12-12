@@ -15,6 +15,11 @@ New
   error naming it. Like `tun-exclude-virtual-networks` it is ignored, with a
   warning, behind the kill switch and on a Linux TUN without auto_redirect,
   where the system's own routes already come first. [rmsff]
+- `github-proxy`: a GitHub proxy (a mirror that takes the whole GitHub URL
+  after its own address, https://mirror.example/https://raw.githubusercontent.com/...)
+  for regions where GitHub is blocked. The rule sets the core downloads from
+  GitHub (the region's, the block lists' and the app rules') go through it.
+  [hiddify]
 - OpenVPN profiles may pin the server's certificate with peer-fingerprint
   (a directive or a <peer-fingerprint> block) in place of <ca>, as
   OpenVPN 2.6 does. An OpenVPN proxy that gave up (refused user name and
