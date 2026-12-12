@@ -85,6 +85,13 @@ func (h *MobilePlatformInterface) UnderNetworkExtension() bool {
 	return h.platform.UnderNetworkExtension()
 }
 
+func (h *MobilePlatformInterface) UnderAppStore() bool {
+	if h.platform == nil {
+		return false
+	}
+	return h.platform.UnderAppStore()
+}
+
 func (h *MobilePlatformInterface) IncludeAllNetworks() bool {
 	if h.platform == nil {
 		return false
