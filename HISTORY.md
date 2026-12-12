@@ -99,6 +99,9 @@ New
 
 Fix
 ~~~
+- A deep search starts again while the VPN runs in the admin service or the
+  macOS tunnel: their control API refused it ("method not allowed on the
+  tunnel control service"). [hiddify]
 - On Windows the kill switch's firewall is set again. A lookup of a filter
   that was not there failed ("The filter does not exist."), because the
   WFP result was read with the undefined upper half of its register, so

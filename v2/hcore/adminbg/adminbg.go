@@ -60,9 +60,10 @@ func Authenticate(ctx context.Context, secret string) error {
 
 // AllowCoreMethod exposes only observability, proxy selection and proxy tests (URL and speed
 // tests, which take a proxy tag and a size of at most 50 MB, and the service check, which takes a
-// tag and asks fixed sites through that proxy), and the diagnostics the app adds to
-// its own report (AllowCoreRequest limits those to the inline form). Lifecycle, file paths and
-// system proxy settings must never reach the privileged engine over these methods.
+// tag and asks fixed sites through that proxy), the deep search of a proxy whose search gave up
+// (it takes only a proxy tag), and the diagnostics the app adds to its own report
+// (AllowCoreRequest limits those to the inline form). Lifecycle, file paths and system proxy
+// settings must never reach the privileged engine over these methods.
 func AllowCoreMethod(method string) error {
 	switch method {
 	case "/hello.Hello/SayHello", hcore.Core_CoreInfoListener_FullMethodName,
@@ -72,7 +73,8 @@ func AllowCoreMethod(method string) error {
 		hcore.Core_UrlTest_FullMethodName, hcore.Core_UrlTestActive_FullMethodName,
 		hcore.Core_UploadTest_FullMethodName, hcore.Core_DownloadTest_FullMethodName,
 		hcore.Core_ClearSpeedTests_FullMethodName, hcore.Core_ExportDiagnostics_FullMethodName,
-		hcore.Core_CheckServices_FullMethodName, hcore.Core_ClearUsedMarks_FullMethodName:
+		hcore.Core_CheckServices_FullMethodName, hcore.Core_ClearUsedMarks_FullMethodName,
+		hcore.Core_StartDeepSearch_FullMethodName:
 		return nil
 	}
 	return status.Error(codes.PermissionDenied, "method not allowed on the tunnel control service")
