@@ -7,6 +7,11 @@ Changelog
 
 New
 ~~~
+- Psiphon: a protocol mode (auto, direct, CDN fronting, or Conduit in-proxy),
+  a personal Conduit pairing ID that is now used, an obfuscated server list
+  (OSL) URL, and beast mode (a deep search from the start) for the unblocker.
+  The tunnel core follows hiddify/psiphon-tunnel-core, synced with upstream
+  Psiphon. [hiddify]
 - The service check also asks NotebookLM, Qwen, Meta AI, YouTube Music Premium and
   PlayStation Network. When TikTok's page tells no region, the country of
   the address decides instead of an unknown result, and an answer a check

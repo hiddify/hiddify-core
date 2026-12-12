@@ -199,8 +199,18 @@ type ChainWarpAwgOptions struct {
 }
 
 type ChainPsiphonOptions struct {
-	Region           string `json:"region,omitempty"`
+	Region string `json:"region,omitempty"`
+	// ProtocolMode limits the protocols: "auto" (or empty), "direct", "cdn" or "inproxy" (Conduit).
+	// In-proxy runs on UDP and needs Psiphon as the first hop: it applies to the unblocker hop only.
+	ProtocolMode string `json:"protocol-mode,omitempty"`
+	// ConduitPairingID is the compartment ID of a personal Conduit: the unblocker hop then goes
+	// through its peers only (in-proxy).
 	ConduitPairingID string `json:"conduit-pairing-id,omitempty"`
+	// OSLRootURL is where the obfuscated server lists are fetched from; Psiphon's when empty.
+	OSLRootURL string `json:"osl-root-url,omitempty"`
+	// BeastMode starts the unblocker hop with a deep search: the tunnel core in its aggressive
+	// mode, with more workers, and no time limit (the scanner's search_timeout below zero).
+	BeastMode bool `json:"beast-mode,omitempty"`
 	// Scanner tunes the CDN edge scanner of the unblocker hop; behind a detour (extra security)
 	// Psiphon does not scan. Nil is the scanner's default.
 	Scanner *ChainPsiphonScannerOptions `json:"scanner,omitempty"`
@@ -644,6 +654,10 @@ func chainPsiphonOutbound(tag, chainStatus string, psiphon ChainPsiphonOptions, 
 	if chainStatus == ChainStatusUnblocker { // behind a detour the core does not scan
 		options.Scanner = chainPsiphonScanner(chainStatus, psiphon.Scanner)
 	}
+	options.PsiphonModeOptions = chainPsiphonMode(chainStatus, psiphon)
+	if psiphon.BeastMode && chainStatus == ChainStatusUnblocker {
+		options.Scanner = withBeastMode(options.Scanner)
+	}
 	return option.Outbound{Type: C.TypePsiphon, Tag: tag, Options: options}
 }
 
@@ -709,4 +723,39 @@ func chainPsiphonScanner(chainStatus string, scanner *ChainPsiphonScannerOptions
 		}
 	}
 	return options
+}
+
+// chainPsiphonMode is the protocol mode, personal Conduit and OSL root of a Psiphon hop. In-proxy
+// (a Conduit, or the inproxy mode) runs on UDP from the device: the extra security hop, behind
+// the user's proxy, cannot carry it, and keeps every protocol instead.
+func chainPsiphonMode(chainStatus string, psiphon ChainPsiphonOptions) option.PsiphonModeOptions {
+	mode := option.PsiphonModeOptions{
+		ProtocolMode:                strings.ToLower(strings.TrimSpace(psiphon.ProtocolMode)),
+		ObfuscatedServerListRootURL: strings.TrimSpace(psiphon.OSLRootURL),
+	}
+	if chainStatus == ChainStatusUnblocker {
+		mode.InproxyPersonalCompartmentID = strings.TrimSpace(psiphon.ConduitPairingID)
+		if mode.InproxyPersonalCompartmentID != "" {
+			mode.ProtocolMode = "inproxy"
+		}
+	} else if mode.ProtocolMode == "inproxy" {
+		mode.ProtocolMode = ""
+	}
+	if mode.ProtocolMode == "auto" {
+		mode.ProtocolMode = ""
+	}
+	return mode
+}
+
+// withBeastMode makes the scanner of the unblocker hop search deeply from the start (see
+// ChainSearchOptions.SearchTimeout).
+func withBeastMode(scanner *option.PsiphonScannerOptions) *option.PsiphonScannerOptions {
+	if scanner == nil {
+		scanner = &option.PsiphonScannerOptions{}
+	}
+	if scanner.Enabled != nil && !*scanner.Enabled {
+		return scanner // no scanner, no search
+	}
+	scanner.SearchTimeout = badoption.Duration(-time.Second)
+	return scanner
 }
