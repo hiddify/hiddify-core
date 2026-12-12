@@ -732,9 +732,10 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 
 	// An IPv6 connection is refused at once, before its handshake, so the app falls back to IPv4
 	// instead of being accepted and then closed by the proxy: every one while IPv6 is off for the
-	// apps (see ipv6ForClients); otherwise those through a proxy the monitoring found without
-	// IPv6 (ipv6_unavailable_via), the others going on, carried over IPv4 by the router when the
-	// proxy turns out not to carry them. The rule goes before the sniff rule: the TUN judges a
+	// apps (see ipv6ForClients); otherwise those through a proxy the monitoring has not found
+	// carrying IPv6, verified at its URL test or shown by its traffic (ipv6_unavailable_via,
+	// hiddify-app #2861), the others going on, carried over IPv4 by the router when the proxy
+	// turns out not to carry them. The rule goes before the sniff rule: the TUN judges a
 	// TCP connection before its handshake only up to the first rule that needs the stream, and a
 	// reject after the handshake is the very "connection closed" the browser gives up on. The TUN
 	// keeps ::/0, so nothing leaks around the VPN. The LAN keeps its IPv6 when the LAN is bypassed,
