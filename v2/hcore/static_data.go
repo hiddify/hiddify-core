@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/sagernet/sing-box/common/monitoring"
@@ -34,7 +33,6 @@ type HiddifyInstance struct {
 	setupDebug                bool // debug as the platform set the core up; debug adds a verbose log level, which can end
 	ListenPort                uint16
 	BaseContext               context.Context
-	endPauseTimer             *time.Timer // only for ios
 
 	// read by every log call from any goroutine
 	logLevel atomic.Int32

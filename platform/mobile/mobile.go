@@ -114,3 +114,9 @@ func Pause() {
 func Wake() {
 	hcore.Wake()
 }
+
+// WakeNow ends the core's pause: the iOS app calls it when the screen turns on, since iOS calls
+// the tunnel's wake() also for pushes while the device sleeps (Wake ignores those on iOS).
+func WakeNow() {
+	hcore.WakeNow()
+}

@@ -121,6 +121,11 @@ Fix
   name of its own config. [wywywywycloud]
 - On Linux, switching from the AppImage to an installed package no longer
   leaves the desktop app unable to read the VPN service credentials. [pipikatze]
+- Pausing the core when the device sleeps now closes its idle connections
+  first, as sing-box does, and keeps the core paused until the device really
+  wakes: the one-minute iOS wake timer is gone, and iOS's wake() for pushes no
+  longer ends the pause. A new WakeNow ends it (the iOS app calls it when the
+  screen turns on). Less battery used in the background. [hiddify]
 - Keep top looks at the proxies at rest again every hour, and at once when a
   subscription's update brings new ones: a proxy that got faster, a new one, or
   one that failed once and works again takes the place of the slowest kept
