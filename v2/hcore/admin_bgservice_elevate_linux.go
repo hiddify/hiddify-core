@@ -34,13 +34,19 @@ var askpassDialogs = []struct {
 }
 
 // elevateAdminBgInstall asks for the administrator password and waits for install to finish: through
-// pkexec (PolicyKit), or, on a desktop without it, through sudo with a password dialog, passwordless
-// sudo, or sudo in a terminal window.
+// passwordless sudo where the user has it, else pkexec (PolicyKit), or, on a desktop without it,
+// through sudo with a password dialog or sudo in a terminal window.
 func elevateAdminBgInstall(cliPath, owner string) error {
 	if appimage := os.Getenv("APPIMAGE"); appimage != "" {
 		return fmt.Errorf("VPN mode in the AppImage needs root; quit and run: sudo %s", appimage)
 	}
 	args := []string{cliPath, "admin_bgservice", "install", owner}
+	// A user whom sudo lets in without a password needs no prompt. pkexec would still ask: polkit
+	// does not know sudo's rule, and on a system with no password for the user (the guest of a
+	// browser VM such as unkernel) its terminal prompt can only fail ("AUTHENTICATION FAILED").
+	if passwordlessSudo() {
+		return runElevated(exec.Command("sudo", append([]string{"-n"}, args...)...), owner, nil)
+	}
 	if _, err := lookPath("pkexec"); err == nil {
 		err := runElevated(exec.Command("pkexec", args...), owner, pkexecRefused)
 		if !pkexecHasNoAgent(err) {
@@ -54,6 +60,17 @@ func elevateAdminBgInstall(cliPath, owner string) error {
 		return noAdminAgentError(cliPath, owner)
 	}
 	return elevateWithSudo(args, owner)
+}
+
+// passwordlessSudo: sudo runs commands as root for this user without asking for a password.
+func passwordlessSudo() bool {
+	sudo, err := lookPath("sudo")
+	if err != nil {
+		return false
+	}
+	cmd := exec.Command(sudo, "-n", "true")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
+	return cmd.Run() == nil
 }
 
 // elevateWithSudo runs args as root through sudo: with a password dialog, without a password, or in
