@@ -133,9 +133,14 @@ type InboundOptions struct {
 	LocalProxyAuth bool `json:"local-proxy-auth,omitempty"`
 	// LocalProxyInVpn keeps the local port open in VPN mode, where every app already goes through the
 	// TUN. Off by default.
-	LocalProxyInVpn bool   `json:"local-proxy-in-vpn,omitempty"`
-	MTU             uint32 `json:"mtu,omitempty"`
-	StrictRoute     bool   `json:"strict-route,omitempty"`
+	LocalProxyInVpn bool `json:"local-proxy-in-vpn,omitempty"`
+	// AppProxyPort and AppProxySecret open, in VPN mode, a port on loopback for the app itself,
+	// asking for AppProxySecret (user "hiddify"): Android leaves the app outside its VPN, and the
+	// app's own checks (the leak test) go through the core by it. Off unless both are set.
+	AppProxyPort   uint16 `json:"app-proxy-port,omitempty"`
+	AppProxySecret string `json:"app-proxy-secret,omitempty"`
+	MTU            uint32 `json:"mtu,omitempty"`
+	StrictRoute    bool   `json:"strict-route,omitempty"`
 	// RouteExcludeAddress keeps these destinations (IPs or CIDR prefixes) out of the TUN: the system
 	// routes them as if the VPN were off. Another VPN on the device needs its server here (OpenVPN,
 	// WireGuard, a corporate VPN): a route rule to direct is not enough, as that VPN looks up the
