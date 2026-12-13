@@ -1491,6 +1491,7 @@ Why a download got no answer from the server, for the app to tell the user what 
 | CORE | 0 |  |
 | SERVICE | 1 |  |
 | CONFIG | 2 |  |
+| SINGBOX | 3 | a line of sing-box itself (connections, DNS, routing), with its own level |
 
 
 

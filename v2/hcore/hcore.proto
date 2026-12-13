@@ -373,6 +373,7 @@ enum LogType {
   CORE = 0;
   SERVICE = 1;
   CONFIG = 2;
+  SINGBOX = 3; // a line of sing-box itself (connections, DNS, routing), with its own level
 }
 message LogMessage {
   LogLevel level = 1;
