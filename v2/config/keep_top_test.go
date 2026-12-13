@@ -336,3 +336,28 @@ func TestKindProxies(t *testing.T) {
 		t.Fatalf("left %v", tags)
 	}
 }
+
+// keep-top-first-found reaches sing-box's keep_top.first_found, and is off unless set.
+func TestKeepTopFirstFoundReachesTheConfig(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	for settings, want := range map[string]bool{
+		`{"chain-status":"off","keep-top":1,"keep-top-first-found":true}`: true,
+		`{"chain-status":"off","keep-top":1}`:                             false,
+	} {
+		input, err := ReadSingOptions(ctx, &ReadOptions{Content: keepTopEndpointsProfile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts := chainTestOptions(t, settings)
+		options, err := BuildConfig(ctx, opts, &ReadOptions{Options: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ApplyKeepTop(options, opts, LazyProxyTags(input)) == 0 {
+			t.Fatalf("%s: keep top is off", settings)
+		}
+		if got := options.Experimental.Monitoring.KeepTop.FirstFound; got != want {
+			t.Errorf("%s: first_found = %v, want %v", settings, got, want)
+		}
+	}
+}

@@ -52,6 +52,10 @@ type HiddifyOptions struct {
 	// still to test were slower in their last ping, and every one without a ping of the last day
 	// has been tested (see hcore's pickTopEarly).
 	KeepTopQuick bool `json:"keep-top-quick,omitempty" overridable:"true"`
+	// KeepTopFirstFound ends keep top's pick once KeepTop proxies answer, without testing the
+	// others (see hiddify-sing-box's keep_top.first_found): for a large profile of which few work.
+	// The hourly refresh still looks at the others, and a faster one takes a place.
+	KeepTopFirstFound bool `json:"keep-top-first-found,omitempty" overridable:"true"`
 	// KeepTopBatch is how many proxies keep top tests at a time, beside the best found so far: 0
 	// for the core's default (10), below 0 for all of them at once.
 	KeepTopBatch int `json:"keep-top-batch,omitempty" overridable:"true"`
