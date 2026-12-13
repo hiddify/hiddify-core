@@ -644,8 +644,8 @@ func chainWarpNoise(warp ChainWarpOptions) hiddify.NoiseOptions {
 }
 
 func chainPsiphonOutbound(tag, chainStatus string, psiphon ChainPsiphonOptions, detour string) option.Outbound {
-	region := psiphon.Region
-	if region == psiphonRegionAuto {
+	region := strings.ToUpper(strings.TrimSpace(psiphon.Region))
+	if region == psiphonRegionAuto || len(region) != 2 { // the outbound fails a region that is no country code
 		region = ""
 	}
 	// "hiddify": the Psiphon config embedded at build time (falls back to the defaults without it)
