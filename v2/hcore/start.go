@@ -330,6 +330,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 	engineApplied(true)
 	rememberProxyDetails(options)
 	recordDelegatedSystemProxy(delegatedProxy)
+	watchEgressRouting(static.Box(), options)
 	if static.debug {
 		dumpGoroutinesToFile(fmt.Sprint(sWorkingPath, "/data/goroutine-start.log"))
 	}
