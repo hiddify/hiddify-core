@@ -70,9 +70,8 @@ func emptyOrErrorC(err error) *C.char {
 		return C.CString("")
 	}
 	log.Error(err.Error())
-	str := C.CString(err.Error())
-	defer C.free(unsafe.Pointer(str))
-	return str
+	// The caller owns the string and frees it with freeString, as with GetServerPublicKey.
+	return C.CString(err.Error())
 }
 
 //export setup
