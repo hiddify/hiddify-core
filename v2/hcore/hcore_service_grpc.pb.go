@@ -59,6 +59,9 @@ const (
 	Core_ConfigInspect_FullMethodName         = "/hcore.Core/ConfigInspect"
 	Core_ClearUsedMarks_FullMethodName        = "/hcore.Core/ClearUsedMarks"
 	Core_NetworkCheck_FullMethodName          = "/hcore.Core/NetworkCheck"
+	Core_ConnectionsListener_FullMethodName   = "/hcore.Core/ConnectionsListener"
+	Core_CloseConnection_FullMethodName       = "/hcore.Core/CloseConnection"
+	Core_TestRoute_FullMethodName             = "/hcore.Core/TestRoute"
 )
 
 // CoreClient is the client API for Core service.
@@ -74,7 +77,7 @@ type CoreClient interface {
 	Setup(ctx context.Context, in *SetupRequest, opts ...grpc.CallOption) (*hcommon.Response, error)
 	Parse(ctx context.Context, in *ParseRequest, opts ...grpc.CallOption) (*ParseResponse, error)
 	ChangeHiddifySettings(ctx context.Context, in *ChangeHiddifySettingsRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
-	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Stop(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Restart(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
@@ -144,6 +147,17 @@ type CoreClient interface {
 	// seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
 	// may go through it. The report comes again as each check answers, the last one with done.
 	NetworkCheck(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetworkCheckReport], error)
+	// The connections the core carries, with the rule and outbounds each took and its traffic, sent
+	// again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps
+	// the list; the program of each connection needs find-process.
+	ConnectionsListener(ctx context.Context, in *ConnectionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectionList], error)
+	// Closes one connection, or all of them.
+	CloseConnection(ctx context.Context, in *CloseConnectionRequest, opts ...grpc.CallOption) (*hcommon.Response, error)
+	// Tells where a connection to a domain or an address would go, without opening it: what DNS
+	// answers and through which DNS rules and servers, then the route rule, the outbound and what
+	// each group selects now. The sniffer is assumed to find the domain. A failed test is a response
+	// with its error set, not a gRPC error.
+	TestRoute(ctx context.Context, in *RouteTestRequest, opts ...grpc.CallOption) (*RouteTestResponse, error)
 }
 
 type coreClient struct {
@@ -616,6 +630,45 @@ func (c *coreClient) NetworkCheck(ctx context.Context, in *hcommon.Empty, opts .
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_NetworkCheckClient = grpc.ServerStreamingClient[NetworkCheckReport]
 
+func (c *coreClient) ConnectionsListener(ctx context.Context, in *ConnectionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectionList], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[8], Core_ConnectionsListener_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ConnectionsRequest, ConnectionList]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_ConnectionsListenerClient = grpc.ServerStreamingClient[ConnectionList]
+
+func (c *coreClient) CloseConnection(ctx context.Context, in *CloseConnectionRequest, opts ...grpc.CallOption) (*hcommon.Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(hcommon.Response)
+	err := c.cc.Invoke(ctx, Core_CloseConnection_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) TestRoute(ctx context.Context, in *RouteTestRequest, opts ...grpc.CallOption) (*RouteTestResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RouteTestResponse)
+	err := c.cc.Invoke(ctx, Core_TestRoute_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -629,7 +682,7 @@ type CoreServer interface {
 	Setup(context.Context, *SetupRequest) (*hcommon.Response, error)
 	Parse(context.Context, *ParseRequest) (*ParseResponse, error)
 	ChangeHiddifySettings(context.Context, *ChangeHiddifySettingsRequest) (*CoreInfoResponse, error)
-	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(context.Context, *StartRequest) (*CoreInfoResponse, error)
 	Stop(context.Context, *hcommon.Empty) (*CoreInfoResponse, error)
 	Restart(context.Context, *StartRequest) (*CoreInfoResponse, error)
@@ -699,6 +752,17 @@ type CoreServer interface {
 	// seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
 	// may go through it. The report comes again as each check answers, the last one with done.
 	NetworkCheck(*hcommon.Empty, grpc.ServerStreamingServer[NetworkCheckReport]) error
+	// The connections the core carries, with the rule and outbounds each took and its traffic, sent
+	// again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps
+	// the list; the program of each connection needs find-process.
+	ConnectionsListener(*ConnectionsRequest, grpc.ServerStreamingServer[ConnectionList]) error
+	// Closes one connection, or all of them.
+	CloseConnection(context.Context, *CloseConnectionRequest) (*hcommon.Response, error)
+	// Tells where a connection to a domain or an address would go, without opening it: what DNS
+	// answers and through which DNS rules and servers, then the route rule, the outbound and what
+	// each group selects now. The sniffer is assumed to find the domain. A failed test is a response
+	// with its error set, not a gRPC error.
+	TestRoute(context.Context, *RouteTestRequest) (*RouteTestResponse, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -825,6 +889,15 @@ func (UnimplementedCoreServer) ClearUsedMarks(context.Context, *hcommon.Empty) (
 }
 func (UnimplementedCoreServer) NetworkCheck(*hcommon.Empty, grpc.ServerStreamingServer[NetworkCheckReport]) error {
 	return status.Errorf(codes.Unimplemented, "method NetworkCheck not implemented")
+}
+func (UnimplementedCoreServer) ConnectionsListener(*ConnectionsRequest, grpc.ServerStreamingServer[ConnectionList]) error {
+	return status.Errorf(codes.Unimplemented, "method ConnectionsListener not implemented")
+}
+func (UnimplementedCoreServer) CloseConnection(context.Context, *CloseConnectionRequest) (*hcommon.Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CloseConnection not implemented")
+}
+func (UnimplementedCoreServer) TestRoute(context.Context, *RouteTestRequest) (*RouteTestResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TestRoute not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1493,6 +1566,53 @@ func _Core_NetworkCheck_Handler(srv interface{}, stream grpc.ServerStream) error
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_NetworkCheckServer = grpc.ServerStreamingServer[NetworkCheckReport]
 
+func _Core_ConnectionsListener_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ConnectionsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CoreServer).ConnectionsListener(m, &grpc.GenericServerStream[ConnectionsRequest, ConnectionList]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_ConnectionsListenerServer = grpc.ServerStreamingServer[ConnectionList]
+
+func _Core_CloseConnection_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CloseConnectionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).CloseConnection(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_CloseConnection_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).CloseConnection(ctx, req.(*CloseConnectionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_TestRoute_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RouteTestRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).TestRoute(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_TestRoute_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).TestRoute(ctx, req.(*RouteTestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1624,6 +1744,14 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "ClearUsedMarks",
 			Handler:    _Core_ClearUsedMarks_Handler,
 		},
+		{
+			MethodName: "CloseConnection",
+			Handler:    _Core_CloseConnection_Handler,
+		},
+		{
+			MethodName: "TestRoute",
+			Handler:    _Core_TestRoute_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -1664,6 +1792,11 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "NetworkCheck",
 			Handler:       _Core_NetworkCheck_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "ConnectionsListener",
+			Handler:       _Core_ConnectionsListener_Handler,
 			ServerStreams: true,
 		},
 	},

@@ -1213,7 +1213,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		},
 		// OverrideAndroidVPN: hopt.EnableTun && C.IsAndroid,
 		RuleSet:     rulesets,
-		FindProcess: false,
+		FindProcess: hopt.FindProcess, // for the connection list; process rules turn the lookup on by themselves
 		// GeoIP: &option.GeoIPOptions{
 		// 	Path: opt.GeoIPPath,
 		// },

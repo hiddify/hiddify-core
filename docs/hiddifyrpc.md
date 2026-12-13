@@ -3,6 +3,36 @@
 
 ## Table of Contents
 
+- [v2/hcommon/common.proto](#v2_hcommon_common-proto)
+    - [Empty](#hcommon-Empty)
+    - [Response](#hcommon-Response)
+  
+    - [ResponseCode](#hcommon-ResponseCode)
+  
+- [v2/profile/profile_service.proto](#v2_profile_profile_service-proto)
+    - [AddProfileRequest](#profile-AddProfileRequest)
+    - [MultiProfilesResponse](#profile-MultiProfilesResponse)
+    - [ProfileRequest](#profile-ProfileRequest)
+    - [ProfileResponse](#profile-ProfileResponse)
+  
+    - [ProfileService](#profile-ProfileService)
+  
+- [v2/profile/profile.proto](#v2_profile_profile-proto)
+    - [ProfileEntity](#profile-ProfileEntity)
+    - [ProfileOptions](#profile-ProfileOptions)
+    - [SubscriptionInfo](#profile-SubscriptionInfo)
+  
+- [v2/config/route_rule.proto](#v2_config_route_rule-proto)
+    - [RouteRule](#config-RouteRule)
+    - [Rule](#config-Rule)
+  
+    - [Network](#config-Network)
+    - [Outbound](#config-Outbound)
+    - [Protocol](#config-Protocol)
+  
+- [v2/ezytel/ezytel_service.proto](#v2_ezytel_ezytel_service-proto)
+    - [Ezytel](#ezytel-Ezytel)
+  
 - [v2/ezytel/ezytel.proto](#v2_ezytel_ezytel-proto)
     - [ChannelInfo](#ezytel-ChannelInfo)
     - [ChannelInfoRequest](#ezytel-ChannelInfoRequest)
@@ -13,25 +43,18 @@
     - [ProxyImageRequest](#ezytel-ProxyImageRequest)
     - [ProxyImageResponse](#ezytel-ProxyImageResponse)
   
-- [v2/ezytel/ezytel_service.proto](#v2_ezytel_ezytel_service-proto)
-    - [Ezytel](#ezytel-Ezytel)
-  
-- [v2/config/route_rule.proto](#v2_config_route_rule-proto)
-    - [RouteRule](#config-RouteRule)
-    - [Rule](#config-Rule)
-  
-    - [Network](#config-Network)
-    - [Outbound](#config-Outbound)
-    - [Protocol](#config-Protocol)
-  
 - [v2/hcore/hcore.proto](#v2_hcore_hcore-proto)
     - [AdminNeededProxy](#hcore-AdminNeededProxy)
     - [ChangeHiddifySettingsRequest](#hcore-ChangeHiddifySettingsRequest)
+    - [CloseConnectionRequest](#hcore-CloseConnectionRequest)
     - [CloseRequest](#hcore-CloseRequest)
     - [ConfigEncryptRequest](#hcore-ConfigEncryptRequest)
     - [ConfigEncryptResponse](#hcore-ConfigEncryptResponse)
     - [ConfigInspectRequest](#hcore-ConfigInspectRequest)
     - [ConfigInspectResponse](#hcore-ConfigInspectResponse)
+    - [Connection](#hcore-Connection)
+    - [ConnectionList](#hcore-ConnectionList)
+    - [ConnectionsRequest](#hcore-ConnectionsRequest)
     - [CoreInfoResponse](#hcore-CoreInfoResponse)
     - [CrashReport](#hcore-CrashReport)
     - [CrashReportList](#hcore-CrashReportList)
@@ -68,6 +91,10 @@
     - [OutboundInfo](#hcore-OutboundInfo)
     - [ParseRequest](#hcore-ParseRequest)
     - [ParseResponse](#hcore-ParseResponse)
+    - [RouteTestDnsRule](#hcore-RouteTestDnsRule)
+    - [RouteTestDnsServer](#hcore-RouteTestDnsServer)
+    - [RouteTestRequest](#hcore-RouteTestRequest)
+    - [RouteTestResponse](#hcore-RouteTestResponse)
     - [SelectOutboundRequest](#hcore-SelectOutboundRequest)
     - [ServerUpgrade](#hcore-ServerUpgrade)
     - [ServiceCheckAddress](#hcore-ServiceCheckAddress)
@@ -108,13 +135,20 @@
 - [v2/hcore/hcore_service.proto](#v2_hcore_hcore_service-proto)
     - [Core](#hcore-Core)
   
-- [v2/hcore/adminbgservice/admin_bg_service.proto](#v2_hcore_adminbgservice_admin_bg_service-proto)
-    - [HiddifyAdminBG](#adminbgservice-HiddifyAdminBG)
-  
 - [v2/hcore/adminbgservice/admin_bg.proto](#v2_hcore_adminbgservice_admin_bg-proto)
     - [AdminBgResponse](#adminbgservice-AdminBgResponse)
     - [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest)
     - [AdminBgStartRequest.ResourcesEntry](#adminbgservice-AdminBgStartRequest-ResourcesEntry)
+  
+- [v2/hcore/adminbgservice/admin_bg_service.proto](#v2_hcore_adminbgservice_admin_bg_service-proto)
+    - [HiddifyAdminBG](#adminbgservice-HiddifyAdminBG)
+  
+- [v2/hello/hello.proto](#v2_hello_hello-proto)
+    - [HelloRequest](#hello-HelloRequest)
+    - [HelloResponse](#hello-HelloResponse)
+  
+- [v2/hello/hello_service.proto](#v2_hello_hello_service-proto)
+    - [Hello](#hello-Hello)
   
 - [v2/hiddifyoptions/hiddify_options.proto](#v2_hiddifyoptions_hiddify_options-proto)
     - [DNSOptions](#hiddifyoptions-DNSOptions)
@@ -132,35 +166,6 @@
   
     - [DomainStrategy](#hiddifyoptions-DomainStrategy)
   
-- [v2/profile/profile_service.proto](#v2_profile_profile_service-proto)
-    - [AddProfileRequest](#profile-AddProfileRequest)
-    - [MultiProfilesResponse](#profile-MultiProfilesResponse)
-    - [ProfileRequest](#profile-ProfileRequest)
-    - [ProfileResponse](#profile-ProfileResponse)
-  
-    - [ProfileService](#profile-ProfileService)
-  
-- [v2/profile/profile.proto](#v2_profile_profile-proto)
-    - [ProfileEntity](#profile-ProfileEntity)
-    - [ProfileOptions](#profile-ProfileOptions)
-    - [SubscriptionInfo](#profile-SubscriptionInfo)
-  
-- [v2/hcommon/common.proto](#v2_hcommon_common-proto)
-    - [Empty](#hcommon-Empty)
-    - [Response](#hcommon-Response)
-  
-    - [ResponseCode](#hcommon-ResponseCode)
-  
-- [v2/hello/hello_service.proto](#v2_hello_hello_service-proto)
-    - [Hello](#hello-Hello)
-  
-- [v2/hello/hello.proto](#v2_hello_hello-proto)
-    - [HelloRequest](#hello-HelloRequest)
-    - [HelloResponse](#hello-HelloResponse)
-  
-- [extension/extension_service.proto](#extension_extension_service-proto)
-    - [ExtensionHostService](#extension-ExtensionHostService)
-  
 - [extension/extension.proto](#extension_extension-proto)
     - [EditExtensionRequest](#extension-EditExtensionRequest)
     - [ExtensionActionResult](#extension-ExtensionActionResult)
@@ -174,7 +179,380 @@
   
     - [ExtensionResponseType](#extension-ExtensionResponseType)
   
+- [extension/extension_service.proto](#extension_extension_service-proto)
+    - [ExtensionHostService](#extension-ExtensionHostService)
+  
 - [Scalar Value Types](#scalar-value-types)
+
+
+
+<a name="v2_hcommon_common-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/hcommon/common.proto
+
+
+
+<a name="hcommon-Empty"></a>
+
+### Empty
+
+
+
+
+
+
+
+<a name="hcommon-Response"></a>
+
+### Response
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| code | [ResponseCode](#hcommon-ResponseCode) |  |  |
+| message | [string](#string) |  |  |
+
+
+
+
+
+ 
+
+
+<a name="hcommon-ResponseCode"></a>
+
+### ResponseCode
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| OK | 0 |  |
+| FAILED | 1 |  |
+| AUTH_NEED | 2 |  |
+
+
+ 
+
+ 
+
+ 
+
+
+
+<a name="v2_profile_profile_service-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/profile/profile_service.proto
+
+
+
+<a name="profile-AddProfileRequest"></a>
+
+### AddProfileRequest
+AddProfileRequest is the request message for adding a profile
+via URL or content.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| url | [string](#string) |  | The URL of the profile to add. |
+| content | [string](#string) |  | The profile content to add (used if &#39;url&#39; is empty). |
+| name | [string](#string) |  | The optional name of the profile. |
+| mark_as_active | [bool](#bool) |  | Whether to mark the profile as active. |
+
+
+
+
+
+
+<a name="profile-MultiProfilesResponse"></a>
+
+### MultiProfilesResponse
+MultiProfilesResponse is the response message for fetching multi profiles.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| profiles | [ProfileEntity](#profile-ProfileEntity) | repeated | A list of profile entities. |
+| response_code | [hcommon.ResponseCode](#hcommon-ResponseCode) |  | The response code indicating success or failure. |
+| message | [string](#string) |  | A message indicating the result or error, if any. |
+
+
+
+
+
+
+<a name="profile-ProfileRequest"></a>
+
+### ProfileRequest
+ProfileRequest is the request message for fetching or identifying
+a profile by ID, name, or URL.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | The ID of the profile to fetch (Fastest and recommended). |
+| name | [string](#string) |  | The name of the profile to fetch (if both &#39;id&#39; and &#39;url&#39; are empty). |
+| url | [string](#string) |  | The URL of the profile to fetch (if both &#39;id&#39; and &#39;name&#39; are empty). |
+
+
+
+
+
+
+<a name="profile-ProfileResponse"></a>
+
+### ProfileResponse
+ProfileResponse is the response message for profile service operations.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| profile | [ProfileEntity](#profile-ProfileEntity) |  | The profile entity, populated in successful operations. |
+| response_code | [hcommon.ResponseCode](#hcommon-ResponseCode) |  | The response code indicating success or failure. |
+| message | [string](#string) |  | A message indicating the result or error, if any. |
+
+
+
+
+
+ 
+
+ 
+
+ 
+
+
+<a name="profile-ProfileService"></a>
+
+### ProfileService
+ProfileService defines the RPC methods available for managing profiles.
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| GetProfile | [ProfileRequest](#profile-ProfileRequest) | [ProfileResponse](#profile-ProfileResponse) | GetProfile fetches a profile by ID, name, or URL. |
+| UpdateProfile | [ProfileEntity](#profile-ProfileEntity) | [ProfileResponse](#profile-ProfileResponse) | UpdateProfile updates an existing profile. |
+| GetAllProfiles | [.hcommon.Empty](#hcommon-Empty) | [MultiProfilesResponse](#profile-MultiProfilesResponse) | GetAllProfiles fetches all profiles. |
+| GetActiveProfile | [.hcommon.Empty](#hcommon-Empty) | [ProfileResponse](#profile-ProfileResponse) | GetActiveProfile retrieves the currently active profile. |
+| SetActiveProfile | [ProfileRequest](#profile-ProfileRequest) | [.hcommon.Response](#hcommon-Response) | SetActiveProfile sets a profile as active, identified by ID, name, or URL. |
+| AddProfile | [AddProfileRequest](#profile-AddProfileRequest) | [ProfileResponse](#profile-ProfileResponse) | AddProfile adds a new profile using either a URL or the raw profile content. |
+| DeleteProfile | [ProfileRequest](#profile-ProfileRequest) | [.hcommon.Response](#hcommon-Response) | DeleteProfile deletes a profile identified by ID, name, or URL. |
+
+ 
+
+
+
+<a name="v2_profile_profile-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/profile/profile.proto
+
+
+
+<a name="profile-ProfileEntity"></a>
+
+### ProfileEntity
+ProfileEntity defines a profile entity.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | Unique identifier for the profile. |
+| name | [string](#string) |  | bool active = 2; // Indicates if the profile is active.
+
+Name of the profile. |
+| url | [string](#string) |  | URL associated with the profile. |
+| last_update | [int64](#int64) |  | Last update time in milliseconds of the profile. |
+| options | [ProfileOptions](#profile-ProfileOptions) |  | Options associated with the profile. |
+| sub_info | [SubscriptionInfo](#profile-SubscriptionInfo) |  | Subscription-related information. |
+| override_hiddify_options | [hiddifyoptions.HiddifyOptions](#hiddifyoptions-HiddifyOptions) |  | Override Hiddify options. |
+
+
+
+
+
+
+<a name="profile-ProfileOptions"></a>
+
+### ProfileOptions
+ProfileOptions defines options for a profile.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| update_interval | [int64](#int64) |  | Update interval in milliseconds. |
+
+
+
+
+
+
+<a name="profile-SubscriptionInfo"></a>
+
+### SubscriptionInfo
+SubscriptionInfo defines subscription-related information.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| upload | [int64](#int64) |  | Upload speed in bytes. |
+| download | [int64](#int64) |  | Download speed in bytes. |
+| total | [int64](#int64) |  | Total data in bytes. |
+| expire | [int64](#int64) |  | Expiration time in milliseconds of the subscription. |
+| web_page_url | [string](#string) |  | URL for the web page. |
+| support_url | [string](#string) |  | URL for support. |
+
+
+
+
+
+ 
+
+ 
+
+ 
+
+ 
+
+
+
+<a name="v2_config_route_rule-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/config/route_rule.proto
+
+
+
+<a name="config-RouteRule"></a>
+
+### RouteRule
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| rules | [Rule](#config-Rule) | repeated |  |
+
+
+
+
+
+
+<a name="config-Rule"></a>
+
+### Rule
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| list_order | [uint32](#uint32) |  |  |
+| enabled | [bool](#bool) |  |  |
+| name | [string](#string) |  |  |
+| outbound | [Outbound](#config-Outbound) |  |  |
+| rule_sets | [string](#string) | repeated |  |
+| package_names | [string](#string) | repeated |  |
+| process_names | [string](#string) | repeated |  |
+| process_paths | [string](#string) | repeated |  |
+| network | [Network](#config-Network) |  |  |
+| port_ranges | [string](#string) | repeated |  |
+| source_port_ranges | [string](#string) | repeated |  |
+| protocols | [Protocol](#config-Protocol) | repeated |  |
+| ip_cidrs | [string](#string) | repeated |  |
+| source_ip_cidrs | [string](#string) | repeated |  |
+| domains | [string](#string) | repeated |  |
+| domain_suffixes | [string](#string) | repeated |  |
+| domain_keywords | [string](#string) | repeated |  |
+| domain_regexes | [string](#string) | repeated |  |
+| proxy_filter | [string](#string) |  | With the proxy outbound: a regular expression (RE2, case-insensitive) on the names of the profile&#39;s proxies, e.g. &#34;🇩🇪|germany&#34;. The rule&#39;s traffic goes to a group of the proxies whose name matches it: a selector beside the main one, shown with the filter as its name (its tag ends in &#34;§rule-N§&#34;), with its own auto and balance groups, where the user picks as in the main one. Rules with the same filter share it. Empty, matching no proxy, not a valid expression, or the extra security chain: the main proxy. A filter that matches most proxies (&#34;.&#34;) makes keep top keep the group&#39;s fastest too, so it keeps more. The rule&#39;s domains are resolved by the remote DNS, through the main proxy, as for any proxy rule. |
+
+
+
+
+
+ 
+
+
+<a name="config-Network"></a>
+
+### Network
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| all | 0 |  |
+| tcp | 1 |  |
+| udp | 2 |  |
+
+
+
+<a name="config-Outbound"></a>
+
+### Outbound
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| proxy | 0 |  |
+| direct | 1 |  |
+| direct_with_fragment | 2 |  |
+| block | 3 |  |
+
+
+
+<a name="config-Protocol"></a>
+
+### Protocol
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| tls | 0 |  |
+| http | 1 |  |
+| quic | 2 |  |
+| stun | 3 |  |
+| dns | 4 |  |
+| bittorrent | 5 |  |
+
+
+ 
+
+ 
+
+ 
+
+
+
+<a name="v2_ezytel_ezytel_service-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/ezytel/ezytel_service.proto
+
+
+ 
+
+ 
+
+ 
+
+
+<a name="ezytel-Ezytel"></a>
+
+### Ezytel
+Ezytel exposes the Telegram public-channel viewer originally shipped as
+the ezytel.zip PHP app. Traffic to t.me is routed through Google&#39;s
+translate.goog domain front so it reaches users behind GFW-style filters.
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| GetChannelInfo | [ChannelInfoRequest](#ezytel-ChannelInfoRequest) | [ChannelInfo](#ezytel-ChannelInfo) |  |
+| GetChannelMessages | [ChannelMessagesRequest](#ezytel-ChannelMessagesRequest) | [ChannelMessagesResponse](#ezytel-ChannelMessagesResponse) |  |
+| ProxyImage | [ProxyImageRequest](#ezytel-ProxyImageRequest) | [ProxyImageResponse](#ezytel-ProxyImageResponse) |  |
+| ParseChannels | [ParseChannelsRequest](#ezytel-ParseChannelsRequest) | [ParseChannelsResponse](#ezytel-ParseChannelsResponse) |  |
+
+ 
 
 
 
@@ -332,144 +710,6 @@ and cache it locally. Mirrors proxy.php?url=&lt;hex&gt;.
 
 
 
-<a name="v2_ezytel_ezytel_service-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/ezytel/ezytel_service.proto
-
-
- 
-
- 
-
- 
-
-
-<a name="ezytel-Ezytel"></a>
-
-### Ezytel
-Ezytel exposes the Telegram public-channel viewer originally shipped as
-the ezytel.zip PHP app. Traffic to t.me is routed through Google&#39;s
-translate.goog domain front so it reaches users behind GFW-style filters.
-
-| Method Name | Request Type | Response Type | Description |
-| ----------- | ------------ | ------------- | ------------|
-| GetChannelInfo | [ChannelInfoRequest](#ezytel-ChannelInfoRequest) | [ChannelInfo](#ezytel-ChannelInfo) |  |
-| GetChannelMessages | [ChannelMessagesRequest](#ezytel-ChannelMessagesRequest) | [ChannelMessagesResponse](#ezytel-ChannelMessagesResponse) |  |
-| ProxyImage | [ProxyImageRequest](#ezytel-ProxyImageRequest) | [ProxyImageResponse](#ezytel-ProxyImageResponse) |  |
-| ParseChannels | [ParseChannelsRequest](#ezytel-ParseChannelsRequest) | [ParseChannelsResponse](#ezytel-ParseChannelsResponse) |  |
-
- 
-
-
-
-<a name="v2_config_route_rule-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/config/route_rule.proto
-
-
-
-<a name="config-RouteRule"></a>
-
-### RouteRule
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| rules | [Rule](#config-Rule) | repeated |  |
-
-
-
-
-
-
-<a name="config-Rule"></a>
-
-### Rule
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| list_order | [uint32](#uint32) |  |  |
-| enabled | [bool](#bool) |  |  |
-| name | [string](#string) |  |  |
-| outbound | [Outbound](#config-Outbound) |  |  |
-| rule_sets | [string](#string) | repeated |  |
-| package_names | [string](#string) | repeated |  |
-| process_names | [string](#string) | repeated |  |
-| process_paths | [string](#string) | repeated |  |
-| network | [Network](#config-Network) |  |  |
-| port_ranges | [string](#string) | repeated |  |
-| source_port_ranges | [string](#string) | repeated |  |
-| protocols | [Protocol](#config-Protocol) | repeated |  |
-| ip_cidrs | [string](#string) | repeated |  |
-| source_ip_cidrs | [string](#string) | repeated |  |
-| domains | [string](#string) | repeated |  |
-| domain_suffixes | [string](#string) | repeated |  |
-| domain_keywords | [string](#string) | repeated |  |
-| domain_regexes | [string](#string) | repeated |  |
-| proxy_filter | [string](#string) |  | With the proxy outbound: a regular expression (RE2, case-insensitive) on the names of the profile&#39;s proxies, e.g. &#34;🇩🇪|germany&#34;. The rule&#39;s traffic goes to a group of the proxies whose name matches it: a selector beside the main one, shown with the filter as its name (its tag ends in &#34;§rule-N§&#34;), with its own auto and balance groups, where the user picks as in the main one. Rules with the same filter share it. Empty, matching no proxy, not a valid expression, or the extra security chain: the main proxy. A filter that matches most proxies (&#34;.&#34;) makes keep top keep the group&#39;s fastest too, so it keeps more. The rule&#39;s domains are resolved by the remote DNS, through the main proxy, as for any proxy rule. |
-
-
-
-
-
- 
-
-
-<a name="config-Network"></a>
-
-### Network
-
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| all | 0 |  |
-| tcp | 1 |  |
-| udp | 2 |  |
-
-
-
-<a name="config-Outbound"></a>
-
-### Outbound
-
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| proxy | 0 |  |
-| direct | 1 |  |
-| direct_with_fragment | 2 |  |
-| block | 3 |  |
-
-
-
-<a name="config-Protocol"></a>
-
-### Protocol
-
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| tls | 0 |  |
-| http | 1 |  |
-| quic | 2 |  |
-| stun | 3 |  |
-| dns | 4 |  |
-| bittorrent | 5 |  |
-
-
- 
-
- 
-
- 
-
-
-
 <a name="v2_hcore_hcore-proto"></a>
 <p align="right"><a href="#top">Top</a></p>
 
@@ -503,6 +743,22 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | hiddify_settings_json | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-CloseConnectionRequest"></a>
+
+### CloseConnectionRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | the connection to close; empty with all |
+| all | [bool](#bool) |  | close every connection |
 
 
 
@@ -587,6 +843,69 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | is_link | [bool](#bool) |  | a fully encrypted content that holds a subscription link |
 | public_key | [string](#string) |  | the app public key to encrypt configs with |
 | error | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-Connection"></a>
+
+### Connection
+A connection the core carries, as the route sees it. Sizes are in bytes.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  |  |
+| network | [string](#string) |  | tcp or udp |
+| inbound | [string](#string) |  | the inbound&#39;s tag: tun-in, mixed-in |
+| inbound_type | [string](#string) |  | tun, mixed |
+| source | [string](#string) |  | ip:port of the program, as the inbound saw it |
+| destination | [string](#string) |  | ip:port (or domain:port) the route dialed |
+| host | [string](#string) |  | the domain: sniffed, mapped back from a fake IP, or the destination&#39;s; empty when only an address is known |
+| protocol | [string](#string) |  | what the sniffer found: tls, http, quic, dns, bittorrent; empty when nothing |
+| process | [string](#string) |  | the program: its path (Windows, Linux, macOS) or package name (Android); empty unless find-process is on |
+| rule | [string](#string) |  | the route rule that chose the outbound, &#34;rule =&gt; action&#34;; empty when none matched and the final outbound took it |
+| chain | [string](#string) | repeated | the outbound the route chose, then what each group in it selected, down to the one that dials |
+| upload | [int64](#int64) |  |  |
+| download | [int64](#int64) |  |  |
+| upload_speed | [int64](#int64) |  | bytes per second since the previous list |
+| download_speed | [int64](#int64) |  |  |
+| started_at | [int64](#int64) |  | unix milliseconds |
+
+
+
+
+
+
+<a name="hcore-ConnectionList"></a>
+
+### ConnectionList
+Every connection the core carries now, sent again at each interval.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| connections | [Connection](#hcore-Connection) | repeated |  |
+| upload_total | [int64](#int64) |  | bytes, since the core started |
+| download_total | [int64](#int64) |  |  |
+| find_process | [bool](#bool) |  | whether the core looks for the program of each connection (find-process) |
+
+
+
+
+
+
+<a name="hcore-ConnectionsRequest"></a>
+
+### ConnectionsRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| interval_ms | [int32](#int32) |  | how often the list comes; 1000 when 0, at least 500 |
 
 
 
@@ -1247,6 +1566,83 @@ One server a check tried.
 | protection | [Protection](#hcore-Protection) |  |  |
 | has_password | [bool](#bool) |  | the config has a decryption password, so it can be unlocked |
 | need_password | [bool](#bool) |  | the content is locked (an encodify password, or a wrong decryption password for unlock) |
+
+
+
+
+
+
+<a name="hcore-RouteTestDnsRule"></a>
+
+### RouteTestDnsRule
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| index | [int32](#int32) |  | its index in the DNS rules |
+| rule | [string](#string) |  |  |
+| action | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-RouteTestDnsServer"></a>
+
+### RouteTestDnsServer
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tag | [string](#string) |  |  |
+| type | [string](#string) |  | udp, https, fakeip, hosts... |
+
+
+
+
+
+
+<a name="hcore-RouteTestRequest"></a>
+
+### RouteTestRequest
+Where a connection to a domain or an address would go, without opening it.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| target | [string](#string) |  | a domain, an IP address, host:port or a URL |
+| port | [uint32](#uint32) |  | the destination port when the target has none; 443 when 0 |
+| network | [string](#string) |  | tcp or udp; tcp when empty |
+
+
+
+
+
+
+<a name="hcore-RouteTestResponse"></a>
+
+### RouteTestResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| domain | [string](#string) |  | the domain tested; empty for an address |
+| destination | [string](#string) |  | host:port the route was asked for |
+| inbound | [string](#string) |  | the inbound the test came in on, as a program&#39;s connection does: the TUN when there is one, else the local proxy |
+| addresses | [string](#string) | repeated | what DNS answered for the domain (a fake IP with fake DNS on) |
+| dns_error | [string](#string) |  | why DNS answered nothing |
+| dns_rules | [RouteTestDnsRule](#hcore-RouteTestDnsRule) | repeated | the DNS rules that matched, for the query and any resolve rule of the route |
+| dns_servers | [RouteTestDnsServer](#hcore-RouteTestDnsServer) | repeated | the DNS servers asked |
+| rule_index | [int32](#int32) |  | the route rule that decided, -1 when none matched (the final outbound) |
+| rule | [string](#string) |  |  |
+| action | [string](#string) |  | route(select), reject, hijack-dns... |
+| outbound | [string](#string) |  | the outbound the route chose; empty for a reject or a DNS hijack |
+| chain | [string](#string) | repeated | the outbound, then what each group in it selects now |
+| error | [string](#string) |  | why such a connection would fail (rejected, no such outbound), or why the test could not run |
 
 
 
@@ -1937,38 +2333,9 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | ConfigInspect | [ConfigInspectRequest](#hcore-ConfigInspectRequest) | [ConfigInspectResponse](#hcore-ConfigInspectResponse) |  |
 | ClearUsedMarks | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the earlier ones. |
 | NetworkCheck | [.hcommon.Empty](#hcommon-Empty) | [NetworkCheckReport](#hcore-NetworkCheckReport) stream | Checks what the network lets through, from the device and without any proxy: plain HTTP (a login page answers instead), the system&#39;s DNS, DNS to public resolvers over UDP, TLS, QUIC and IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes may go through it. The report comes again as each check answers, the last one with done. |
-
- 
-
-
-
-<a name="v2_hcore_adminbgservice_admin_bg_service-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/hcore/adminbgservice/admin_bg_service.proto
-
-
- 
-
- 
-
- 
-
-
-<a name="adminbgservice-HiddifyAdminBG"></a>
-
-### HiddifyAdminBG
-Elevated background core control API (Windows/Linux OS service, macOS root daemon).
-
-| Method Name | Request Type | Response Type | Description |
-| ----------- | ------------ | ------------- | ------------|
-| Start | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
-| Reload | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Applies a changed configuration to the running engine without restarting it. |
-| Restart | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Stops the running engine and starts it with the request: a change a reload cannot apply. |
-| Stop | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
-| Status | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
-| Exit | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
-| ReleaseKillSwitch | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Removes the kill switch&#39;s firewall rule now, whether or not an engine runs: the user turned the kill switch or its firewall off while disconnected. |
+| ConnectionsListener | [ConnectionsRequest](#hcore-ConnectionsRequest) | [ConnectionList](#hcore-ConnectionList) stream | The connections the core carries, with the rule and outbounds each took and its traffic, sent again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps the list; the program of each connection needs find-process. |
+| CloseConnection | [CloseConnectionRequest](#hcore-CloseConnectionRequest) | [.hcommon.Response](#hcommon-Response) | Closes one connection, or all of them. |
+| TestRoute | [RouteTestRequest](#hcore-RouteTestRequest) | [RouteTestResponse](#hcore-RouteTestResponse) | Tells where a connection to a domain or an address would go, without opening it: what DNS answers and through which DNS rules and servers, then the route rule, the outbound and what each group selects now. The sniffer is assumed to find the domain. A failed test is a response with its error set, not a gRPC error. |
 
  
 
@@ -2048,6 +2415,111 @@ Elevated background core control API (Windows/Linux OS service, macOS root daemo
  
 
  
+
+ 
+
+
+
+<a name="v2_hcore_adminbgservice_admin_bg_service-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/hcore/adminbgservice/admin_bg_service.proto
+
+
+ 
+
+ 
+
+ 
+
+
+<a name="adminbgservice-HiddifyAdminBG"></a>
+
+### HiddifyAdminBG
+Elevated background core control API (Windows/Linux OS service, macOS root daemon).
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| Start | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
+| Reload | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Applies a changed configuration to the running engine without restarting it. |
+| Restart | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Stops the running engine and starts it with the request: a change a reload cannot apply. |
+| Stop | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
+| Status | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
+| Exit | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
+| ReleaseKillSwitch | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Removes the kill switch&#39;s firewall rule now, whether or not an engine runs: the user turned the kill switch or its firewall off while disconnected. |
+
+ 
+
+
+
+<a name="v2_hello_hello-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/hello/hello.proto
+
+
+
+<a name="hello-HelloRequest"></a>
+
+### HelloRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| name | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hello-HelloResponse"></a>
+
+### HelloResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| message | [string](#string) |  |  |
+
+
+
+
+
+ 
+
+ 
+
+ 
+
+ 
+
+
+
+<a name="v2_hello_hello_service-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## v2/hello/hello_service.proto
+
+
+ 
+
+ 
+
+ 
+
+
+<a name="hello-Hello"></a>
+
+### Hello
+
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| SayHello | [HelloRequest](#hello-HelloRequest) | [HelloResponse](#hello-HelloResponse) |  |
+| SayHelloStream | [HelloRequest](#hello-HelloRequest) stream | [HelloResponse](#hello-HelloResponse) stream |  |
 
  
 
@@ -2331,342 +2803,6 @@ DomainStrategy defines the strategies for IP address preference when resolving d
 
 
 
-<a name="v2_profile_profile_service-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/profile/profile_service.proto
-
-
-
-<a name="profile-AddProfileRequest"></a>
-
-### AddProfileRequest
-AddProfileRequest is the request message for adding a profile
-via URL or content.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| url | [string](#string) |  | The URL of the profile to add. |
-| content | [string](#string) |  | The profile content to add (used if &#39;url&#39; is empty). |
-| name | [string](#string) |  | The optional name of the profile. |
-| mark_as_active | [bool](#bool) |  | Whether to mark the profile as active. |
-
-
-
-
-
-
-<a name="profile-MultiProfilesResponse"></a>
-
-### MultiProfilesResponse
-MultiProfilesResponse is the response message for fetching multi profiles.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| profiles | [ProfileEntity](#profile-ProfileEntity) | repeated | A list of profile entities. |
-| response_code | [hcommon.ResponseCode](#hcommon-ResponseCode) |  | The response code indicating success or failure. |
-| message | [string](#string) |  | A message indicating the result or error, if any. |
-
-
-
-
-
-
-<a name="profile-ProfileRequest"></a>
-
-### ProfileRequest
-ProfileRequest is the request message for fetching or identifying
-a profile by ID, name, or URL.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| id | [string](#string) |  | The ID of the profile to fetch (Fastest and recommended). |
-| name | [string](#string) |  | The name of the profile to fetch (if both &#39;id&#39; and &#39;url&#39; are empty). |
-| url | [string](#string) |  | The URL of the profile to fetch (if both &#39;id&#39; and &#39;name&#39; are empty). |
-
-
-
-
-
-
-<a name="profile-ProfileResponse"></a>
-
-### ProfileResponse
-ProfileResponse is the response message for profile service operations.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| profile | [ProfileEntity](#profile-ProfileEntity) |  | The profile entity, populated in successful operations. |
-| response_code | [hcommon.ResponseCode](#hcommon-ResponseCode) |  | The response code indicating success or failure. |
-| message | [string](#string) |  | A message indicating the result or error, if any. |
-
-
-
-
-
- 
-
- 
-
- 
-
-
-<a name="profile-ProfileService"></a>
-
-### ProfileService
-ProfileService defines the RPC methods available for managing profiles.
-
-| Method Name | Request Type | Response Type | Description |
-| ----------- | ------------ | ------------- | ------------|
-| GetProfile | [ProfileRequest](#profile-ProfileRequest) | [ProfileResponse](#profile-ProfileResponse) | GetProfile fetches a profile by ID, name, or URL. |
-| UpdateProfile | [ProfileEntity](#profile-ProfileEntity) | [ProfileResponse](#profile-ProfileResponse) | UpdateProfile updates an existing profile. |
-| GetAllProfiles | [.hcommon.Empty](#hcommon-Empty) | [MultiProfilesResponse](#profile-MultiProfilesResponse) | GetAllProfiles fetches all profiles. |
-| GetActiveProfile | [.hcommon.Empty](#hcommon-Empty) | [ProfileResponse](#profile-ProfileResponse) | GetActiveProfile retrieves the currently active profile. |
-| SetActiveProfile | [ProfileRequest](#profile-ProfileRequest) | [.hcommon.Response](#hcommon-Response) | SetActiveProfile sets a profile as active, identified by ID, name, or URL. |
-| AddProfile | [AddProfileRequest](#profile-AddProfileRequest) | [ProfileResponse](#profile-ProfileResponse) | AddProfile adds a new profile using either a URL or the raw profile content. |
-| DeleteProfile | [ProfileRequest](#profile-ProfileRequest) | [.hcommon.Response](#hcommon-Response) | DeleteProfile deletes a profile identified by ID, name, or URL. |
-
- 
-
-
-
-<a name="v2_profile_profile-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/profile/profile.proto
-
-
-
-<a name="profile-ProfileEntity"></a>
-
-### ProfileEntity
-ProfileEntity defines a profile entity.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| id | [string](#string) |  | Unique identifier for the profile. |
-| name | [string](#string) |  | bool active = 2; // Indicates if the profile is active.
-
-Name of the profile. |
-| url | [string](#string) |  | URL associated with the profile. |
-| last_update | [int64](#int64) |  | Last update time in milliseconds of the profile. |
-| options | [ProfileOptions](#profile-ProfileOptions) |  | Options associated with the profile. |
-| sub_info | [SubscriptionInfo](#profile-SubscriptionInfo) |  | Subscription-related information. |
-| override_hiddify_options | [hiddifyoptions.HiddifyOptions](#hiddifyoptions-HiddifyOptions) |  | Override Hiddify options. |
-
-
-
-
-
-
-<a name="profile-ProfileOptions"></a>
-
-### ProfileOptions
-ProfileOptions defines options for a profile.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| update_interval | [int64](#int64) |  | Update interval in milliseconds. |
-
-
-
-
-
-
-<a name="profile-SubscriptionInfo"></a>
-
-### SubscriptionInfo
-SubscriptionInfo defines subscription-related information.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| upload | [int64](#int64) |  | Upload speed in bytes. |
-| download | [int64](#int64) |  | Download speed in bytes. |
-| total | [int64](#int64) |  | Total data in bytes. |
-| expire | [int64](#int64) |  | Expiration time in milliseconds of the subscription. |
-| web_page_url | [string](#string) |  | URL for the web page. |
-| support_url | [string](#string) |  | URL for support. |
-
-
-
-
-
- 
-
- 
-
- 
-
- 
-
-
-
-<a name="v2_hcommon_common-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/hcommon/common.proto
-
-
-
-<a name="hcommon-Empty"></a>
-
-### Empty
-
-
-
-
-
-
-
-<a name="hcommon-Response"></a>
-
-### Response
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| code | [ResponseCode](#hcommon-ResponseCode) |  |  |
-| message | [string](#string) |  |  |
-
-
-
-
-
- 
-
-
-<a name="hcommon-ResponseCode"></a>
-
-### ResponseCode
-
-
-| Name | Number | Description |
-| ---- | ------ | ----------- |
-| OK | 0 |  |
-| FAILED | 1 |  |
-| AUTH_NEED | 2 |  |
-
-
- 
-
- 
-
- 
-
-
-
-<a name="v2_hello_hello_service-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/hello/hello_service.proto
-
-
- 
-
- 
-
- 
-
-
-<a name="hello-Hello"></a>
-
-### Hello
-
-
-| Method Name | Request Type | Response Type | Description |
-| ----------- | ------------ | ------------- | ------------|
-| SayHello | [HelloRequest](#hello-HelloRequest) | [HelloResponse](#hello-HelloResponse) |  |
-| SayHelloStream | [HelloRequest](#hello-HelloRequest) stream | [HelloResponse](#hello-HelloResponse) stream |  |
-
- 
-
-
-
-<a name="v2_hello_hello-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## v2/hello/hello.proto
-
-
-
-<a name="hello-HelloRequest"></a>
-
-### HelloRequest
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| name | [string](#string) |  |  |
-
-
-
-
-
-
-<a name="hello-HelloResponse"></a>
-
-### HelloResponse
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| message | [string](#string) |  |  |
-
-
-
-
-
- 
-
- 
-
- 
-
- 
-
-
-
-<a name="extension_extension_service-proto"></a>
-<p align="right"><a href="#top">Top</a></p>
-
-## extension/extension_service.proto
-
-
- 
-
- 
-
- 
-
-
-<a name="extension-ExtensionHostService"></a>
-
-### ExtensionHostService
-
-
-| Method Name | Request Type | Response Type | Description |
-| ----------- | ------------ | ------------- | ------------|
-| ListExtensions | [.hcommon.Empty](#hcommon-Empty) | [ExtensionList](#extension-ExtensionList) |  |
-| Connect | [ExtensionRequest](#extension-ExtensionRequest) | [ExtensionResponse](#extension-ExtensionResponse) stream |  |
-| EditExtension | [EditExtensionRequest](#extension-EditExtensionRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
-| SubmitForm | [SendExtensionDataRequest](#extension-SendExtensionDataRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
-| Close | [ExtensionRequest](#extension-ExtensionRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
-| GetUI | [ExtensionRequest](#extension-ExtensionRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
-
- 
-
-
-
 <a name="extension_extension-proto"></a>
 <p align="right"><a href="#top">Top</a></p>
 
@@ -2840,6 +2976,37 @@ SubscriptionInfo defines subscription-related information.
  
 
  
+
+ 
+
+
+
+<a name="extension_extension_service-proto"></a>
+<p align="right"><a href="#top">Top</a></p>
+
+## extension/extension_service.proto
+
+
+ 
+
+ 
+
+ 
+
+
+<a name="extension-ExtensionHostService"></a>
+
+### ExtensionHostService
+
+
+| Method Name | Request Type | Response Type | Description |
+| ----------- | ------------ | ------------- | ------------|
+| ListExtensions | [.hcommon.Empty](#hcommon-Empty) | [ExtensionList](#extension-ExtensionList) |  |
+| Connect | [ExtensionRequest](#extension-ExtensionRequest) | [ExtensionResponse](#extension-ExtensionResponse) stream |  |
+| EditExtension | [EditExtensionRequest](#extension-EditExtensionRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
+| SubmitForm | [SendExtensionDataRequest](#extension-SendExtensionDataRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
+| Close | [ExtensionRequest](#extension-ExtensionRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
+| GetUI | [ExtensionRequest](#extension-ExtensionRequest) | [ExtensionActionResult](#extension-ExtensionActionResult) |  |
 
  
 

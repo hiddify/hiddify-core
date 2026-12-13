@@ -693,3 +693,74 @@ message NetworkCheckReport {
   bool done = 2;
   NetworkSuggestion suggestion = 3; // UNKNOWN until done
 }
+
+// A connection the core carries, as the route sees it. Sizes are in bytes.
+message Connection {
+  string id = 1;
+  string network = 2; // tcp or udp
+  string inbound = 3; // the inbound's tag: tun-in, mixed-in
+  string inbound_type = 4; // tun, mixed
+  string source = 5; // ip:port of the program, as the inbound saw it
+  string destination = 6; // ip:port (or domain:port) the route dialed
+  string host = 7; // the domain: sniffed, mapped back from a fake IP, or the destination's; empty when only an address is known
+  string protocol = 8; // what the sniffer found: tls, http, quic, dns, bittorrent; empty when nothing
+  string process = 9; // the program: its path (Windows, Linux, macOS) or package name (Android); empty unless find-process is on
+  string rule = 10; // the route rule that chose the outbound, "rule => action"; empty when none matched and the final outbound took it
+  repeated string chain = 11; // the outbound the route chose, then what each group in it selected, down to the one that dials
+  int64 upload = 12;
+  int64 download = 13;
+  int64 upload_speed = 14; // bytes per second since the previous list
+  int64 download_speed = 15;
+  int64 started_at = 16; // unix milliseconds
+}
+
+message ConnectionsRequest {
+  int32 interval_ms = 1; // how often the list comes; 1000 when 0, at least 500
+}
+
+// Every connection the core carries now, sent again at each interval.
+message ConnectionList {
+  repeated Connection connections = 1;
+  int64 upload_total = 2; // bytes, since the core started
+  int64 download_total = 3;
+  bool find_process = 4; // whether the core looks for the program of each connection (find-process)
+}
+
+message CloseConnectionRequest {
+  string id = 1; // the connection to close; empty with all
+  bool all = 2; // close every connection
+}
+
+// Where a connection to a domain or an address would go, without opening it.
+message RouteTestRequest {
+  string target = 1; // a domain, an IP address, host:port or a URL
+  uint32 port = 2; // the destination port when the target has none; 443 when 0
+  string network = 3; // tcp or udp; tcp when empty
+}
+
+message RouteTestDnsRule {
+  int32 index = 1; // its index in the DNS rules
+  string rule = 2;
+  string action = 3;
+}
+
+message RouteTestDnsServer {
+  string tag = 1;
+  string type = 2; // udp, https, fakeip, hosts...
+}
+
+message RouteTestResponse {
+  string domain = 1; // the domain tested; empty for an address
+  string destination = 2; // host:port the route was asked for
+  string inbound = 3; // the inbound the test came in on, as a program's connection does: the TUN when there is one, else the local proxy
+  repeated string addresses = 4; // what DNS answered for the domain (a fake IP with fake DNS on)
+  string dns_error = 5; // why DNS answered nothing
+  repeated RouteTestDnsRule dns_rules = 6; // the DNS rules that matched, for the query and any resolve rule of the route
+  repeated RouteTestDnsServer dns_servers = 7; // the DNS servers asked
+  int32 rule_index = 8; // the route rule that decided, -1 when none matched (the final outbound)
+  string rule = 9;
+  string action = 10; // route(select), reject, hijack-dns...
+  string outbound = 11; // the outbound the route chose; empty for a reject or a DNS hijack
+  repeated string chain = 12; // the outbound, then what each group in it selects now
+  string error = 13; // why such a connection would fail (rejected, no such outbound), or why the test could not run
+}
