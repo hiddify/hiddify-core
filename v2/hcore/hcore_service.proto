@@ -86,6 +86,17 @@ service Core {
   // seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
   // may go through it. The report comes again as each check answers, the last one with done.
   rpc NetworkCheck (hcommon.Empty) returns (stream NetworkCheckReport);
+  // The connections the core carries, with the rule and outbounds each took and its traffic, sent
+  // again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps
+  // the list; the program of each connection needs find-process.
+  rpc ConnectionsListener (ConnectionsRequest) returns (stream ConnectionList);
+  // Closes one connection, or all of them.
+  rpc CloseConnection (CloseConnectionRequest) returns (hcommon.Response);
+  // Tells where a connection to a domain or an address would go, without opening it: what DNS
+  // answers and through which DNS rules and servers, then the route rule, the outbound and what
+  // each group selects now. The sniffer is assumed to find the domain. A failed test is a response
+  // with its error set, not a gRPC error.
+  rpc TestRoute (RouteTestRequest) returns (RouteTestResponse);
 }
 
 

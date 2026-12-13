@@ -26,7 +26,11 @@ type HiddifyOptions struct {
 	EnableClashApi   bool   `json:"enable-clash-api,omitempty"`
 	ClashApiPort     uint16 `json:"clash-api-port,omitempty"`
 	ClashApiSecret   string `json:"web-secret,omitempty"`
-	Region           string `json:"region,omitempty"`
+	// FindProcess makes the route look for the program of each connection, which the connection
+	// list (ConnectionsListener) shows. It costs a lookup per connection, so it is off by default.
+	// Not overridable: a subscription must not make the core watch which programs connect.
+	FindProcess bool   `json:"find-process,omitempty"`
+	Region      string `json:"region,omitempty"`
 	// GithubProxy is the user's GitHub proxy (a mirror that takes the whole GitHub URL after its
 	// own address, https://mirror.example/https://raw.githubusercontent.com/...), for regions where
 	// GitHub is blocked: the core downloads its rule sets from GitHub through it. Empty: directly.
