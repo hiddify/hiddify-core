@@ -40,7 +40,8 @@ func (r RouteRuleOptions) MarshalJSON() ([]byte, error) {
 // appRouteRules turns the app's enabled rules, in their order, into route rules, DNS rules and the
 // remote rule-sets they use. A rule-set URL may hold "{region}"; it is dropped while the region is
 // unset or "other", and a rule left without any condition is dropped too (it would match everything).
-// A proxy rule with a proxy filter gets a group of the proxies it picks (outbounds, ruleGroups).
+// A proxy rule with a proxy filter gets a group of the proxies it picks (outbounds), or that proxy
+// itself when it picks only one (proxyTargets).
 type appRouteRules struct {
 	region    string
 	fakeDNS   bool
@@ -55,11 +56,14 @@ type appRouteRules struct {
 	dnsRules    []option.DefaultDNSRule
 	ruleSets    []option.RuleSet
 	outbounds   []option.Outbound
-	ruleGroups  []ruleProxyGroup
 	tagByURL    map[string]string
 	usedTags    map[string]bool
 	tagByFilter map[string]string
 	takenTags   map[string]bool // the config's outbound and endpoint tags
+
+	// where the proxy filters send their rules' traffic, each once: their groups, and the proxies
+	// a filter picked alone
+	proxyTargets []string
 }
 
 // buildAppRouteRules builds the app's rules for the config built so far (options), whose
@@ -213,7 +217,7 @@ func (b *appRouteRules) add(rule *Rule) {
 			RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault},
 		}
 	default:
-		// a proxy filter's group, or the main proxy (see proxyOutbound); the IPv6 a group cannot
+		// a proxy filter's group or proxy, or the main proxy (see proxyOutbound); the IPv6 it cannot
 		// carry is refused before the sniff rule, beside the main proxy's (setRoutingOptions)
 		action.RouteOptions.Outbound = b.proxyOutbound(rule.GetProxyFilter())
 		// block-quic: the QUIC this rule sends through the proxy is rejected first, as the rule
@@ -354,7 +358,8 @@ func ruleProxyGroups(options *option.Options) []ruleProxyGroup {
 }
 
 // proxyOutbound is where a proxy rule sends its traffic: with a proxy filter, a group of the
-// profile's proxies whose name, as the proxy list shows it, matches it (one group per filter);
+// profile's proxies whose name, as the proxy list shows it, matches it (one group per filter), or
+// that proxy itself when only one matches, as a group of one has nothing to pick or test between;
 // otherwise the main proxy. A filter that is not a valid expression or matches no proxy leaves the
 // main proxy too, as the rule list is built with no way to fail.
 //
@@ -378,9 +383,16 @@ func (b *appRouteRules) proxyOutbound(filter string) string {
 				members = append(members, proxy)
 			}
 		}
-		if len(members) > 0 {
+		switch len(members) {
+		case 0:
+		case 1:
+			tag = members[0]
+		default:
 			tag = b.addRuleGroup(filter, members)
 		}
+	}
+	if tag != OutboundMainDetour && !slices.Contains(b.proxyTargets, tag) {
+		b.proxyTargets = append(b.proxyTargets, tag)
 	}
 	b.tagByFilter[filter] = tag
 	return tag
