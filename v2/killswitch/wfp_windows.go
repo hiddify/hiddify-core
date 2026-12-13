@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"syscall"
+	"unicode"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -325,6 +326,12 @@ func appIDOf(path string) (*fwpByteBlob, error) {
 	var appID *fwpByteBlob
 	if err := fwpCall(procFwpmGetAppIdFromFileName, uintptr(unsafe.Pointer(pathPointer)), uintptr(unsafe.Pointer(&appID))); err != nil {
 		return nil, err
+	}
+	// WFP can preserve Cyrillic capitals here but lowercase them in ALE_APP_ID
+	// at connect time. The application ID filter compares the blobs byte for byte.
+	units := unsafe.Slice((*uint16)(unsafe.Pointer(appID.data)), appID.size/2)
+	for index, unit := range units {
+		units[index] = uint16(unicode.ToLower(rune(unit)))
 	}
 	return appID, nil
 }
