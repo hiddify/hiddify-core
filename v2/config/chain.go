@@ -201,6 +201,9 @@ type ChainWarpAwgOptions struct {
 type ChainPsiphonOptions struct {
 	Region           string `json:"region,omitempty"`
 	ConduitPairingID string `json:"conduit-pairing-id,omitempty"`
+	// Mode is the kind of tunnel protocols Psiphon tries: auto (empty), cdn (fronted only) or
+	// direct (no fronted one).
+	Mode string `json:"mode,omitempty"`
 	// Scanner tunes the CDN edge scanner of the unblocker hop; behind a detour (extra security)
 	// Psiphon does not scan. Nil is the scanner's default.
 	Scanner *ChainPsiphonScannerOptions `json:"scanner,omitempty"`
@@ -634,12 +637,16 @@ func chainWarpNoise(warp ChainWarpOptions) hiddify.NoiseOptions {
 }
 
 func chainPsiphonOutbound(tag, chainStatus string, psiphon ChainPsiphonOptions, detour string) option.Outbound {
-	region := psiphon.Region
-	if region == psiphonRegionAuto {
+	region := strings.ToUpper(strings.TrimSpace(psiphon.Region))
+	if region == psiphonRegionAuto || len(region) != 2 { // the outbound fails a region that is no country code
 		region = ""
 	}
 	// "hiddify": the Psiphon config embedded at build time (falls back to the defaults without it)
 	options := &option.PsiphonOutboundOptions{Config: "hiddify", EgressRegion: region}
+	switch mode := strings.ToLower(strings.TrimSpace(psiphon.Mode)); mode {
+	case "cdn", "direct": // which tunnel protocols Psiphon tries; another value is auto
+		options.Mode = mode
+	}
 	options.Detour = detour
 	if chainStatus == ChainStatusUnblocker { // behind a detour the core does not scan
 		options.Scanner = chainPsiphonScanner(chainStatus, psiphon.Scanner)

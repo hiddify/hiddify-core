@@ -15,6 +15,13 @@ New
   an API peer outside WARP's ranges dialed last. aether:// links read
   sni lists, auto and none, opener, nat64 and scan=stealth as Aether does;
   MASQUE over IPv6 no longer scans the HTTP/2 range over HTTP/3. [hiddify]
+- MASQUE over HTTP/3 can make its handshake through another outbound and
+  then move the connection to the direct line (handshake_detour, Aether's
+  handoff): the exit follows the detour, the traffic goes direct. [hiddify]
+- Psiphon takes Aether's ideas: a mode (auto, cdn for fronted protocols
+  only, direct for none), a server entries file, a region that is no
+  country code fails at load instead of never connecting, and a failed
+  start tells why. The chain's Psiphon hop reads mode. [hiddify]
 - The service check also asks NotebookLM, Qwen, Meta AI, YouTube Music Premium and
   PlayStation Network. When TikTok's page tells no region, the country of
   the address decides instead of an unknown result, and an answer a check
