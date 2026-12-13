@@ -726,20 +726,21 @@ func chainPsiphonScanner(chainStatus string, scanner *ChainPsiphonScannerOptions
 }
 
 // chainPsiphonMode is the protocol mode, personal Conduit and OSL root of a Psiphon hop. In-proxy
-// (a Conduit, or the inproxy mode) runs on UDP from the device: the extra security hop, behind
-// the user's proxy, cannot carry it, and keeps every protocol instead.
+// runs on UDP from the device: the extra security hop, behind the user's proxy, cannot carry it,
+// and keeps every protocol instead. The Conduit pairing ID applies only when the user chose the
+// inproxy mode: the app kept it for years without the core using it, and an ID left there must not
+// turn a hop on another mode into in-proxy alone.
 func chainPsiphonMode(chainStatus string, psiphon ChainPsiphonOptions) option.PsiphonModeOptions {
 	mode := option.PsiphonModeOptions{
 		ProtocolMode:                strings.ToLower(strings.TrimSpace(psiphon.ProtocolMode)),
 		ObfuscatedServerListRootURL: strings.TrimSpace(psiphon.OSLRootURL),
 	}
-	if chainStatus == ChainStatusUnblocker {
-		mode.InproxyPersonalCompartmentID = strings.TrimSpace(psiphon.ConduitPairingID)
-		if mode.InproxyPersonalCompartmentID != "" {
-			mode.ProtocolMode = "inproxy"
+	if mode.ProtocolMode == "inproxy" {
+		if chainStatus == ChainStatusUnblocker {
+			mode.InproxyPersonalCompartmentID = strings.TrimSpace(psiphon.ConduitPairingID)
+		} else {
+			mode.ProtocolMode = ""
 		}
-	} else if mode.ProtocolMode == "inproxy" {
-		mode.ProtocolMode = ""
 	}
 	if mode.ProtocolMode == "auto" {
 		mode.ProtocolMode = ""
