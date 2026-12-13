@@ -147,7 +147,8 @@ func speedKey(tag string) string {
 
 type speedResults struct {
 	speed   map[string]int64 // speedKey → bytes a second; -1 failed
-	testing map[string]bool
+	testing map[string]bool // measured now
+	queued  map[string]bool // waiting for a free slot or for its proxy's other test (hiddify-app #2544)
 	cached  map[string]bool // the speed is from an earlier run
 }
 
@@ -159,12 +160,12 @@ var speedTests struct {
 }
 
 // speedInfo is what the outbounds info tells of the test in direction d of the proxy kept by key.
-func speedInfo(d direction, key string) (speed int64, testing bool, cached bool) {
+func speedInfo(d direction, key string) (speed int64, testing bool, queued bool, cached bool) {
 	speedTests.Lock()
 	defer speedTests.Unlock()
 	loadSpeedTestsLocked()
 	results := speedTests.results[d]
-	return results.speed[key], results.testing[key], results.cached[key]
+	return results.speed[key], results.testing[key], results.queued[key], results.cached[key]
 }
 
 // savedSpeedTestsVersion is the version of speedTestsFile's content. 0 kept the speeds by tag
@@ -238,7 +239,7 @@ func saveSpeedTestsLocked() {
 func resultsLocked(d direction) *speedResults {
 	results := &speedTests.results[d]
 	if results.speed == nil {
-		results.speed, results.testing, results.cached = make(map[string]int64), make(map[string]bool), make(map[string]bool)
+		results.speed, results.testing, results.queued, results.cached = make(map[string]int64), make(map[string]bool), make(map[string]bool), make(map[string]bool)
 	}
 	return results
 }
@@ -269,26 +270,49 @@ func subscribeSpeedTests() (<-chan struct{}, func()) {
 	}
 }
 
-// setSpeedLocked records the test in direction d of the proxy kept by key, testing or done with
-// speed, keeps it, and tells the listeners; speedTests must be locked.
-func setSpeedLocked(d direction, key string, testing bool, speed int64) {
+// pendingLocked tells whether a test in direction d of the proxy kept by key is queued or
+// running; speedTests must be locked.
+func pendingLocked(d direction, key string) bool {
+	results := speedTests.results[d]
+	return results.testing[key] || results.queued[key]
+}
+
+// queueTestLocked records the test in direction d of the proxy kept by key as waiting for its
+// turn, and tells the listeners; speedTests must be locked.
+func queueTestLocked(d direction, key string) {
 	loadSpeedTestsLocked()
-	results := resultsLocked(d)
-	if testing {
-		results.testing[key] = true
-	} else {
-		delete(results.testing, key)
-		delete(results.cached, key)
-		results.speed[key] = speed
-		saveSpeedTestsLocked()
-	}
+	resultsLocked(d).queued[key] = true
 	notifyLocked()
 }
 
-// dropTestLocked ends the test in direction d of the proxy kept by key with no result, as one the
-// core stopped; the speed it had stays. speedTests must be locked.
+// startTestLocked records the queued test in direction d of the proxy kept by key as measured
+// now, and tells the listeners; speedTests must be locked.
+func startTestLocked(d direction, key string) {
+	results := resultsLocked(d)
+	delete(results.queued, key)
+	results.testing[key] = true
+	notifyLocked()
+}
+
+// setSpeedLocked ends the test in direction d of the proxy kept by key with speed, keeps it, and
+// tells the listeners; speedTests must be locked.
+func setSpeedLocked(d direction, key string, speed int64) {
+	loadSpeedTestsLocked()
+	results := resultsLocked(d)
+	delete(results.testing, key)
+	delete(results.queued, key)
+	delete(results.cached, key)
+	results.speed[key] = speed
+	saveSpeedTestsLocked()
+	notifyLocked()
+}
+
+// dropTestLocked ends the test in direction d of the proxy kept by key with no result, queued or
+// running, as one the core stopped; the speed it had stays. speedTests must be locked.
 func dropTestLocked(d direction, key string) {
-	delete(resultsLocked(d).testing, key)
+	results := resultsLocked(d)
+	delete(results.testing, key)
+	delete(results.queued, key)
 	notifyLocked()
 }
 
@@ -303,6 +327,7 @@ func cacheSpeedTests() {
 			results.cached[tag] = true
 		}
 		clear(results.testing)
+		clear(results.queued)
 	}
 	notifyLocked()
 }
@@ -361,50 +386,77 @@ func (h *HiddifyInstance) SpeedTest(d direction, in *SpeedTestRequest) (*hcommon
 	})
 	// the key is taken now: a hot reload to another profile while the test runs must not give
 	// its result to that profile's proxy of the same tag
-	type queuedTest struct {
-		out adapter.Outbound
-		key string
-	}
 	speedTests.Lock()
-	var queued []queuedTest
+	var queued []queuedSpeedTest
 	for _, out := range targets {
 		key := speedKey(out.Tag())
-		if !speedTests.results[d].testing[key] {
-			setSpeedLocked(d, key, true, 0)
-			queued = append(queued, queuedTest{out, key})
+		if !pendingLocked(d, key) {
+			queueTestLocked(d, key)
+			queued = append(queued, queuedSpeedTest{out, key})
 		}
 	}
 	speedTests.Unlock()
 
-	go func() {
-		var wg sync.WaitGroup
-		for _, test := range queued {
-			wg.Add(1)
-			speedTestSlots <- struct{}{}
-			go func(out adapter.Outbound, key string) {
-				defer func() { <-speedTestSlots; wg.Done() }()
-				release := lockProxyTest(key)
-				speed, err := measureSpeed(ctx, d, out, size)
-				release()
-				// the core stopped under it: no result, rather than a failure of the proxy
-				if err != nil && ctx.Err() != nil {
-					speedTests.Lock()
-					dropTestLocked(d, key)
-					speedTests.Unlock()
-					return
-				}
-				if err != nil {
-					Log(LogLevel_DEBUG, LogType_CORE, d.String(), " test of ", out.Tag(), ": ", err.Error())
-					speed = -1
-				}
-				speedTests.Lock()
-				setSpeedLocked(d, key, false, speed)
-				speedTests.Unlock()
-			}(test.out, test.key)
-		}
-		wg.Wait()
-	}()
+	go runSpeedTests(ctx, d, queued, func(ctx context.Context, out adapter.Outbound) (int64, error) {
+		return measureSpeed(ctx, d, out, size)
+	})
 	return &hcommon.Response{Code: hcommon.ResponseCode_OK}, nil
+}
+
+// queuedSpeedTest is a proxy SpeedTest queued, by the key taken when it was asked for.
+type queuedSpeedTest struct {
+	out adapter.Outbound
+	key string
+}
+
+// runSpeedTests measures the queued tests in direction d, as many at once as speedTestSlots
+// allow, and returns once all ended. A test stays queued until it has a slot and its proxy's turn;
+// only then is it testing. When ctx ends, the tests still waiting end with no result.
+func runSpeedTests(ctx context.Context, d direction, queued []queuedSpeedTest, measure func(context.Context, adapter.Outbound) (int64, error)) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for i, test := range queued {
+		select {
+		case speedTestSlots <- struct{}{}:
+		case <-ctx.Done():
+			// the core stopped: the tests still waiting will not run
+			speedTests.Lock()
+			for _, left := range queued[i:] {
+				dropTestLocked(d, left.key)
+			}
+			speedTests.Unlock()
+			return
+		}
+		wg.Add(1)
+		go func(out adapter.Outbound, key string) {
+			defer func() { <-speedTestSlots; wg.Done() }()
+			release := lockProxyTest(key)
+			defer release()
+			speedTests.Lock()
+			if ctx.Err() != nil {
+				dropTestLocked(d, key)
+				speedTests.Unlock()
+				return
+			}
+			startTestLocked(d, key)
+			speedTests.Unlock()
+			speed, err := measure(ctx, out)
+			// the core stopped under it: no result, rather than a failure of the proxy
+			if err != nil && ctx.Err() != nil {
+				speedTests.Lock()
+				dropTestLocked(d, key)
+				speedTests.Unlock()
+				return
+			}
+			if err != nil {
+				Log(LogLevel_DEBUG, LogType_CORE, d.String(), " test of ", key, ": ", err.Error())
+				speed = -1
+			}
+			speedTests.Lock()
+			setSpeedLocked(d, key, speed)
+			speedTests.Unlock()
+		}(test.out, test.key)
+	}
 }
 
 // speedTestTargets are the proxies a speed test of outbound measures. A proxy is itself. A
