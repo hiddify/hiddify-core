@@ -7,6 +7,14 @@ Changelog
 
 New
 ~~~
+- WARP and MASQUE take Aether 2.5's improvements (#232, #233): a list of
+  MASQUE server names (with *.domain and none), a STUN opener ahead of
+  HTTP/3, a check that data flows, an immediate retry on a server without
+  MASQUE, a stealth scan with paced probes and the other HTTPS ports first,
+  excluded addresses, WireGuard inside MASQUE through a public NAT64, and
+  an API peer outside WARP's ranges dialed last. aether:// links read
+  sni lists, auto and none, opener, nat64 and scan=stealth as Aether does;
+  MASQUE over IPv6 no longer scans the HTTP/2 range over HTTP/3. [hiddify]
 - The service check also asks NotebookLM, Qwen, Meta AI, YouTube Music Premium and
   PlayStation Network. When TikTok's page tells no region, the country of
   the address decides instead of an unknown result, and an answer a check
