@@ -332,11 +332,19 @@ func setChainHop(opt *HiddifyOptions, outbounds *[]option.Outbound, endpoints *[
 		Server:   DNSMultiDirectTag,
 		Strategy: dnsStrategy(opt.DirectDnsDomainStrategy, opt.IPv6Mode),
 	}
+	// a detour to a direct outbound (e.g. a TLS-fragment one) is a way to dial directly: the hop
+	// takes its place, as a direct outbound cannot have a detour of its own
+	directs := map[string]bool{}
+	for _, outbound := range *outbounds {
+		if _, isDirect := outbound.Options.(*option.DirectOutboundOptions); isDirect {
+			directs[outbound.Tag] = true
+		}
+	}
 	for i := range *outbounds {
-		chainDialer((*outbounds)[i].Options, (*outbounds)[i].Tag, tag, resolver)
+		chainDialer((*outbounds)[i].Options, (*outbounds)[i].Tag, tag, resolver, directs)
 	}
 	for i := range *endpoints {
-		chainDialer((*endpoints)[i].Options, (*endpoints)[i].Tag, tag, resolver)
+		chainDialer((*endpoints)[i].Options, (*endpoints)[i].Tag, tag, resolver, directs)
 	}
 	return nil
 }
@@ -398,14 +406,20 @@ func chainSelectableHop(status string, hop ChainHopOptions, tag, detour string, 
 
 // chainDialer makes a main outbound/endpoint dial through the unblocker hop, unless it already
 // dials through another detour (it is then not the first hop of its own chain) or is the hop itself.
+// A detour to one of directs (direct outbounds) is replaced by the hop: it only meant "dial directly".
 //
 // It also resolves the proxy's server name itself, with resolver, unless the proxy names its own.
 // A dialer with a detour hands the name to the detour, and the WARP hop looks it up through the
 // DNS rules: the final one is the remote DNS, which goes through select, the very proxies waiting
 // for the name. Every proxy given by a domain (all the CDN ones) then timed out while the hop
 // answered its own test.
-func chainDialer(options any, outboundTag, hopTag string, resolver *option.DomainResolveOptions) {
+func chainDialer(options any, outboundTag, hopTag string, resolver *option.DomainResolveOptions, directs map[string]bool) {
 	if outboundTag == hopTag || IsChainUnblockerTag(outboundTag) { // the hops of the selectable mode too
+		return
+	}
+	// A direct outbound (a "serverless" profile) has no server to reach through the hop, and
+	// sing-box refuses a direct outbound with a detour: the whole outbound would fail to load.
+	if _, isDirect := options.(*option.DirectOutboundOptions); isDirect {
 		return
 	}
 	wrapper, ok := options.(option.DialerOptionsWrapper)
@@ -413,7 +427,7 @@ func chainDialer(options any, outboundTag, hopTag string, resolver *option.Domai
 		return
 	}
 	dialer := wrapper.TakeDialerOptions()
-	if dialer.Detour != "" {
+	if dialer.Detour != "" && !directs[dialer.Detour] {
 		return
 	}
 	dialer.Detour = hopTag
