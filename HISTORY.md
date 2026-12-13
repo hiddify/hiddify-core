@@ -131,6 +131,9 @@ New
 
 Fix
 ~~~
+- Builds with the `with_tailscale` tag compile again: the tailscale fork
+  compared a byte with the WireGuard fork's 4-byte message type (#231).
+  [hiddify]
 - The download speed test no longer counts the slow start of its new
   connection: the clock starts after the first quarter of the bytes or the
   first second, so the first run gives the same speed as the next ones
