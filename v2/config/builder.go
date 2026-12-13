@@ -198,6 +198,7 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 	chainPsiphon := chainUsesPsiphon(opt)
 	keptPsiphon := ""
 	removedPsiphon := map[string]bool{}
+	wantedPsiphon := firstVisiblePsiphon(input.Outbounds) // empty: the first Psiphon, hidden or not
 	for _, out := range input.Outbounds {
 
 		if contains(PredefinedOutboundTags, out.Tag) {
@@ -230,9 +231,10 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 				continue
 			}
 			// Psiphon runs as one instance per process: a Psiphon chain hop replaces every
-			// Psiphon of the profile, otherwise only the first one is kept
+			// Psiphon of the profile, otherwise only the first one is kept: the first proxy the
+			// user sees, so a hidden handshake_via helper does not take its place
 			if out.Type == C.TypePsiphon {
-				if chainPsiphon || keptPsiphon != "" {
+				if chainPsiphon || keptPsiphon != "" || (wantedPsiphon != "" && out.Tag != wantedPsiphon) {
 					removedPsiphon[out.Tag] = true
 					continue
 				}

@@ -94,8 +94,20 @@ func ProxyItems(tree map[string]any) []ProxyItem {
 			}
 			copied := make(map[string]any, len(object))
 			for k, v := range object {
-				if k != "tag" && k != "detour" {
+				if k != "tag" && k != "detour" && k != "handshake_detour" {
 					copied[k] = v
+				}
+			}
+			// a warp endpoint's masque.handshake_detour names a numbered helper, as a detour does
+			if masque, ok := copied["masque"].(map[string]any); ok {
+				if _, ok := masque["handshake_detour"]; ok {
+					stripped := make(map[string]any, len(masque))
+					for k, v := range masque {
+						if k != "handshake_detour" {
+							stripped[k] = v
+						}
+					}
+					copied["masque"] = stripped
 				}
 			}
 			content, err := json.Marshal(copied) // encoding/json sorts the keys

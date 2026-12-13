@@ -673,6 +673,17 @@ func chainUsesPsiphon(opt *HiddifyOptions) bool {
 	return false
 }
 
+// firstVisiblePsiphon is the tag of the first Psiphon outbound that is not hidden, the one the
+// one-Psiphon rule keeps over a hidden handshake_via helper; empty when every Psiphon is hidden.
+func firstVisiblePsiphon(outbounds []option.Outbound) string {
+	for _, out := range outbounds {
+		if out.Type == C.TypePsiphon && !strings.Contains(out.Tag, "§hide§") {
+			return out.Tag
+		}
+	}
+	return ""
+}
+
 // redirectRemovedPsiphon points detours to a dropped Psiphon outbound at the kept one; without a
 // kept one (a Psiphon chain hop replaces them) the detour is cleared: the outbound dials directly,
 // or through the unblocker hop, which setChainHop adds to outbounds without a detour.
