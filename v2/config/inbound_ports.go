@@ -12,6 +12,9 @@ import (
 // ProxyUser is the user name of the mixed port; its password is the proxy secret.
 const ProxyUser = "hiddify"
 
+// InboundAppTag is the app's own port in VPN mode (HiddifyOptions.AppProxyPort).
+const InboundAppTag = "app-in"
+
 // transparentPortsOpen says whether tproxy, redirect and direct open: they serve no app in VPN
 // mode, and take no password, so there only while the VPN is shared (a Linux gateway).
 func transparentPortsOpen(hopt *HiddifyOptions) bool {
@@ -83,6 +86,22 @@ func proxyListeners(hopt *HiddifyOptions, ipv6 bool) []proxyListener {
 				port:        hopt.MixedPort,
 				users:       localUsers(hopt),
 				systemProxy: hopt.SetSystemProxy && addr.Is4(),
+			})
+		}
+	}
+	// the app's own port in VPN mode (AppProxyPort), on IPv4 loopback, always asking for its secret;
+	// left out when another listener has its port
+	if hopt.EnableTun && hopt.AppProxyPort > 0 && hopt.AppProxySecret != "" {
+		taken := shared && hopt.LanSharingPort == hopt.AppProxyPort
+		for _, listener := range listeners {
+			taken = taken || listener.port == hopt.AppProxyPort
+		}
+		if !taken {
+			listeners = append(listeners, proxyListener{
+				tag:   InboundAppTag,
+				addr:  netip.MustParseAddr("127.0.0.1"),
+				port:  hopt.AppProxyPort,
+				users: secretUsers(hopt.AppProxySecret),
 			})
 		}
 	}
