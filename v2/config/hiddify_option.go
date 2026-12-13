@@ -29,13 +29,8 @@ type HiddifyOptions struct {
 	// FindProcess makes the route look for the program of each connection, which the connection
 	// list (ConnectionsListener) shows. It costs a lookup per connection, so it is off by default.
 	// Not overridable: a subscription must not make the core watch which programs connect.
-	FindProcess bool   `json:"find-process,omitempty"`
-	Region      string `json:"region,omitempty"`
-	// GithubProxy is the user's GitHub proxy (a mirror that takes the whole GitHub URL after its
-	// own address, https://mirror.example/https://raw.githubusercontent.com/...), for regions where
-	// GitHub is blocked: the core downloads its rule sets from GitHub through it. Empty: directly.
-	// Not overridable: a subscription must not choose where the routing rules come from.
-	GithubProxy             string `json:"github-proxy,omitempty"`
+	FindProcess             bool   `json:"find-process,omitempty"`
+	Region                  string `json:"region,omitempty"`
 	BlockAds                bool   `json:"block-ads,omitempty" overridable:"true"`
 	UseXrayCoreWhenPossible bool   `json:"use-xray-core-when-possible,omitempty" overridable:"true"`
 	BalancerStrategy        string `json:"balancer-strategy,omitempty" overridable:"true"`

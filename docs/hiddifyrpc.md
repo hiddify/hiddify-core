@@ -72,6 +72,8 @@
     - [ExportDiagnosticsResponse](#hcore-ExportDiagnosticsResponse)
     - [FetchUrlRequest](#hcore-FetchUrlRequest)
     - [FetchUrlResponse](#hcore-FetchUrlResponse)
+    - [DownloadFileRequest](#hcore-DownloadFileRequest)
+    - [DownloadFileProgress](#hcore-DownloadFileProgress)
     - [GenerateConfigRequest](#hcore-GenerateConfigRequest)
     - [GenerateConfigResponse](#hcore-GenerateConfigResponse)
     - [GenerateWarpConfigRequest](#hcore-GenerateWarpConfigRequest)
@@ -1183,6 +1185,7 @@ Every connection the core carries now, sent again at each interval.
 | user_agent | [string](#string) |  | Sent as is: servers pick the format of a subscription by it. |
 | timeout_ms | [int32](#int32) |  | For the whole download, redirects included; 0 for the default (30 s). |
 | headers | [HttpHeader](#hcore-HttpHeader) | repeated | Sent with the request as they are, such as the device id (x-hwid) a panel limits devices by. |
+| github_proxy | [string](#string) |  | A GitHub proxy (a mirror that takes the whole GitHub URL after its own address, https://mirror.example/https://raw.githubusercontent.com/...); empty for none. The last way for a URL on GitHub, see FetchUrl. |
 
 
 
@@ -1202,6 +1205,46 @@ Every connection the core carries now, sent again at each interval.
 | body | [bytes](#bytes) |  |  |
 | error | [FetchUrlError](#hcore-FetchUrlError) |  |  |
 | error_detail | [string](#string) |  | the error in technical words, without the URL (it carries the user&#39;s token) |
+| via | [string](#string) |  | How the body came: &#34;direct&#34;, &#34;fragment&#34; (directly, with the TLS ClientHello fragmented), &#34;jsdelivr&#34; or &#34;github-proxy&#34;; empty on an error. After more than one way, the error is that of the direct download and error_detail tells every way tried. |
+
+
+
+
+
+
+<a name="hcore-DownloadFileRequest"></a>
+
+### DownloadFileRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| url | [string](#string) |  | http or https |
+| path | [string](#string) |  | Where the file is written, its folder made if needed; a file there is replaced, and a partial one is removed when the download fails. |
+| user_agent | [string](#string) |  |  |
+| github_proxy | [string](#string) |  | as in FetchUrlRequest |
+
+
+
+
+
+
+<a name="hcore-DownloadFileProgress"></a>
+
+### DownloadFileProgress
+The progress of a download; the last one has done set.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| received | [int64](#int64) |  |  |
+| total | [int64](#int64) |  | the size the server announced; -1 when it gave none |
+| done | [bool](#bool) |  |  |
+| error | [FetchUrlError](#hcore-FetchUrlError) |  | with done: why no way gave the file (see FetchUrlResponse.error and error_detail) |
+| error_detail | [string](#string) |  |  |
+| status_code | [int32](#int32) |  | with done: the HTTP status of the answer used; the file is written only for a 2xx |
+| via | [string](#string) |  | with done: how the file came, as FetchUrlResponse.via |
 
 
 
@@ -2324,7 +2367,8 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | EnsureAdminBgService | [EnsureAdminBgServiceRequest](#hcore-EnsureAdminBgServiceRequest) | [EnsureAdminBgServiceEvent](#hcore-EnsureAdminBgServiceEvent) stream | Windows/Linux: install/start admin_bgservice if needed and start the bg core until STARTED. |
 | ListCrashReports | [.hcommon.Empty](#hcommon-Empty) | [CrashReportList](#hcore-CrashReportList) | The crash reports in this core&#39;s working directory: the archived ones (crash_reports, oom_reports) and the live stderr files that hold a crash, newest last. |
 | ExportDiagnostics | [ExportDiagnosticsRequest](#hcore-ExportDiagnosticsRequest) | [ExportDiagnosticsResponse](#hcore-ExportDiagnosticsResponse) | A zip of this core&#39;s diagnostics: the crash, OOM and power reports, the stderr and core log files, the previous run&#39;s goroutines (a snapshot the core writes every minute while connected, kept aside at the next start), the running config with servers and secrets removed, and the files the request adds. Text is scrubbed of addresses, links and secrets. Returns the zip&#39;s path, and its bytes when the request asks for them (a core in another process, whose files the app cannot read). |
-| FetchUrl | [FetchUrlRequest](#hcore-FetchUrlRequest) | [FetchUrlResponse](#hcore-FetchUrlResponse) | Downloads a URL directly (not through the core&#39;s outbounds), with the TLS handshake of Chrome, so a server or a middlebox that drops other TLS clients still answers. The app tries it before its own download of a subscription. A failed download is a response with its error set, not a gRPC error. |
+| FetchUrl | [FetchUrlRequest](#hcore-FetchUrlRequest) | [FetchUrlResponse](#hcore-FetchUrlResponse) | Downloads a URL directly (not through the core&#39;s outbounds), with the TLS handshake of Chrome, so a server or a middlebox that drops other TLS clients still answers. Every download of the app goes through it. When the direct download gets no answer: for a URL on GitHub (often blocked), the same file on jsDelivr (cdn.jsdelivr.net/gh/&lt;user&gt;/&lt;repo&gt;@&lt;ref&gt;/&lt;path&gt;) with the TLS ClientHello fragmented, then github_proxy when it is set; for any other https URL, the same URL with the ClientHello fragmented. A failed download is a response with its error set, not a gRPC error. |
+| DownloadFile | [DownloadFileRequest](#hcore-DownloadFileRequest) | [DownloadFileProgress](#hcore-DownloadFileProgress) stream | Downloads a URL to a file, the ways FetchUrl tries, with no size limit, for large files such as an update of the app. Each way gives up after 30 s without data. Cancelling the call stops it. |
 | StartDeepSearch | [DeepSearchRequest](#hcore-DeepSearchRequest) | [.hcommon.Response](#hcommon-Response) | Starts a deep search on a proxy whose search for a way through gave up after its time (OutboundInfo.deep_search_available: WARP&#39;s endpoint scanner, Psiphon as the unblocker): no time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the user first. |
 | CheckServices | [ServiceCheckRequest](#hcore-ServiceCheckRequest) | [ServiceCheckReport](#hcore-ServiceCheckReport) stream | Checks, through one proxy, whether services such as ChatGPT, Netflix or Google Search work and in which region they place it. Runs only when asked, for one proxy at a time (a group: the proxy it uses now). The report comes again as each service answers, the last one with done. |
 | EncodifyEncode | [EncodifyEncodeRequest](#hcore-EncodifyEncodeRequest) | [EncodifyEncodeResponse](#hcore-EncodifyEncodeResponse) | encodify: write any text as Persian or English looking text, and back (method detected). |

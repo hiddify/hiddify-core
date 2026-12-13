@@ -503,6 +503,10 @@ message FetchUrlRequest {
   int32 timeout_ms = 3;
   // Sent with the request as they are, such as the device id (x-hwid) a panel limits devices by.
   repeated HttpHeader headers = 4;
+  // A GitHub proxy (a mirror that takes the whole GitHub URL after its own address,
+  // https://mirror.example/https://raw.githubusercontent.com/...); empty for none. The last way for
+  // a URL on GitHub, see FetchUrl.
+  string github_proxy = 5;
 }
 
 message HttpHeader {
@@ -542,6 +546,10 @@ message FetchUrlResponse {
   FetchUrlError error = 4;
   // the error in technical words, without the URL (it carries the user's token)
   string error_detail = 5;
+  // How the body came: "direct", "fragment" (directly, with the TLS ClientHello fragmented),
+  // "jsdelivr" or "github-proxy"; empty on an error. After more than one way, the error is that of
+  // the direct download and error_detail tells every way tried.
+  string via = 6;
 }
 
 message ServiceCheckRequest {
@@ -763,4 +771,30 @@ message RouteTestResponse {
   string outbound = 11; // the outbound the route chose; empty for a reject or a DNS hijack
   repeated string chain = 12; // the outbound, then what each group in it selects now
   string error = 13; // why such a connection would fail (rejected, no such outbound), or why the test could not run
+}
+
+message DownloadFileRequest {
+  // http or https
+  string url = 1;
+  // Where the file is written, its folder made if needed; a file there is replaced, and a partial
+  // one is removed when the download fails.
+  string path = 2;
+  string user_agent = 3;
+  // as in FetchUrlRequest
+  string github_proxy = 4;
+}
+
+// The progress of a download; the last one has done set.
+message DownloadFileProgress {
+  int64 received = 1;
+  // the size the server announced; -1 when it gave none
+  int64 total = 2;
+  bool done = 3;
+  // with done: why no way gave the file (see FetchUrlResponse.error and error_detail)
+  FetchUrlError error = 4;
+  string error_detail = 5;
+  // with done: the HTTP status of the answer used; the file is written only for a 2xx
+  int32 status_code = 6;
+  // with done: how the file came, as FetchUrlResponse.via
+  string via = 7;
 }
