@@ -148,6 +148,8 @@ message OutboundInfo {
   repeated ServerUpgrade needs_upgrade = 30; // the compatibility paths it takes whose warning has started: its server needs an upgrade before they are removed
   int64 last_use = 31; // when the user last picked it in a selector (SelectOutbound), in this run or an earlier one, in Unix milliseconds; 0 never. Kept by what it connects to, like its speeds, until ClearUsedMarks; a group never has one
   optional IpInfo server_ipinfo = 32; // where its server is, the address it connects to: its entry; ipinfo is its exit. Unset until looked up, and for a group or a proxy without a single server
+  bool upload_queued = 33; // an upload test of it waits for its turn: for a free slot (a few run at once) or for its download test to end; upload_testing once it runs
+  bool download_queued = 34; // a download test of it waits for its turn, as upload_queued
 }
 
 // ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because

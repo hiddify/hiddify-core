@@ -997,6 +997,8 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | needs_upgrade | [ServerUpgrade](#hcore-ServerUpgrade) | repeated | the compatibility paths it takes whose warning has started: its server needs an upgrade before they are removed |
 | last_use | [int64](#int64) |  | when the user last picked it in a selector (SelectOutbound), in this run or an earlier one, in Unix milliseconds; 0 never. Kept by what it connects to, like its speeds, until ClearUsedMarks; a group never has one |
 | server_ipinfo | [IpInfo](#hcore-IpInfo) | optional | where its server is, the address it connects to: its entry; ipinfo is its exit. Unset until looked up, and for a group or a proxy without a single server |
+| upload_queued | [bool](#bool) |  | an upload test of it waits for its turn: for a free slot (a few run at once) or for its download test to end; upload_testing once it runs |
+| download_queued | [bool](#bool) |  | a download test of it waits for its turn, as upload_queued |
 
 
 
