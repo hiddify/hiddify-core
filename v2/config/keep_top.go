@@ -337,5 +337,43 @@ func ruleKeepTopGroups(options *option.Options, count int) []option.KeepTopGroup
 	for _, group := range ruleProxyGroups(options) {
 		groups = append(groups, option.KeepTopGroupOptions{Outbounds: group.members, Count: count})
 	}
+	// a filter that picked one proxy sends its rule straight to it (proxyOutbound): it stays in
+	// use as a group of its own; at rest it would go untested, and be opened only when the rule's
+	// first connection comes
+	lazy := map[string]bool{}
+	for _, out := range options.Outbounds {
+		if out.Lazy {
+			lazy[out.Tag] = true
+		}
+	}
+	for _, end := range options.Endpoints {
+		if end.Lazy {
+			lazy[end.Tag] = true
+		}
+	}
+	for _, tag := range ruleProxyTargets(options) {
+		if lazy[tag] {
+			groups = append(groups, option.KeepTopGroupOptions{Outbounds: []string{tag}, Count: 1})
+			delete(lazy, tag)
+		}
+	}
 	return groups
+}
+
+// ruleProxyTargets are the outbounds the route rules of a built config send their traffic to, in
+// order.
+func ruleProxyTargets(options *option.Options) []string {
+	if options.Route == nil {
+		return nil
+	}
+	var tags []string
+	for _, rule := range options.Route.Rules {
+		if rule.Type != C.RuleTypeDefault || rule.DefaultOptions.Action != C.RuleActionTypeRoute {
+			continue
+		}
+		if tag := rule.DefaultOptions.RouteOptions.Outbound; tag != "" && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
+		}
+	}
+	return tags
 }

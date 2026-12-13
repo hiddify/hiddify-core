@@ -7,6 +7,8 @@ Changelog
 
 New
 ~~~
+- A routing rule whose proxy filter matches only one proxy sends its traffic
+  straight to that proxy, without a group of one. [hiddify]
 - Psiphon: a protocol mode (auto, direct, CDN fronting, or Conduit in-proxy),
   a personal Conduit pairing ID that is now used, an obfuscated server list
   (OSL) URL, and beast mode (a deep search from the start) for the unblocker.

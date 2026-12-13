@@ -805,14 +805,12 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 				},
 			})
 		}
-		// the main proxy, and each proxy filter's group the app's rules send to: ipv6_unavailable_via
-		// judges by where the later rules route the connection, so one rule per group covers all
-		// the rules that use it
+		// the main proxy, and each proxy filter's group or proxy the app's rules send to:
+		// ipv6_unavailable_via judges by where the later rules route the connection, so one rule
+		// per target covers all the rules that use it
 		ipv6Via := []string{ipv6ByOutbound(hopt, OutboundMainDetour)}
 		if ipv6ForClients(hopt.IPv6Mode) {
-			for _, group := range ruleProxyGroups(&option.Options{Outbounds: appRules.outbounds}) {
-				ipv6Via = append(ipv6Via, group.tag)
-			}
+			ipv6Via = append(ipv6Via, appRules.proxyTargets...)
 		}
 		for _, via := range ipv6Via {
 			routeRules = append(routeRules, option.Rule{
