@@ -11,22 +11,28 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// ownLine keeps the core's own lines out of the sing-box platform writer: Log publishes them
+// itself, and the platform writer (LogInterface.WriteMessage) would publish each a second time,
+// as a sing-box line.
+var ownLine = log.ContextWithoutPlatformWriters(context.Background())
+
 func logLevel(level LogLevel, msg string) {
+	logger := log.StdLogger()
 	switch level {
 	case LogLevel_FATAL:
-		log.Error(msg)
+		logger.ErrorContext(ownLine, msg)
 	case LogLevel_TRACE:
-		log.Trace(msg)
+		logger.TraceContext(ownLine, msg)
 	case LogLevel_DEBUG:
-		log.Debug(msg)
+		logger.DebugContext(ownLine, msg)
 	case LogLevel_INFO:
-		log.Info(msg)
+		logger.InfoContext(ownLine, msg)
 	case LogLevel_WARNING:
-		log.Warn(msg)
+		logger.WarnContext(ownLine, msg)
 	case LogLevel_ERROR:
-		log.Error(msg)
+		logger.ErrorContext(ownLine, msg)
 	default:
-		log.Debug(msg)
+		logger.DebugContext(ownLine, msg)
 	}
 }
 func Log(level LogLevel, typ LogType, message ...any) {

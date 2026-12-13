@@ -2,13 +2,17 @@ package hcore
 
 import (
 	"os"
+	"strings"
 
 	"github.com/hiddify/hiddify-core/v2/service_manager"
 	daemon "github.com/sagernet/sing-box/daemon"
 	"github.com/sagernet/sing-box/log"
 )
 
-var _ log.PlatformWriter = (*LogInterface)(nil)
+var (
+	_ log.PlatformWriter        = (*LogInterface)(nil)
+	_ daemon.LevelMessageWriter = (*LogInterface)(nil)
+)
 
 // var (
 // 	// _ platform.Interface = (*DesktopPlatformInterface)(nil)
@@ -39,16 +43,28 @@ func (h *LogInterface) ConnectSSHAgent() (int32, error) {
 	return 0, os.ErrInvalid
 }
 
+// WriteDebugMessage is the daemon's way for a handler without WriteMessage; this one has it, so
+// the daemon calls WriteMessage instead.
 func (h *LogInterface) WriteDebugMessage(message string) {
 	h.WriteMessage(log.LevelDebug, message)
 }
+
+// WriteMessage takes every line of sing-box, at every level, with its level. publishLog drops
+// the lines below the core's level, so the app gets them as it gets the core's own lines.
 func (h *LogInterface) WriteMessage(level log.Level, message string) {
 	// Must not call Log: it writes to the sing-box logger, whose platform
-	// writer calls back here in debug mode, recursing forever.
-	publishLog(convertLogLevel(level), LogType_SERVICE, message)
+	// writer calls back here, recursing forever.
+	coreLevel := convertLogLevel(level)
+	if coreLevel < LogLevel(static.logLevel.Load()) {
+		return // every trace line of a busy connection passes here: not worth a copy
+	}
+	publishLog(coreLevel, LogType_SINGBOX, withoutColors(message))
 }
+
 func convertLogLevel(level log.Level) LogLevel {
 	switch level {
+	case log.LevelTrace:
+		return LogLevel_TRACE
 	case log.LevelDebug:
 		return LogLevel_DEBUG
 	case log.LevelInfo:
@@ -57,10 +73,34 @@ func convertLogLevel(level log.Level) LogLevel {
 		return LogLevel_WARNING
 	case log.LevelError:
 		return LogLevel_ERROR
-	case log.LevelFatal:
+	case log.LevelFatal, log.LevelPanic:
 		return LogLevel_FATAL
 	}
-	return LogLevel(log.LevelDebug)
+	return LogLevel_DEBUG
+}
+
+// withoutColors removes the terminal colour codes (ESC [ ... m) sing-box puts around the level
+// label of a platform line: the app shows plain text, and gets the level on its own.
+func withoutColors(message string) string {
+	if strings.IndexByte(message, 0x1b) < 0 {
+		return message
+	}
+	var b strings.Builder
+	b.Grow(len(message))
+	for i := 0; i < len(message); i++ {
+		if message[i] == 0x1b && i+1 < len(message) && message[i+1] == '[' {
+			j := i + 2
+			for j < len(message) && (message[j] == ';' || (message[j] >= '0' && message[j] <= '9')) {
+				j++
+			}
+			if j < len(message) && message[j] == 'm' {
+				i = j
+				continue
+			}
+		}
+		b.WriteByte(message[i])
+	}
+	return b.String()
 }
 
 // 	router          adapter.Router
