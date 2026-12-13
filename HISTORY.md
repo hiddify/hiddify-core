@@ -23,6 +23,13 @@ New
 - MASQUE over HTTP/3 can make its handshake through another outbound and
   then move the connection to the direct line (handshake_detour, Aether's
   handoff): the exit follows the detour, the traffic goes direct. [hiddify]
+- Aether's --handshake-via and --nat64 in links (#235): warp://, masque://
+  and aether:// links take handshake_via, a region such as DE (Psiphon
+  there) or a socks5:// or http:// proxy, for an exit in that country at
+  full speed. MASQUE in MASQUE goes through a public NAT64 too (an aether
+  mim link with nat64=GB, NL, FI or US): the exit is in the NAT64's
+  country. A handshake helper that the one-Psiphon rule drops follows the
+  Psiphon that is kept. [hiddify]
 - Psiphon takes Aether's ideas: protocol modes cdn and direct turn tactics
   off, a server entries file, a region that is no country code fails at
   load instead of never connecting, and a failed start tells why. The

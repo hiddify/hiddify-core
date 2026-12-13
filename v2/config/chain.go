@@ -692,11 +692,24 @@ func redirectRemovedPsiphon(outbounds []option.Outbound, endpoints []option.Endp
 		dialer.Detour = kept
 		wrapper.ReplaceDialerOptions(dialer)
 	}
+	// the MASQUE handshake_detour (a link's handshake_via) names its helper the same way; without
+	// a kept Psiphon the handshake goes direct, as a removed detour does
+	handshake := func(detour *string) {
+		if removed[*detour] {
+			*detour = kept
+		}
+	}
 	for i := range outbounds {
 		redirect(outbounds[i].Options)
+		if masque, ok := outbounds[i].Options.(*option.MASQUEOutboundOptions); ok {
+			handshake(&masque.HandshakeDetour)
+		}
 	}
 	for i := range endpoints {
 		redirect(endpoints[i].Options)
+		if warp, ok := endpoints[i].Options.(*option.WARPEndpointOptions); ok && warp.MASQUE != nil {
+			handshake(&warp.MASQUE.HandshakeDetour)
+		}
 	}
 }
 
