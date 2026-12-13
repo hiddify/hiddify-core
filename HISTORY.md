@@ -7,6 +7,11 @@ Changelog
 
 New
 ~~~
+- Windows VPN mode: the core warns in its log when IPv4 forwarding is on for
+  the adapter its own connections leave by (e.g. Routing and Remote Access),
+  which makes the VPN show connected while nothing gets through; the
+  diagnostics report (network.json) shows the adapter's forwarding and
+  weak-host switches too (#207). [hiddify]
 - Psiphon: a protocol mode (auto, direct, CDN fronting, or Conduit in-proxy),
   a personal Conduit pairing ID that is now used, an obfuscated server list
   (OSL) URL, and beast mode (a deep search from the start) for the unblocker.

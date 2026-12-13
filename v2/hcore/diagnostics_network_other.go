@@ -7,3 +7,9 @@ package hcore
 func systemInterfaces() any {
 	return nil
 }
+
+// interfaceEgressRouting is known only on Windows, the one system where forwarding on the egress
+// interface is known to break the binding of the core's dials.
+func interfaceEgressRouting(int) *egressRouting {
+	return nil
+}

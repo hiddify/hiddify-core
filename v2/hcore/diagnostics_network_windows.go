@@ -103,3 +103,27 @@ func systemInterfaces() any {
 func hasDefaultRoute(state *windowsIPFamily) bool {
 	return state != nil && state.DefaultRouteMetric != nil
 }
+
+// interfaceEgressRouting reads the routing switches of the interface with this index, or nil
+// when the system does not tell.
+func interfaceEgressRouting(index int) *egressRouting {
+	luid, err := winipcfg.LUIDFromIndex(uint32(index))
+	if err != nil {
+		return nil
+	}
+	row4, err4 := luid.IPInterface(windows.AF_INET)
+	row6, err6 := luid.IPInterface(windows.AF_INET6)
+	if err4 != nil && err6 != nil {
+		return nil
+	}
+	routing := &egressRouting{}
+	if err4 == nil {
+		routing.IPv4Forwarding = row4.ForwardingEnabled
+		routing.WeakHostSend = row4.WeakHostSend
+	}
+	if err6 == nil {
+		routing.IPv6Forwarding = row6.ForwardingEnabled
+		routing.WeakHostSend = routing.WeakHostSend || row6.WeakHostSend
+	}
+	return routing
+}
