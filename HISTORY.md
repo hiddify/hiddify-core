@@ -9,6 +9,10 @@ New
 ~~~
 - A routing rule whose proxy filter matches only one proxy sends its traffic
   straight to that proxy, without a group of one. [hiddify]
+- app-proxy-port and app-proxy-secret: in VPN mode, a port on loopback for the
+  app itself that always asks for its secret, so the Android app (outside its
+  own VPN) runs the leak test through the core without opening the local
+  proxy to other apps. [hiddify]
 - Psiphon: a protocol mode (auto, direct, CDN fronting, or Conduit in-proxy),
   a personal Conduit pairing ID that is now used, an obfuscated server list
   (OSL) URL, and beast mode (a deep search from the start) for the unblocker.
