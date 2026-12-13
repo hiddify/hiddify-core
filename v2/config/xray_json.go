@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/xtls/libxray/share"
@@ -14,6 +15,10 @@ import (
 // link for each proxy outbound and ray2sing reads it like any other link.
 
 var xrayShareProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "socks": true, "hysteria": true}
+
+// The outbounds a serverless config may have: none of them reaches a server. "direct" and "block" are Xray's
+// aliases of freedom and blackhole.
+var xrayServerlessProtocols = map[string]bool{"freedom": true, "direct": true, "blackhole": true, "block": true, "dns": true, "loopback": true}
 var genericXrayTag = regexp.MustCompile("^proxy(-[0-9]+)?$")
 
 // xrayJSONShareLinks returns the share links of parsed (decoded JSON), and whether it is Xray JSON.
@@ -59,6 +64,17 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 				proxies = append(proxies, outbound)
 			}
 		}
+		if len(proxies) == 0 {
+			if link := xrayServerlessLink(config); link != "" {
+				remarks, _ := config["remarks"].(string)
+				item := candidate{link: link, title: strings.TrimSpace(remarks)}
+				if item.title != "" {
+					connection, _, _ := strings.Cut(link, "#")
+					named[connection] = true
+				}
+				candidates = append(candidates, item)
+			}
+		}
 		for _, outbound := range proxies {
 			link := xrayOutboundShareLink(outbound)
 			if link == "" {
@@ -97,6 +113,196 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 		}
 	}
 	return strings.Join(links, "\n"), isXray && len(links) > 0
+}
+
+// xrayServerlessLink reads a serverless Xray config, one with no proxy (patterniha's Serverless-for-Iran, for one):
+// its routing sends traffic to direct (freedom) outbounds whose finalmask and dialMode hide the TLS handshake from
+// the filter. It returns a direct:// link with the tcp masks and dialMode of the outbound that carries the config's
+// TLS traffic and the udp masks of the one that carries its UDP, or "" when they mask nothing (a plain direct
+// connection is not a serverless config). Rules for some domains or IPs, DNS and Xray-only dialer options
+// (redirect, happyEyeballs) are left out; Hiddify's own routing settings stand in for them. A
+// sockopt.fallback (patterniha's Xray-core: try the connection unmasked, then through another outbound when the
+// server does not answer) is followed to the masked outbound, which Hiddify always uses.
+func xrayServerlessLink(config map[string]any) string {
+	direct := map[string]map[string]any{} // by tag; an untagged outbound is reached by no rule
+	var first map[string]any              // Xray's default outbound, for traffic no rule matches
+	outbounds, _ := config["outbounds"].([]any)
+	for i, item := range outbounds {
+		outbound, _ := item.(map[string]any)
+		protocol, _ := outbound["protocol"].(string)
+		if !xrayServerlessProtocols[protocol] {
+			return "" // a server (WireGuard, Hysteria2, ...) that libxray writes no link for: not serverless
+		}
+		if protocol != "freedom" && protocol != "direct" {
+			continue
+		}
+		if i == 0 {
+			first = outbound
+		}
+		if tag, _ := outbound["tag"].(string); tag != "" {
+			direct[tag] = outbound
+		}
+	}
+	tcpOutbound := first
+	if tag, ok := xrayRoutedTag(config, "tcp", "tls", direct); ok {
+		tcpOutbound = direct[tag]
+	}
+	tcpOutbound = xrayFollowFallback(direct, tcpOutbound)
+	udpOutbound := tcpOutbound
+	if tag, ok := xrayRoutedTag(config, "udp", "quic", direct); ok {
+		udpOutbound = xrayFollowFallback(direct, direct[tag])
+	}
+	finalMask := map[string]any{}
+	if masks := xrayFinalMask(tcpOutbound)["tcp"]; masks != nil {
+		finalMask["tcp"] = masks
+	}
+	if masks := xrayFinalMask(udpOutbound)["udp"]; masks != nil {
+		finalMask["udp"] = masks
+	}
+	link := "direct://"
+	if len(finalMask) > 0 {
+		content, err := json.Marshal(finalMask)
+		if err != nil {
+			return ""
+		}
+		link = withQuery(link, "fm", string(content))
+	}
+	link = withDialMode(link, tcpOutbound)
+	if link == "direct://" {
+		return ""
+	}
+	name, _ := tcpOutbound["tag"].(string)
+	if name != "" {
+		link += "#" + (&url.URL{Fragment: name}).EscapedFragment()
+	}
+	return link
+}
+
+// xrayRoutedTag returns the direct outbound that the first routing rule for any traffic of network takes: a rule
+// with no domain, inbound, source or user condition, whose ip (if any) is all addresses, whose port (if any)
+// includes 443 and whose protocol (if any) includes protocol. Rules for other outbounds (block, a balancer) are
+// skipped, as they carry no traffic to mask.
+func xrayRoutedTag(config map[string]any, network string, protocol string, direct map[string]map[string]any) (string, bool) {
+	routing, _ := config["routing"].(map[string]any)
+	rules, _ := routing["rules"].([]any)
+	for _, item := range rules {
+		rule, _ := item.(map[string]any)
+		tag, _ := rule["outboundTag"].(string)
+		if _, ok := direct[tag]; !ok {
+			continue
+		}
+		specific := false
+		for _, key := range []string{"domain", "domains", "inboundTag", "source", "sourceIP", "sourcePort", "localIP", "localPort", "user", "attrs", "process", "vlessRoute"} {
+			if rule[key] != nil {
+				specific = true
+			}
+		}
+		if specific {
+			continue
+		}
+		if value, ok := rule["network"]; ok && !xrayAnyOrHas(xrayStrings(value), network) {
+			continue
+		}
+		if value, ok := rule["protocol"]; ok && !xrayListHas(xrayStrings(value), protocol) {
+			continue
+		}
+		if value, ok := rule["ip"]; ok {
+			ips := xrayStrings(value)
+			if !xrayListHas(ips, "0.0.0.0/0") && !xrayListHas(ips, "::/0") {
+				continue
+			}
+		}
+		if value, ok := rule["port"]; ok && !xrayPortsInclude(value, 443) {
+			continue
+		}
+		return tag, true
+	}
+	return "", false
+}
+
+// xrayFollowFallback returns the direct outbound that outbound's sockopt.fallback dials when the server does not
+// answer, followed until an outbound has none; outbound itself when it has none.
+func xrayFollowFallback(direct map[string]map[string]any, outbound map[string]any) map[string]any {
+	tag, _ := outbound["tag"].(string)
+	for seen := map[string]bool{tag: true}; ; {
+		stream, _ := outbound["streamSettings"].(map[string]any)
+		sockopt, _ := stream["sockopt"].(map[string]any)
+		fallback, _ := sockopt["fallback"].(map[string]any)
+		next, _ := fallback["noResponseFallbackDialerProxy"].(string)
+		target, ok := direct[next]
+		if next == "" || !ok || seen[next] {
+			return outbound
+		}
+		seen[next] = true
+		outbound = target
+	}
+}
+
+func xrayFinalMask(outbound map[string]any) map[string]any {
+	stream, _ := outbound["streamSettings"].(map[string]any)
+	finalMask, _ := stream["finalmask"].(map[string]any)
+	return finalMask
+}
+
+func xrayStrings(value any) []string {
+	switch value := value.(type) {
+	case string:
+		return strings.Split(value, ",")
+	case []any:
+		var list []string
+		for _, item := range value {
+			if text, ok := item.(string); ok {
+				list = append(list, text)
+			}
+		}
+		return list
+	}
+	return nil
+}
+
+// xrayAnyOrHas reports whether an Xray list condition (a comma-separated string or a JSON array) is empty, which
+// matches anything, or has want.
+func xrayAnyOrHas(list []string, want string) bool {
+	for _, item := range list {
+		if strings.TrimSpace(item) != "" {
+			return xrayListHas(list, want)
+		}
+	}
+	return true
+}
+
+func xrayListHas(list []string, want string) bool {
+	for _, item := range list {
+		if strings.EqualFold(strings.TrimSpace(item), want) {
+			return true
+		}
+	}
+	return false
+}
+
+// xrayPortsInclude reports whether an Xray port condition ("443", "443,8443", "1000-2000", or a number) has port.
+func xrayPortsInclude(value any, port int) bool {
+	if number, ok := value.(float64); ok {
+		return int(number) == port
+	}
+	text, _ := value.(string)
+	for _, part := range strings.Split(text, ",") {
+		low, high, isRange := strings.Cut(strings.TrimSpace(part), "-")
+		from, err := strconv.Atoi(strings.TrimSpace(low))
+		if err != nil {
+			continue
+		}
+		to := from
+		if isRange {
+			if to, err = strconv.Atoi(strings.TrimSpace(high)); err != nil {
+				continue
+			}
+		}
+		if from <= port && port <= to {
+			return true
+		}
+	}
+	return false
 }
 
 // xrayAggregateConfig reports whether config balances its proxies (an "Automatic" config): its remarks name the
