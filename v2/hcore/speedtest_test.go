@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -90,39 +91,39 @@ func TestSpeedResultsOutliveTheRunUntilCleared(t *testing.T) {
 	})
 
 	speedTests.Lock()
-	setSpeedLocked(upload, "a", false, 1000)
-	setSpeedLocked(download, "a", false, -1)
+	setSpeedLocked(upload, "a", 1000)
+	setSpeedLocked(download, "a", -1)
 	speedTests.Unlock()
-	if speed, _, cached := speedInfo(upload, "a"); speed != 1000 || cached {
+	if speed, _, _, cached := speedInfo(upload, "a"); speed != 1000 || cached {
 		t.Fatalf("this run's speed = %d, cached %v", speed, cached)
 	}
 
 	// the core stops: the speeds stay, as from an earlier run
 	cacheSpeedTests()
-	if speed, _, cached := speedInfo(upload, "a"); speed != 1000 || !cached {
+	if speed, _, _, cached := speedInfo(upload, "a"); speed != 1000 || !cached {
 		t.Fatalf("after the stop: %d, cached %v", speed, cached)
 	}
 
 	// the app starts again: they are read back, as from an earlier run
 	reset()
-	if speed, _, cached := speedInfo(download, "a"); speed != -1 || !cached {
+	if speed, _, _, cached := speedInfo(download, "a"); speed != -1 || !cached {
 		t.Fatalf("after a restart: %d, cached %v", speed, cached)
 	}
 
 	// a new test makes it this run's again
 	speedTests.Lock()
-	setSpeedLocked(upload, "a", false, 2000)
+	setSpeedLocked(upload, "a", 2000)
 	speedTests.Unlock()
-	if speed, _, cached := speedInfo(upload, "a"); speed != 2000 || cached {
+	if speed, _, _, cached := speedInfo(upload, "a"); speed != 2000 || cached {
 		t.Fatalf("after a new test: %d, cached %v", speed, cached)
 	}
 
 	clearSpeedTests()
-	if speed, _, _ := speedInfo(upload, "a"); speed != 0 {
+	if speed, _, _, _ := speedInfo(upload, "a"); speed != 0 {
 		t.Fatalf("after clearing: %d", speed)
 	}
 	reset()
-	if speed, _, _ := speedInfo(download, "a"); speed != 0 {
+	if speed, _, _, _ := speedInfo(download, "a"); speed != 0 {
 		t.Fatalf("a cleared speed came back after a restart: %d", speed)
 	}
 }
@@ -194,14 +195,14 @@ func TestSpeedResultsAreOfTheProxyNotItsName(t *testing.T) {
 		}}}}
 	}
 	speedOf := func() (int64, bool) {
-		speed, _, cached := speedInfo(download, speedKey("name § 1"))
+		speed, _, _, cached := speedInfo(download, speedKey("name § 1"))
 		return speed, cached
 	}
 
 	rememberProxyIdentities(profile("a.example"))
 	keyOfA := speedKey("name § 1")
 	speedTests.Lock()
-	setSpeedLocked(download, keyOfA, false, 1000)
+	setSpeedLocked(download, keyOfA, 1000)
 	speedTests.Unlock()
 
 	// the other profile: its proxy of the same name was never tested
@@ -231,7 +232,130 @@ func TestSpeedResultsAreOfTheProxyNotItsName(t *testing.T) {
 	rememberProxyIdentities(profile("b.example"))
 	speed, _ = speedOf()
 	require.Zero(t, speed, "a speed kept by tag alone was read")
-	speed, _, _ = speedInfo(download, "name § 1")
+	speed, _, _, _ = speedInfo(download, "name § 1")
 	require.Zero(t, speed, "a speed kept by tag alone was read")
 	require.FileExists(t, filepath.Join(sWorkingPath, "data", "speed_tests.json"))
+}
+
+// Only speedTestParallel tests are testing at once; the others are queued until their turn, so
+// the app can tell the one measured now from the ones waiting (hiddify-app #2544).
+func TestSpeedTestsAreQueuedUntilTheyRun(t *testing.T) {
+	saved := sWorkingPath
+	sWorkingPath = ""
+	reset := func() {
+		speedTests.Lock()
+		speedTests.results, speedTests.loaded = [2]speedResults{}, true
+		speedTests.Unlock()
+	}
+	reset()
+	t.Cleanup(func() {
+		sWorkingPath = saved
+		reset()
+	})
+
+	keys := []string{"q1", "q2", "q3", "q4", "q5"}
+	var queued []queuedSpeedTest
+	speedTests.Lock()
+	for _, key := range keys {
+		queueTestLocked(upload, key)
+		queued = append(queued, queuedSpeedTest{key: key})
+	}
+	speedTests.Unlock()
+	count := func() (testing, waiting int) {
+		for _, key := range keys {
+			_, isTesting, isQueued, _ := speedInfo(upload, key)
+			if isTesting && isQueued {
+				t.Fatalf("%s is both testing and queued", key)
+			}
+			if isTesting {
+				testing++
+			}
+			if isQueued {
+				waiting++
+			}
+		}
+		return
+	}
+	if testing, waiting := count(); testing != 0 || waiting != len(keys) {
+		t.Fatalf("before the run: testing %d, queued %d", testing, waiting)
+	}
+
+	running := make(chan struct{}, len(keys))
+	finish := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		runSpeedTests(context.Background(), upload, queued, func(ctx context.Context, _ adapter.Outbound) (int64, error) {
+			running <- struct{}{}
+			<-finish
+			return 1000, nil
+		})
+		close(done)
+	}()
+	for range speedTestParallel {
+		<-running
+	}
+	if testing, waiting := count(); testing != speedTestParallel || waiting != len(keys)-speedTestParallel {
+		t.Fatalf("while %d run: testing %d, queued %d", speedTestParallel, testing, waiting)
+	}
+	close(finish)
+	<-done
+	if testing, waiting := count(); testing != 0 || waiting != 0 {
+		t.Fatalf("after the run: testing %d, queued %d", testing, waiting)
+	}
+	for _, key := range keys {
+		if speed, _, _, _ := speedInfo(upload, key); speed != 1000 {
+			t.Fatalf("%s: speed %d", key, speed)
+		}
+	}
+}
+
+// The core stops while tests wait: none of them stays queued, and none starts.
+func TestSpeedTestsQueuedWhenTheCoreStopsEnd(t *testing.T) {
+	saved := sWorkingPath
+	sWorkingPath = ""
+	reset := func() {
+		speedTests.Lock()
+		speedTests.results, speedTests.loaded = [2]speedResults{}, true
+		speedTests.Unlock()
+	}
+	reset()
+	t.Cleanup(func() {
+		sWorkingPath = saved
+		reset()
+	})
+
+	keys := []string{"s1", "s2", "s3", "s4", "s5"}
+	var queued []queuedSpeedTest
+	speedTests.Lock()
+	for _, key := range keys {
+		queueTestLocked(download, key)
+		queued = append(queued, queuedSpeedTest{key: key})
+	}
+	speedTests.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	var started atomic.Int32
+	running := make(chan struct{}, len(keys))
+	done := make(chan struct{})
+	go func() {
+		runSpeedTests(ctx, download, queued, func(ctx context.Context, _ adapter.Outbound) (int64, error) {
+			started.Add(1)
+			running <- struct{}{}
+			<-ctx.Done()
+			return 0, ctx.Err()
+		})
+		close(done)
+	}()
+	for range speedTestParallel {
+		<-running
+	}
+	cancel()
+	<-done
+	if n := started.Load(); n != speedTestParallel {
+		t.Fatalf("%d tests started after the stop", n-speedTestParallel)
+	}
+	for _, key := range keys {
+		if speed, testing, isQueued, _ := speedInfo(download, key); testing || isQueued || speed != 0 {
+			t.Fatalf("%s: speed %d, testing %v, queued %v", key, speed, testing, isQueued)
+		}
+	}
 }

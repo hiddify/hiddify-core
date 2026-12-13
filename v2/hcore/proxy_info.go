@@ -244,8 +244,8 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	}
 	out.Error = redactProtected(out.Error) // an encrypted profile's servers are not told in errors
 	key := speedKey(h.speedTestTagOf(detour))
-	out.UploadSpeed, out.UploadTesting, out.UploadSpeedCached = speedInfo(upload, key)
-	out.DownloadSpeed, out.DownloadTesting, out.DownloadSpeedCached = speedInfo(download, key)
+	out.UploadSpeed, out.UploadTesting, out.UploadQueued, out.UploadSpeedCached = speedInfo(upload, key)
+	out.DownloadSpeed, out.DownloadTesting, out.DownloadQueued, out.DownloadSpeedCached = speedInfo(download, key)
 	// when the user last picked it; a group, an automatic mode or a list, never has one
 	if !out.IsGroup {
 		out.LastUse = lastUse(speedKey(out.Tag))
