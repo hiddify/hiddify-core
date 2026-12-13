@@ -456,9 +456,59 @@ func (h *HiddifyInstance) speedTestTagOf(outbound adapter.Outbound) string {
 	return outbound.Tag()
 }
 
+// A download is timed past its start: a new connection (each test's own, and the proxy's under
+// it) begins slow and speeds up over some round trips. With a few megabytes over a distant proxy
+// that start was much of the time, and it differed from one run to the next. The clock starts
+// once speedWarmupShare of the bytes came, or speedWarmupTime passed since the first byte,
+// whichever is first; only the rest is measured.
+const (
+	speedWarmupShare = 4 // a quarter
+	speedWarmupTime  = time.Second
+)
+
+// downloadRate reads body to its end and returns its bytes a second past the start. first is when
+// its first byte came. When too little came after the start (an answer shorter than asked), the
+// whole answer is measured, from first.
+func downloadRate(body io.Reader, size int64, first time.Time, now func() time.Time) (int64, error) {
+	if first.IsZero() {
+		return 0, E.New("no timing")
+	}
+	buffer := make([]byte, 32<<10)
+	warmup := size / speedWarmupShare
+	var moved, warm int64
+	var warmed time.Time
+	for {
+		n, err := body.Read(buffer)
+		if n > 0 {
+			moved += int64(n)
+			if warmed.IsZero() {
+				if at := now(); moved >= warmup || at.Sub(first) >= speedWarmupTime {
+					warmed, warm = at, moved
+				}
+			}
+		}
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	end := now()
+	from, counted := first, moved
+	if !warmed.IsZero() && end.After(warmed) && moved-warm >= moved/2 {
+		from, counted = warmed, moved-warm
+	}
+	elapsed := end.Sub(from)
+	if elapsed <= 0 || counted <= 0 {
+		return 0, E.New("no timing")
+	}
+	return int64(float64(counted) / elapsed.Seconds()), nil
+}
+
 // measureSpeed moves size bytes through out in direction d and returns bytes a second. An upload
 // is timed from the request's headers to the server's answer, which comes once it has them all; a
-// download from the first byte of the answer to its last.
+// download by downloadRate, past its slow start.
 func measureSpeed(ctx context.Context, d direction, out adapter.Outbound, size int64) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, speedTestTimeout+time.Duration(size/speedTestSlowest)*time.Second)
 	defer cancel()
@@ -500,20 +550,13 @@ func measureSpeed(ctx context.Context, d direction, out adapter.Outbound, size i
 	if response.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("speed test answered %s", response.Status)
 	}
-	moved := size
-	if d == upload {
-		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
-	} else {
-		// the download runs from the answer's first byte to its last
-		start = end
-		if moved, err = io.Copy(io.Discard, response.Body); err != nil {
-			return 0, err
-		}
-		end = time.Now()
+	if d == download {
+		return downloadRate(response.Body, size, end, time.Now)
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
 	elapsed := end.Sub(start)
-	if start.IsZero() || end.IsZero() || elapsed <= 0 || moved <= 0 {
+	if start.IsZero() || end.IsZero() || elapsed <= 0 || size <= 0 {
 		return 0, E.New("no timing")
 	}
-	return int64(float64(moved) / elapsed.Seconds()), nil
+	return int64(float64(size) / elapsed.Seconds()), nil
 }

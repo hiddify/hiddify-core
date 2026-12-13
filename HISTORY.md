@@ -131,6 +131,10 @@ New
 
 Fix
 ~~~
+- The download speed test no longer counts the slow start of its new
+  connection: the clock starts after the first quarter of the bytes or the
+  first second, so the first run gives the same speed as the next ones
+  (hiddify-app#2868). [hiddify]
 - A deep search starts again while the VPN runs in the admin service or the
   macOS tunnel: their control API refused it ("method not allowed on the
   tunnel control service"). [hiddify]
