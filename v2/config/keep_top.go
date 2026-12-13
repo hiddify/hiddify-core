@@ -159,13 +159,14 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		end.Lazy = true
 	}
 	options.Experimental.Monitoring.KeepTop = &option.KeepTopOptions{
-		Count:     max(count, 0),
-		Answering: answering,
-		Countries: countries,
-		Batch:     hopt.KeepTopBatch,
-		Quick:     hopt.KeepTopQuick,
-		Pinned:    hopt.KeepTopPinned,
-		Groups:    ruleKeepTopGroups(options, count),
+		Count:      max(count, 0),
+		Answering:  answering,
+		Countries:  countries,
+		Batch:      hopt.KeepTopBatch,
+		Quick:      hopt.KeepTopQuick,
+		FirstFound: hopt.KeepTopFirstFound,
+		Pinned:     hopt.KeepTopPinned,
+		Groups:     ruleKeepTopGroups(options, count),
 		// every hour the ones at rest are looked at again: a proxy that got faster, a new one, or
 		// one that failed once, takes the place of the slowest kept one; without it they rested
 		// for as long as the kept ones answered, a day for one that failed once
