@@ -39,6 +39,68 @@ var FakeIPRanges = []netip.Prefix{
 	netip.MustParsePrefix("fc00::/18"),
 }
 
+// remoteViaProfileServers are the DoH servers the remote DNS group always ends with, through the
+// profile alone (see setDns).
+var remoteViaProfileServers = []struct{ name, address string }{
+	{"google", "https://8.8.8.8/dns-query"},
+	{"rethinkdns", "https://sky.rethinkdns.com/dns-query"},
+	{"cloudflare", "https://1.1.1.1/dns-query"},
+}
+
+// remoteDNSRouteRule sends every connection to a server of the remote DNS group through the main
+// proxy, ahead of the routing rules. The core's own queries already go through the proxy (each
+// server's detour), but a connection to one of these servers that reaches the router (an app's
+// DoT or DoH to 8.8.8.8, or a lookup of dns.google that an IP rule-set then matches) was routed
+// by the user's rules: 8.8.8.8 counted as a Google service and went direct, outside the tunnel,
+// where it is filtered. A remote DNS server is never reached directly. Private, loopback and
+// link-local addresses are left to the other rules, so a resolver on the LAN stays reachable.
+func remoteDNSRouteRule(opt *HiddifyOptions, detour string) (option.Rule, bool) {
+	addresses := dnsGroupAddresses(opt.RemoteDnsAddress)
+	for _, server := range remoteViaProfileServers {
+		addresses = append(addresses, server.address)
+	}
+	var ips, domains []string
+	for _, address := range addresses {
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		host := u.Hostname()
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			if !slices.Contains(domains, host) {
+				domains = append(domains, host)
+			}
+			continue
+		}
+		ip = ip.Unmap()
+		if ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+			continue
+		}
+		for _, a := range []string{ip.String(), resolverIPv6[ip.String()]} {
+			if a != "" && !slices.Contains(ips, a) {
+				ips = append(ips, a)
+			}
+		}
+	}
+	if len(ips) == 0 && len(domains) == 0 {
+		return option.Rule{}, false
+	}
+	return option.Rule{
+		Type: C.RuleTypeDefault,
+		DefaultOptions: option.DefaultRule{
+			RawDefaultRule: option.RawDefaultRule{
+				IPCIDR: prefixables(ips),
+				Domain: domains,
+			},
+			RuleAction: option.RuleAction{
+				Action:       C.RuleActionTypeRoute,
+				RouteOptions: option.RouteActionOptions{Outbound: detour},
+			},
+		},
+	}, true
+}
+
 func getDnsAddress(d string) string {
 	// the system resolver is no host: "udp://local" was a server named "local"
 	if d == C.DNSTypeLocal {
@@ -120,11 +182,7 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// RethinkDNS, given by name, is looked up the way it goes: through the profile, by Google's DoH
 	// at its address.
 	viaProfileResolver := DNSRemoteViaProfileTag + "-google"
-	for _, fallback := range []struct{ name, address string }{
-		{"google", "https://8.8.8.8/dns-query"},
-		{"rethinkdns", "https://sky.rethinkdns.com/dns-query"},
-		{"cloudflare", "https://1.1.1.1/dns-query"},
-	} {
+	for _, fallback := range remoteViaProfileServers {
 		server, err := getDNSServerOptions(DNSRemoteViaProfileTag+"-"+fallback.name, fallback.address, viaProfileResolver, OutboundSelectTag)
 		if err != nil {
 			return err

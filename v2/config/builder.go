@@ -865,6 +865,9 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			},
 		},
 	})
+	if rule, ok := remoteDNSRouteRule(hopt, OutboundMainDetour); ok {
+		routeRules = append(routeRules, rule)
+	}
 	userRulesAt := len(routeRules)
 	// {
 	// 	Type: C.RuleTypeDefault,
