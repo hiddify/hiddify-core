@@ -7,6 +7,11 @@ Changelog
 
 New
 ~~~
+- A serverless Xray config (one with no proxy, only direct outbounds with
+  finalmask masks, such as patterniha's Serverless-for-Iran) is read as
+  one masked direct proxy per config: the masks and dialMode of the
+  outbound its routing sends TLS to, after its no-response fallback, and
+  the udp masks of the one that carries UDP. [hiddify]
 - Tailscale is in every build again (hiddify-app#2839): a profile's tailscale
   endpoint joins the tailnet inside Hiddify's own VPN, so the Tailscale app is
   not needed beside it (Android allows one VPN). The tailnet's addresses
