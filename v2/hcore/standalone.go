@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/ioutil"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -80,6 +81,10 @@ func readAndBuildConfig(ctx context.Context, hiddifySettingPath string, configPa
 		// --router holds with a settings file too (the docker image's ROUTER_MODE, the OpenWrt mode)
 		if defaultConfig != nil && defaultConfig.RouterMode {
 			hiddifyconfig.RouterMode = true
+		}
+		// --web-port holds with a settings file too, so several cores run side by side
+		if defaultConfig != nil && defaultConfig.ClashApiPort != 0 {
+			hiddifyconfig.ClashApiPort = defaultConfig.ClashApiPort
 		}
 	}
 
@@ -161,6 +166,10 @@ func extractRefreshInterval(header http.Header, bodyStr string) (int, error) {
 	return 0, nil
 }
 
+// standaloneClashApiPort is the web UI's port when the settings give none (the docker image exposes it).
+const standaloneClashApiPort = 16756
+
+// buildStandaloneConfig builds the config of RunStandalone; the caller has set the core up.
 func buildStandaloneConfig(ctx context.Context, ropt *config.ReadOptions, hopts *config.HiddifyOptions) (string, error) {
 	finalconfig, err := config.ParseBuildConfig(ctx, hopts, ropt)
 	if err != nil {
@@ -173,27 +182,18 @@ func buildStandaloneConfig(ctx context.Context, ropt *config.ReadOptions, hopts 
 			ExternalUI: "webui",
 		},
 	}
-	// finalconfig.Experimental.ClashAPI.ExternalUI = "webui"
+	// the port of the settings (--web-port), so several cores can run side by side (hiddify-app#2625)
+	port := hopts.ClashApiPort
+	if port == 0 {
+		port = standaloneClashApiPort
+	}
+	host := "127.0.0.1"
 	if hopts.AllowConnectionFromLAN {
-		finalconfig.Experimental.ClashAPI.ExternalController = "0.0.0.0:16756"
-	} else {
-		finalconfig.Experimental.ClashAPI.ExternalController = "127.0.0.1:16756"
+		host = "0.0.0.0"
 	}
+	finalconfig.Experimental.ClashAPI.ExternalController = net.JoinHostPort(host, strconv.Itoa(int(port)))
 
-	fmt.Printf("Open http://localhost:6756/ui/?secret=%s in your browser\n", finalconfig.Experimental.ClashAPI.Secret)
-
-	if err := Setup(
-		&SetupRequest{
-			BasePath:          "./",
-			WorkingDir:        "./",
-			TempDir:           "./tmp",
-			FlutterStatusPort: 0,
-			Debug:             false,
-			Listen:            "127.0.0.1:17078",
-			Mode:              SetupMode_GRPC_NORMAL_INSECURE,
-		}, nil); err != nil {
-		return "", fmt.Errorf("failed to set up global configuration: %w", err)
-	}
+	fmt.Printf("Open http://localhost:%d/ui/?secret=%s in your browser\n", port, finalconfig.Experimental.ClashAPI.Secret)
 
 	configStr, err := finalconfig.MarshalJSONContext(ctx)
 	if err != nil {
