@@ -7,6 +7,9 @@ Changelog
 
 New
 ~~~
+- Speed tests: a proxy whose test waits for its turn is reported as queued
+  (OutboundInfo.upload_queued, download_queued), and as testing only while it
+  is measured, so the app tells the two apart (hiddify-app #2544). [hiddify]
 - Windows VPN mode: the core warns in its log when IPv4 forwarding is on for
   the adapter its own connections leave by (e.g. Routing and Remote Access),
   which makes the VPN show connected while nothing gets through; the
