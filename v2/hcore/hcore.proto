@@ -624,3 +624,72 @@ message ServiceCheckAddress {
   int32 risk_score = 17; // 0 to 100
   string source = 18; // who told: ipquery.io, or cloudflare.com, which tells only the country
 }
+
+// One check of NetworkCheck.
+enum NetworkCheckId {
+  // a plain HTTP request that the server answers with 204; another answer is a login page or a filter
+  NETWORK_CHECK_HTTP = 0;
+  // a name looked up with the device's own DNS servers, the way DNS tunnels reach their server
+  NETWORK_CHECK_SYSTEM_DNS = 1;
+  // a name looked up over UDP port 53 at public resolvers; an answer in 10.10.34.0/24 was injected
+  NETWORK_CHECK_UDP_DNS = 2;
+  // a TLS handshake, with the ClientHello of Chrome, to a few well known sites
+  NETWORK_CHECK_TLS = 3;
+  // a QUIC handshake (UDP) to a few well known sites
+  NETWORK_CHECK_QUIC = 4;
+  // a TCP connection to public IPv6 addresses
+  NETWORK_CHECK_IPV6 = 5;
+}
+
+enum NetworkCheckStatus {
+  NETWORK_CHECK_STATUS_CHECKING = 0;
+  // every target answered as it should
+  NETWORK_CHECK_STATUS_OK = 1;
+  // some targets answered as they should, or some answered in a wrong way (a login page, an
+  // injected DNS answer, a certificate that is not the site's)
+  NETWORK_CHECK_STATUS_PARTIAL = 2;
+  // no target answered
+  NETWORK_CHECK_STATUS_FAILED = 3;
+}
+
+// What NetworkCheck found can get out, from the checks that passed.
+enum NetworkSuggestion {
+  // the checks are still running
+  NETWORK_SUGGESTION_UNKNOWN = 0;
+  // TLS reaches every site: the network does not look filtered, any protocol should work
+  NETWORK_SUGGESTION_OPEN = 1;
+  // TLS reaches some sites: proxies over TLS (REALITY, a CDN, a fragmented ClientHello) should work
+  NETWORK_SUGGESTION_TLS = 2;
+  // no TLS, but QUIC passes: protocols over UDP (Hysteria2, TUIC, WireGuard, WARP) may work
+  NETWORK_SUGGESTION_UDP = 3;
+  // only DNS gets out: a DNS tunnel (DNSTT, MasterDNS, Soar) is what is left
+  NETWORK_SUGGESTION_DNS_TUNNEL = 4;
+  // plain HTTP gets a page of the network instead: sign in to the network (a hotel's Wi-Fi) first
+  NETWORK_SUGGESTION_CAPTIVE = 5;
+  // nothing got through: the device is offline, or the network blocks everything
+  NETWORK_SUGGESTION_OFFLINE = 6;
+  // plain HTTP passes but TLS and QUIC do not: proxies without TLS (VMess or VLESS over WebSocket
+  // or HTTP on port 80, maybe behind a CDN) may work
+  NETWORK_SUGGESTION_PLAIN = 7;
+}
+
+// One server a check tried.
+message NetworkCheckTarget {
+  string name = 1; // www.google.com, 1.1.1.1
+  // OK, PARTIAL (it answered in a wrong way) or FAILED; CHECKING until it answers
+  NetworkCheckStatus status = 2;
+  int64 duration_ms = 3;
+  string detail = 4; // in technical English: the error, or what was wrong with the answer
+}
+
+message NetworkCheckResult {
+  NetworkCheckId id = 1;
+  NetworkCheckStatus status = 2;
+  repeated NetworkCheckTarget targets = 3;
+}
+
+message NetworkCheckReport {
+  repeated NetworkCheckResult results = 1; // every check, in a fixed order, checking until it answers
+  bool done = 2;
+  NetworkSuggestion suggestion = 3; // UNKNOWN until done
+}
