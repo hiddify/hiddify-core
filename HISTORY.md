@@ -168,6 +168,9 @@ Fix
   that was not there failed ("The filter does not exist."), because the
   WFP result was read with the undefined upper half of its register, so
   the rule was never set or removed. [hiddify]
+- On Windows, the kill switch could block the core's own connections when
+  its installation path contained uppercase Cyrillic letters.
+  [GerardoGerardi]
 - An Xray JSON subscription names each proxy by the remarks of its own
   config, not by its tag ("proxy", "proxy-2"). A proxy that an aggregate
   config ("Automatic") lists under such a generic tag shows once, under the

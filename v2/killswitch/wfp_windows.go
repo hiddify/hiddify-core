@@ -32,6 +32,9 @@ var (
 	procFwpmFilterGetByKey0      = fwpuclnt.NewProc("FwpmFilterGetByKey0")
 	procFwpmFreeMemory0          = fwpuclnt.NewProc("FwpmFreeMemory0")
 	procFwpmGetAppIdFromFileName = fwpuclnt.NewProc("FwpmGetAppIdFromFileName0")
+
+	ntdll                      = windows.NewLazySystemDLL("ntdll.dll")
+	procRtlDowncaseUnicodeChar = ntdll.NewProc("RtlDowncaseUnicodeChar")
 )
 
 // fwpCall calls a WFP function, whose result is a Win32 error code.
@@ -95,6 +98,10 @@ func (wfpBackend) engage(options Options, _ *State) error {
 		return fmt.Errorf("the application ID of %s: %w", executable, err)
 	}
 	defer fwpCall(procFwpmFreeMemory0, uintptr(unsafe.Pointer(&appID)))
+	appIDs := []*fwpByteBlob{appID}
+	if lower := lowercaseAppID(appID); lower != nil {
+		appIDs = append(appIDs, lower)
+	}
 	engine, err := openEngine()
 	if err != nil {
 		return err
@@ -109,7 +116,7 @@ func (wfpBackend) engage(options Options, _ *State) error {
 			return err
 		}
 		for index, filter := range filters {
-			if err := addFilter(engine, index, filter, appID); err != nil {
+			if err := addFilter(engine, index, filter, appIDs); err != nil {
 				return fmt.Errorf("add the filter %s: %w", filter, err)
 			}
 		}
@@ -230,7 +237,9 @@ func ensureProviderAndSublayer(engine uintptr) error {
 	return nil
 }
 
-func addFilter(engine uintptr, index int, filter wfpFilter, appID *fwpByteBlob) error {
+// addFilter adds filter. Its application condition matches any of appIDs: WFP ORs the conditions
+// on the same field.
+func addFilter(engine uintptr, index int, filter wfpFilter, appIDs []*fwpByteBlob) error {
 	var conditions []fwpmFilterCondition0
 	// the values the conditions point to, kept alive until the call returns
 	var v4 []*fwpV4AddrAndMask
@@ -260,7 +269,9 @@ func addFilter(engine uintptr, index int, filter wfpFilter, appID *fwpByteBlob) 
 		condition(conditionFlags, fwpMatchFlagsAllSet, fwpUint32, fwpConditionFlagIsLoopback)
 	}
 	if filter.app {
-		condition(conditionAppID, fwpMatchEqual, fwpByteBlobTyp, uintptr(unsafe.Pointer(appID)))
+		for _, appID := range appIDs {
+			condition(conditionAppID, fwpMatchEqual, fwpByteBlobTyp, uintptr(unsafe.Pointer(appID)))
+		}
 	}
 	if filter.protocol != 0 {
 		condition(conditionProtocol, fwpMatchEqual, fwpUint8, uintptr(filter.protocol))
@@ -307,7 +318,7 @@ func addFilter(engine uintptr, index int, filter wfpFilter, appID *fwpByteBlob) 
 	runtime.KeepAlive(conditions)
 	runtime.KeepAlive(v4)
 	runtime.KeepAlive(v6)
-	runtime.KeepAlive(appID)
+	runtime.KeepAlive(appIDs)
 	return err
 }
 
@@ -324,4 +335,26 @@ func appIDOf(path string) (*fwpByteBlob, error) {
 		return nil, err
 	}
 	return appID, nil
+}
+
+// lowercaseAppID is a copy of appID lowercased with the system's own case table, or nil when that
+// changes nothing. WFP can keep capitals (Cyrillic ones were seen) in FwpmGetAppIdFromFileName but
+// lowercase them in ALE_APP_ID at connect time, and the condition compares the blobs byte for
+// byte; as this may differ between Windows versions, the filters match both forms.
+func lowercaseAppID(appID *fwpByteBlob) *fwpByteBlob {
+	if appID == nil || appID.data == nil || appID.size < 2 || appID.size%2 != 0 || procRtlDowncaseUnicodeChar.Find() != nil {
+		return nil
+	}
+	units := unsafe.Slice((*uint16)(unsafe.Pointer(appID.data)), appID.size/2)
+	lower := make([]uint16, len(units))
+	changed := false
+	for index, unit := range units {
+		result, _, _ := procRtlDowncaseUnicodeChar.Call(uintptr(unit))
+		lower[index] = uint16(result)
+		changed = changed || lower[index] != unit
+	}
+	if !changed {
+		return nil
+	}
+	return &fwpByteBlob{size: appID.size, data: (*uint8)(unsafe.Pointer(&lower[0]))}
 }
