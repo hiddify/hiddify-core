@@ -150,8 +150,10 @@ func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) 
 		response.Inbound = inbound.Tag()
 	}
 	// the box's context has its services; the request's only bounds the time
+	requestCtx := ctx
 	ctx, cancel := context.WithTimeout(boxCtx, routeTestTimeout)
 	defer cancel()
+	defer context.AfterFunc(requestCtx, cancel)()
 	ctx, trace := adapter.ContextWithDNSTrace(ctx)
 
 	destination := M.SocksaddrFrom(target.address, target.port)
