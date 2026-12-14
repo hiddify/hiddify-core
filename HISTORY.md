@@ -7,6 +7,12 @@ Changelog
 
 New
 ~~~
+- Tailscale is in every build again (hiddify-app#2839): a profile's tailscale
+  endpoint joins the tailnet inside Hiddify's own VPN, so the Tailscale app is
+  not needed beside it (Android allows one VPN). The tailnet's addresses
+  (100.64.0.0/10, fd7a:115c:a1e0::/48) and MagicDNS names (*.ts.net) go to the
+  endpoint, everything else through the proxies; the endpoint is a proxy to
+  pick only when it has an exit_node. [hiddify]
 - Speed tests: a proxy whose test waits for its turn is reported as queued
   (OutboundInfo.upload_queued, download_queued), and as testing only while it
   is measured, so the app tells the two apart (hiddify-app #2544). [hiddify]
@@ -143,6 +149,9 @@ Fix
   half-closes keeps the rest of the server's answer instead of being cut
   off; with a final mask and TCP Fast Open, protocols where the server
   speaks first no longer hang (#203). [hiddify]
+- Builds with the `with_tailscale` tag compile again: the tailscale fork
+  compared a byte with the WireGuard fork's 4-byte message type (#231).
+  [hiddify]
 - The download speed test no longer counts the slow start of its new
   connection: the clock starts after the first quarter of the bytes or the
   first second, so the first run gives the same speed as the next ones
