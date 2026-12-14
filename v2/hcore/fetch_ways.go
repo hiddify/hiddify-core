@@ -176,10 +176,14 @@ type fetchWay struct {
 // fetchWays are the ways to download direct.URL, in order. A URL on GitHub, which is often
 // blocked, tries the file on jsDelivr with a fragmented ClientHello and then the user's GitHub
 // proxy; any other https URL tries itself again with a fragmented ClientHello. An encrypted link
-// (encrypted) is never sent to a mirror. proxyErr tells a GitHub proxy that is not valid.
+// (encrypted), or one with a query or user info (a token), is never sent to a mirror. proxyErr
+// tells a GitHub proxy that is not valid.
 func fetchWays(direct *url.URL, encrypted bool, githubProxy string) (ways []fetchWay, github bool, proxyErr error) {
 	ways = []fetchWay{{name: "direct", url: direct.String(), appHeaders: true}}
-	if !encrypted && isGithubURL(direct) {
+	// a private file is not sent to a mirror either: its token rides in the query or the user info,
+	// and a third party's GitHub proxy would see it (jsDelivr serves public files only anyway); it
+	// tries GitHub again with the ClientHello fragmented, as any other URL
+	if isGithubURL(direct) && !encrypted && direct.RawQuery == "" && direct.User == nil {
 		if mirror := jsdelivrURL(direct); mirror != "" {
 			ways = append(ways, fetchWay{name: "jsdelivr", url: mirror, fragment: true})
 		}
@@ -214,7 +218,7 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 	for i, w := range ways {
 		attemptCtx, cancel := ctx, context.CancelFunc(func() {})
 		if split {
-			attemptCtx, cancel = context.WithTimeout(ctx, shareOfTimeLeft(ctx, len(ways)-i))
+			attemptCtx, cancel = context.WithTimeout(ctx, shareOfTimeLeft(ctx, i, len(ways)))
 		}
 		var request *http.Request
 		var transport http.RoundTripper = fetchURLTransport
@@ -233,8 +237,9 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 		}
 		cancel()
 		if err != nil {
-			// a cancel by the app ends every way
-			if ctx.Err() != nil {
+			// a cancel by the app, or a failure no other way can help with, ends every way
+			var stop *fetchStop
+			if ctx.Err() != nil || errors.As(err, &stop) {
 				return nil, err
 			}
 			response = &FetchUrlResponse{Error: FetchUrlError_FETCH_URL_ERROR_OTHER, ErrorDetail: err.Error()}
@@ -271,11 +276,23 @@ func describeFetchFailure(response *FetchUrlResponse) string {
 	return strings.ToLower(strings.TrimPrefix(response.Error.String(), "FETCH_URL_ERROR_")) + " " + response.ErrorDetail
 }
 
-// shareOfTimeLeft is the time left before ctx ends split over the ways still to try.
-func shareOfTimeLeft(ctx context.Context, ways int) time.Duration {
-	deadline, ok := ctx.Deadline()
-	if !ok {
-		return fetchURLTimeout / time.Duration(ways)
+// shareOfTimeLeft is the time way i of ways gets of what is left before ctx ends. The direct way
+// gets two thirds when others follow, so a slow server that answers in time still does; the ways
+// after it share the rest equally, and the last one gets all that is left.
+func shareOfTimeLeft(ctx context.Context, i int, ways int) time.Duration {
+	left := fetchURLTimeout
+	if deadline, ok := ctx.Deadline(); ok {
+		left = time.Until(deadline)
 	}
-	return time.Until(deadline) / time.Duration(ways)
+	if i == 0 && ways > 1 {
+		return left * 2 / 3
+	}
+	return left / time.Duration(ways-i)
 }
+
+// fetchStop is an error of an attempt that ends the download instead of trying the next way: the
+// app is gone, or the file cannot be written.
+type fetchStop struct{ err error }
+
+func (e *fetchStop) Error() string { return e.err.Error() }
+func (e *fetchStop) Unwrap() error { return e.err }

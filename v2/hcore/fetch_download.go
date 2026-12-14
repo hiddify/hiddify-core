@@ -100,7 +100,7 @@ func downloadToFile(ctx context.Context, request *http.Request, transport http.R
 
 	file, err := os.Create(path)
 	if err != nil {
-		return nil, 0, -1, status.Error(codes.FailedPrecondition, err.Error())
+		return nil, 0, -1, &fetchStop{status.Error(codes.FailedPrecondition, err.Error())}
 	}
 	defer file.Close()
 	total := response.ContentLength
@@ -111,11 +111,12 @@ func downloadToFile(ctx context.Context, request *http.Request, transport http.R
 		if n > 0 {
 			idle.Reset(downloadIdleTimeout)
 			if _, err := file.Write(buffer[:n]); err != nil {
-				return nil, received, total, status.Error(codes.FailedPrecondition, err.Error())
+				return nil, received, total, &fetchStop{status.Error(codes.FailedPrecondition, err.Error())}
 			}
 			received += int64(n)
 			if err := progress(received, total); err != nil {
-				return nil, received, total, err
+				// the app no longer listens
+				return nil, received, total, &fetchStop{err}
 			}
 		}
 		if errors.Is(readErr, io.EOF) {
@@ -130,7 +131,7 @@ func downloadToFile(ctx context.Context, request *http.Request, transport http.R
 		return &FetchUrlResponse{Error: FetchUrlError_FETCH_URL_ERROR_OTHER, ErrorDetail: "the connection closed before the whole file came"}, received, total, nil
 	}
 	if err := file.Close(); err != nil {
-		return nil, received, total, status.Error(codes.FailedPrecondition, err.Error())
+		return nil, received, total, &fetchStop{status.Error(codes.FailedPrecondition, err.Error())}
 	}
 	return result, received, total, nil
 }
