@@ -86,6 +86,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	if err != nil {
 		return nil, err
 	}
+	hopts = forTailnet(hopts, input)
 
 	var options option.Options
 	if hopts.EnableFullConfig {
@@ -259,7 +260,9 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 			return err
 		}
 
-		if !strings.Contains(out.Tag, "§hide§") {
+		// a Tailscale endpoint without an exit node only reaches the tailnet: routed to, not picked
+		// (see tailnet.go)
+		if isProxyEndpoint(*out) && !strings.Contains(out.Tag, "§hide§") {
 			tags = append(tags, out.Tag)
 			balancerTags = append(balancerTags, out.Tag)
 		}
@@ -323,6 +326,9 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		Options: balanceGroupOptions(opt, balancerTags), // the user's goal, see auto_mode.go
 	}
 	if len(tags) == 0 {
+		if tailnetTag(endpoints) != "" {
+			return fmt.Errorf("profile has no usable outbound: its Tailscale endpoint has no exit_node, so it reaches only the tailnet; add a proxy or set exit_node")
+		}
 		return fmt.Errorf("profile has no usable outbound")
 	}
 	defaultSelect := tags[0]
@@ -771,6 +777,11 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		return err
 	}
 
+	// the tailnet first: its MagicDNS names are known to its server alone (see tailnet.go)
+	tailnet := tailnetTag(options.Endpoints)
+	if tailnet != "" {
+		dnsRules = append(dnsRules, tailnetDNSRule(hopt))
+	}
 	dnsRules = append(dnsRules, forceDirectRules...)
 
 	// the app's rules, and the groups of their proxy filters, which the IPv6 rejects below need
@@ -846,6 +857,11 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			},
 		},
 	})
+	// the tailnet goes to its endpoint ahead of the app's rules, LAN, region and the resolve rule,
+	// which would take the CGNAT range or look a MagicDNS name up elsewhere
+	if tailnet != "" {
+		routeRules = append(routeRules, tailnetRouteRule(tailnet))
+	}
 	resolveAt := len(routeRules) // see withResolveDestination
 	routeRules = append(routeRules, option.Rule{
 		Type: C.RuleTypeDefault,

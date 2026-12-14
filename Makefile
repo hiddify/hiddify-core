@@ -18,8 +18,12 @@ CRONET_GO_VERSION := $(shell cat hiddify-sing-box/.github/CRONET_GO_VERSION)
 CORE_TAGS=with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_grpc,with_awg,tfogo_checklinkname0,with_conntrack
 PROTOCOL_TAGS=with_embedded_tor,with_openvpn,with_openconnect,with_masque,with_kcp,with_sudoku,with_shadowquic,with_bond,with_call,with_xdrive,with_ikev2
 # Services in every build too. Left out on purpose: with_acme, with_cloudflared, with_tailcat,
-# with_usbip, with_tailscale, with_ccm and with_ocm.
-SERVICE_TAGS=with_v2ray_api
+# with_usbip, with_ccm and with_ocm.
+# Tailscale: a profile's tailscale endpoint joins the tailnet inside the one VPN (Android has a
+# single VPN slot, hiddify-app#2839). The ts_omit_* tags drop what a client never uses, as
+# upstream's libbox build does, to keep the size and memory down.
+TAILSCALE_TAGS=with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird
+SERVICE_TAGS=with_v2ray_api,$(TAILSCALE_TAGS)
 # Naive (cronet) is part of every build unless disabled explicitly: `make NAIVE=0 <target>`
 # (targets with no cronet library, e.g. CLI for mips/s390x and purego variants).
 NAIVE ?= 1

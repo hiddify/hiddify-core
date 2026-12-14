@@ -254,6 +254,9 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	}
 	dnsOptions.Servers = append(dnsOptions.Servers, remoteMembers...)
 	dnsOptions.Servers = append(dnsOptions.Servers, directMembers...)
+	if tag := tailnetTag(options.Endpoints); tag != "" {
+		dnsOptions.Servers = append(dnsOptions.Servers, tailnetDNSServer(tag))
+	}
 	options.DNS = &dnsOptions
 
 	// options.DNS.StaticIPs["time.apple.com"] = []string{"time.g.aaplimg.com", "time.apple.com"}
