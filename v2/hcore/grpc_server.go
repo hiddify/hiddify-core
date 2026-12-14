@@ -18,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	sync "sync"
 	"time"
 
@@ -59,9 +58,20 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if grpcServer[params.Mode] != nil {
-		Log(LogLevel_WARNING, LogType_CORE, "grpcServer already started")
-		return nil
+	if server := grpcServer[params.Mode]; server != nil {
+		if listensOn(grpcAddress[params.Mode], params.Listen) {
+			Log(LogLevel_WARNING, LogType_CORE, "grpcServer already started")
+			return nil
+		}
+		// The app moved this core to another port (its usual one is taken, hiddify-app#2625): the
+		// core outlived the app's Dart side (a hot restart, or an Android activity made again), and
+		// left where it was, the app would ask a port nothing listens on.
+		Log(LogLevel_WARNING, LogType_CORE, "grpcServer moves from ", grpcAddress[params.Mode], " to ", params.Listen)
+		server.Stop()
+		delete(grpcServer, params.Mode)
+		delete(grpcAddress, params.Mode)
+		_, err := StartGrpcServerByMode(params.Listen, params.Mode)
+		return err
 	}
 	static.BaseContext = libbox.BaseContext(platformInterface)
 	static.setupDebug = params.Debug
@@ -205,8 +215,10 @@ func StartHelloGrpcServer(listenAddressG string) (*grpc.Server, error) {
 var (
 	certpair   *hutils.CertificatePair
 	grpcServer map[SetupMode]*grpc.Server = make(map[SetupMode]*grpc.Server)
-	caCertPool                            = x509.NewCertPool()
-	mu                                    = sync.Mutex{}
+	// the address each server of grpcServer listens on
+	grpcAddress = make(map[SetupMode]string)
+	caCertPool  = x509.NewCertPool()
+	mu          = sync.Mutex{}
 
 	// listenTCP is net.Listen; a test gives a listener it can make fail
 	listenTCP = net.Listen
@@ -214,17 +226,17 @@ var (
 
 // StartGrpcServerByMode starts a gRPC server on the specified address with mTLS.
 func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server, error) {
-	// Validate the listen address
-	if !strings.Contains(listenAddressG, ":") {
-		return nil, fmt.Errorf("invalid listen address (no port): %s", listenAddressG)
+	// host:port, [::1]:port too. Port 0 lets the system choose a free one: GrpcListenAddress tells
+	// which (several cores on one machine, hiddify-app#2625).
+	_, portStr, err := net.SplitHostPort(listenAddressG)
+	if err != nil {
+		return nil, fmt.Errorf("invalid listen address %s: %v", listenAddressG, err)
 	}
-	// Convert the port from string to uint16
-	portStr := strings.Split(listenAddressG, ":")[1]
 	port, err := strconv.ParseUint(portStr, 10, 16)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert port %s to uint16: %v", portStr, err)
 	}
-	if hutils.IsPortInUse(uint16(port)) {
+	if port != 0 && hutils.IsPortInUse(uint16(port)) {
 		return nil, fmt.Errorf("port %s is already in use", portStr)
 	}
 	// Fetch the server private key and public key from the database
@@ -273,8 +285,9 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 		return nil, err
 	}
 	grpcServer[mode] = server
-	Log(LogLevel_DEBUG, LogType_CORE, fmt.Sprintf("grpcServer started on %s\n", listenAddressG))
-	log.Info("Server listening on %s", listenAddressG)
+	grpcAddress[mode] = lis.Addr().String()
+	Log(LogLevel_DEBUG, LogType_CORE, fmt.Sprintf("grpcServer started on %s\n", lis.Addr()))
+	log.Info("Server listening on ", lis.Addr())
 
 	// Run the server in a goroutine
 	go func() {
@@ -294,6 +307,7 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 		defer mu.Unlock()
 		if grpcServer[mode] == server {
 			delete(grpcServer, mode)
+			delete(grpcAddress, mode)
 			server.Stop()
 		}
 	}()
@@ -433,5 +447,28 @@ func CloseGrpcServer(mode SetupMode) {
 	if server, ok := grpcServer[mode]; ok && server != nil {
 		server.Stop()
 		delete(grpcServer, mode)
+		delete(grpcAddress, mode)
 	}
+}
+
+// GrpcListenAddress is the address the gRPC server of the mode listens on, with the port the
+// system chose when it was asked for port 0; empty while that server does not run.
+func GrpcListenAddress(mode SetupMode) string {
+	mu.Lock()
+	defer mu.Unlock()
+	return grpcAddress[mode]
+}
+
+// listensOn reports whether a server bound to address serves a Setup that asks for listen: the
+// same address, any port when listen asks for port 0, or any address when it asks for none.
+func listensOn(address, listen string) bool {
+	if address == listen || listen == "" {
+		return true
+	}
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil || port != "0" {
+		return false
+	}
+	boundHost, _, err := net.SplitHostPort(address)
+	return err == nil && boundHost == host
 }

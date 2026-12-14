@@ -19,9 +19,12 @@ import (
 // The desktop app runs its core in a process of its own with this command, instead of loading the
 // library into the UI process. The app reads one line from stdout: CoreReadyPrefix followed by the
 // gRPC server certificate (base64 PEM, empty without TLS), or CoreErrorPrefix followed by the reason.
+// Before the ready line, CoreListenPrefix gives the address the server listens on, with the port
+// the system chose for "--listen 127.0.0.1:0".
 const (
-	CoreReadyPrefix = "HIDDIFY_CORE_READY "
-	CoreErrorPrefix = "HIDDIFY_CORE_ERROR "
+	CoreReadyPrefix  = "HIDDIFY_CORE_READY "
+	CoreListenPrefix = "HIDDIFY_CORE_LISTEN "
+	CoreErrorPrefix  = "HIDDIFY_CORE_ERROR "
 	// CoreSecretEnv carries the setup secret, so it never shows in the process list.
 	CoreSecretEnv = "HIDDIFY_CORE_SECRET"
 	// coreStopTimeout bounds the graceful stop: the system proxy is restored by it.
@@ -83,6 +86,7 @@ func runCore() int {
 	}
 	// threads the setup started are named as well
 	hprocess.SetName(coreProcessName, cliArgs)
+	writeCoreLine(CoreListenPrefix + hcore.GrpcListenAddress(mode))
 	writeCoreLine(CoreReadyPrefix + base64.StdEncoding.EncodeToString(hcore.GetGrpcServerPublicKey()))
 	// Nothing else goes to the app's pipes: once the app is gone a write to them would end the core
 	// before it stops cleanly. Its log reaches the app over gRPC.
