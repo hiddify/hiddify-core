@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/hiddify/hiddify-core/v2/service_manager"
@@ -58,7 +59,7 @@ func (h *LogInterface) WriteMessage(level log.Level, message string) {
 	if coreLevel < LogLevel(static.logLevel.Load()) {
 		return // every trace line of a busy connection passes here: not worth a copy
 	}
-	publishLog(coreLevel, LogType_SINGBOX, withoutColors(message))
+	publishLog(coreLevel, LogType_SINGBOX, withoutLevelLabel(withoutColors(message)))
 }
 
 func convertLogLevel(level log.Level) LogLevel {
@@ -167,3 +168,12 @@ func withoutColors(message string) string {
 // func (h *DesktopPlatformInterface) IncludeAllNetworks() bool { return false }
 
 // func (h *DesktopPlatformInterface) ClearDNSCache() {}
+
+// singboxLevelLabel is the label sing-box's formatter puts before a platform line: its level and
+// the seconds since start ("WARN[0005] "). The app shows the level apart, so it went twice.
+var singboxLevelLabel = regexp.MustCompile(`^(TRACE|DEBUG|INFO|WARN|ERROR|FATAL|PANIC)\[\d+\] `)
+
+// withoutLevelLabel removes [singboxLevelLabel] from the start of [message].
+func withoutLevelLabel(message string) string {
+	return singboxLevelLabel.ReplaceAllString(message, "")
+}
