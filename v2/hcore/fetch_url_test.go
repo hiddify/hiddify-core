@@ -168,7 +168,7 @@ func TestFetchUrlErrors(t *testing.T) {
 		{"certificate", untrusted.URL + "/sub", FetchUrlError_FETCH_URL_ERROR_CERTIFICATE},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			response, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{Url: tc.url + "?token=secret", TimeoutMs: 500})
+			response, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{Url: tc.url + "?token=secret", TimeoutMs: 2000})
 			if err != nil {
 				t.Fatal(err)
 			}

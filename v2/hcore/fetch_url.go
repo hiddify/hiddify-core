@@ -31,7 +31,8 @@ const (
 
 // FetchUrl downloads a URL with the TLS handshake of Chrome, which the app tries before its own
 // download: some networks reset TLS clients they do not take for a browser, Dart's among them. A
-// failed download is a response that says why, for the app to tell the user what to try.
+// failed download is a response that says why, for the app to tell the user what to try. When
+// the direct download gets no answer, the other ways of fetchWays are tried.
 func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*FetchUrlResponse, error) {
 	timeout := fetchURLTimeout
 	if req.TimeoutMs > 0 {
@@ -44,29 +45,42 @@ func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*Fetc
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	request, err := newFetchURLRequest(ctx, target, req.UserAgent, req.Headers)
 	if err != nil {
 		if target != req.Url { // never tell the link of an encrypted one
 			return nil, status.Error(codes.InvalidArgument, "the encrypted subscription link is not valid")
 		}
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
+	return runFetchWays(ctx, request, target != req.Url, req.GithubProxy, true, fetchURLWith)
+}
+
+// newFetchURLRequest is the GET of target with the user agent and the headers the app gave.
+func newFetchURLRequest(ctx context.Context, target string, userAgent string, headers []*HttpHeader) (*http.Request, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
 	if request.URL.Scheme != "http" && request.URL.Scheme != "https" {
 		return nil, status.Errorf(codes.InvalidArgument, "unsupported scheme %q", request.URL.Scheme)
 	}
-	if req.UserAgent != "" {
-		request.Header.Set("User-Agent", req.UserAgent)
+	if userAgent != "" {
+		request.Header.Set("User-Agent", userAgent)
 	}
 	request.Header.Set("Accept", "*/*")
 	request.Header.Set("Accept-Language", "en-US,en;q=0.9")
-	for _, header := range req.Headers {
+	for _, header := range headers {
 		if !httpguts.ValidHeaderFieldName(header.Name) || !httpguts.ValidHeaderFieldValue(header.Value) {
 			return nil, status.Errorf(codes.InvalidArgument, "invalid header %q", header.Name)
 		}
 		request.Header.Set(header.Name, header.Value)
 	}
+	return request, nil
+}
 
-	client := &http.Client{Transport: fetchURLTransport}
+// fetchURLWith sends request through transport and reads the answer.
+func fetchURLWith(ctx context.Context, request *http.Request, transport http.RoundTripper) (*FetchUrlResponse, error) {
+	client := &http.Client{Transport: transport}
 	response, err := client.Do(request)
 	if err != nil {
 		return fetchURLFailure(ctx, err)

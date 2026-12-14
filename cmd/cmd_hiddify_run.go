@@ -1,6 +1,9 @@
 package cmd
 
 import (
+	"fmt"
+	"os"
+
 	hcore "github.com/hiddify/hiddify-core/v2/hcore"
 	"github.com/sagernet/sing-box/experimental/libbox"
 
@@ -14,38 +17,41 @@ var hcommandRun = &cobra.Command{
 	Run:   runCommand,
 }
 
-func init() {
-	// hcommandRun.PersistentFlags().BoolP("help", "", false, "help for this command")
-	// hcommandRun.Flags().StringVarP(&hiddifySettingPath, "hiddify", "d", "", "Hiddify Setting JSON Path")
+// runListen is where the gRPC API of `run` listens. Several cores run side by side on one machine
+// with an address each, or with port 0, which takes a free port (hiddify-app#2625).
+var runListen string
 
+func init() {
 	addHConfigFlags(hcommandRun)
+	hcommandRun.Flags().StringVar(&runListen, "listen", "127.0.0.1:17078", "gRPC listen address (port 0: a free port)")
 
 	mainCommand.AddCommand(hcommandRun)
 }
 
 func runCommand(cmd *cobra.Command, args []string) {
-	hcore.Setup(
+	mode := hcore.SetupMode_GRPC_NORMAL_INSECURE
+	err := hcore.Setup(
 		&hcore.SetupRequest{
 			BasePath:          "./tmp",
 			WorkingDir:        "./",
 			TempDir:           "./tmp",
 			FlutterStatusPort: 0,
 			Debug:             false,
-			Mode:              hcore.SetupMode_GRPC_NORMAL_INSECURE,
-			Listen:            "127.0.0.1:17078",
+			Mode:              mode,
+			Listen:            runListen,
 		}, nil,
 	)
-	// conn, err := grpc.Dial("127.0.0.1:17078", grpc.WithInsecure())
-	// if err != nil {
-	// 	fmt.Printf("did not connect: %v", err)
-	// }
-	// defer conn.Close()
-	// c := hello.NewHelloClient(conn)
-	// ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
-	// defer cancel()
-	// res, err := c.SayHello(ctx, &hello.HelloRequest{Name: "test"})
-	// fmt.Println(res, err)
-	// <-time.After(10 * time.Second)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to set up the core: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Printf("gRPC API on %s\n", hcore.GrpcListenAddress(mode))
+	// the web UI (clash API) stays on its usual port unless --web-port (or the settings file) moves it
+	if !cmd.Flags().Changed("web-port") {
+		defaultConfigs.ClashApiPort = 0
+	}
 	ctx := libbox.BaseContext(nil)
-	hcore.RunStandalone(ctx, hiddifySettingPath, configPath, defaultConfigs)
+	if err := hcore.RunStandalone(ctx, hiddifySettingPath, configPath, defaultConfigs); err != nil {
+		os.Exit(1)
+	}
 }

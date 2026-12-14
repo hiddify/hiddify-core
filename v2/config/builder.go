@@ -77,10 +77,6 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	if err != nil {
 		return nil, err
 	}
-	githubProxy, err := githubProxyPrefix(hopts.GithubProxy)
-	if err != nil {
-		return nil, err
-	}
 
 	input, err := ReadSingOptions(ctx, inputOpt)
 	if err != nil {
@@ -116,7 +112,6 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	if err := setRoutingOptions(&options, hopts); err != nil {
 		return nil, err
 	}
-	useGithubProxy(&options, githubProxy)
 	if ipv6Only {
 		useIPv6Resolvers(&options)
 	}

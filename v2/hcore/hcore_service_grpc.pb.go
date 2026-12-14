@@ -51,6 +51,7 @@ const (
 	Core_ListCrashReports_FullMethodName      = "/hcore.Core/ListCrashReports"
 	Core_ExportDiagnostics_FullMethodName     = "/hcore.Core/ExportDiagnostics"
 	Core_FetchUrl_FullMethodName              = "/hcore.Core/FetchUrl"
+	Core_DownloadFile_FullMethodName          = "/hcore.Core/DownloadFile"
 	Core_StartDeepSearch_FullMethodName       = "/hcore.Core/StartDeepSearch"
 	Core_CheckServices_FullMethodName         = "/hcore.Core/CheckServices"
 	Core_EncodifyEncode_FullMethodName        = "/hcore.Core/EncodifyEncode"
@@ -80,7 +81,7 @@ type CoreClient interface {
 	Setup(ctx context.Context, in *SetupRequest, opts ...grpc.CallOption) (*hcommon.Response, error)
 	Parse(ctx context.Context, in *ParseRequest, opts ...grpc.CallOption) (*ParseResponse, error)
 	ChangeHiddifySettings(ctx context.Context, in *ChangeHiddifySettingsRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
-	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Stop(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Restart(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
@@ -121,10 +122,16 @@ type CoreClient interface {
 	// app cannot read).
 	ExportDiagnostics(ctx context.Context, in *ExportDiagnosticsRequest, opts ...grpc.CallOption) (*ExportDiagnosticsResponse, error)
 	// Downloads a URL directly (not through the core's outbounds), with the TLS handshake of Chrome,
-	// so a server or a middlebox that drops other TLS clients still answers. The app tries it
-	// before its own download of a subscription. A failed download is a response with its error set,
-	// not a gRPC error.
+	// so a server or a middlebox that drops other TLS clients still answers. Every download of the
+	// app goes through it. When the direct download gets no answer: for a URL on GitHub (often
+	// blocked), the same file on jsDelivr (cdn.jsdelivr.net/gh/<user>/<repo>@<ref>/<path>) with the
+	// TLS ClientHello fragmented, then github_proxy when it is set; for any other https URL, the same
+	// URL with the ClientHello fragmented. A failed download is a response with its error set, not a
+	// gRPC error.
 	FetchUrl(ctx context.Context, in *FetchUrlRequest, opts ...grpc.CallOption) (*FetchUrlResponse, error)
+	// Downloads a URL to a file, the ways FetchUrl tries, with no size limit, for large files such as
+	// an update of the app. Each way gives up after 30 s without data. Cancelling the call stops it.
+	DownloadFile(ctx context.Context, in *DownloadFileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DownloadFileProgress], error)
 	// Starts a deep search on a proxy whose search for a way through gave up after its time
 	// (OutboundInfo.deep_search_available: WARP's endpoint scanner, Psiphon as the unblocker): no
 	// time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the
@@ -542,6 +549,25 @@ func (c *coreClient) FetchUrl(ctx context.Context, in *FetchUrlRequest, opts ...
 	return out, nil
 }
 
+func (c *coreClient) DownloadFile(ctx context.Context, in *DownloadFileRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[DownloadFileProgress], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[6], Core_DownloadFile_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[DownloadFileRequest, DownloadFileProgress]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_DownloadFileClient = grpc.ServerStreamingClient[DownloadFileProgress]
+
 func (c *coreClient) StartDeepSearch(ctx context.Context, in *DeepSearchRequest, opts ...grpc.CallOption) (*hcommon.Response, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(hcommon.Response)
@@ -554,7 +580,7 @@ func (c *coreClient) StartDeepSearch(ctx context.Context, in *DeepSearchRequest,
 
 func (c *coreClient) CheckServices(ctx context.Context, in *ServiceCheckRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ServiceCheckReport], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[6], Core_CheckServices_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[7], Core_CheckServices_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -623,7 +649,7 @@ func (c *coreClient) ClearUsedMarks(ctx context.Context, in *hcommon.Empty, opts
 
 func (c *coreClient) NetworkCheck(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetworkCheckReport], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[7], Core_NetworkCheck_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[8], Core_NetworkCheck_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -642,7 +668,7 @@ type Core_NetworkCheckClient = grpc.ServerStreamingClient[NetworkCheckReport]
 
 func (c *coreClient) ConnectionsListener(ctx context.Context, in *ConnectionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectionList], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[8], Core_ConnectionsListener_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[9], Core_ConnectionsListener_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -681,7 +707,7 @@ func (c *coreClient) TestRoute(ctx context.Context, in *RouteTestRequest, opts .
 
 func (c *coreClient) AppControlListener(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AppControlRequest], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[9], Core_AppControlListener_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[10], Core_AppControlListener_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -731,7 +757,7 @@ type CoreServer interface {
 	Setup(context.Context, *SetupRequest) (*hcommon.Response, error)
 	Parse(context.Context, *ParseRequest) (*ParseResponse, error)
 	ChangeHiddifySettings(context.Context, *ChangeHiddifySettingsRequest) (*CoreInfoResponse, error)
-	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(context.Context, *StartRequest) (*CoreInfoResponse, error)
 	Stop(context.Context, *hcommon.Empty) (*CoreInfoResponse, error)
 	Restart(context.Context, *StartRequest) (*CoreInfoResponse, error)
@@ -772,10 +798,16 @@ type CoreServer interface {
 	// app cannot read).
 	ExportDiagnostics(context.Context, *ExportDiagnosticsRequest) (*ExportDiagnosticsResponse, error)
 	// Downloads a URL directly (not through the core's outbounds), with the TLS handshake of Chrome,
-	// so a server or a middlebox that drops other TLS clients still answers. The app tries it
-	// before its own download of a subscription. A failed download is a response with its error set,
-	// not a gRPC error.
+	// so a server or a middlebox that drops other TLS clients still answers. Every download of the
+	// app goes through it. When the direct download gets no answer: for a URL on GitHub (often
+	// blocked), the same file on jsDelivr (cdn.jsdelivr.net/gh/<user>/<repo>@<ref>/<path>) with the
+	// TLS ClientHello fragmented, then github_proxy when it is set; for any other https URL, the same
+	// URL with the ClientHello fragmented. A failed download is a response with its error set, not a
+	// gRPC error.
 	FetchUrl(context.Context, *FetchUrlRequest) (*FetchUrlResponse, error)
+	// Downloads a URL to a file, the ways FetchUrl tries, with no size limit, for large files such as
+	// an update of the app. Each way gives up after 30 s without data. Cancelling the call stops it.
+	DownloadFile(*DownloadFileRequest, grpc.ServerStreamingServer[DownloadFileProgress]) error
 	// Starts a deep search on a proxy whose search for a way through gave up after its time
 	// (OutboundInfo.deep_search_available: WARP's endpoint scanner, Psiphon as the unblocker): no
 	// time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the
@@ -921,6 +953,9 @@ func (UnimplementedCoreServer) ExportDiagnostics(context.Context, *ExportDiagnos
 }
 func (UnimplementedCoreServer) FetchUrl(context.Context, *FetchUrlRequest) (*FetchUrlResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method FetchUrl not implemented")
+}
+func (UnimplementedCoreServer) DownloadFile(*DownloadFileRequest, grpc.ServerStreamingServer[DownloadFileProgress]) error {
+	return status.Errorf(codes.Unimplemented, "method DownloadFile not implemented")
 }
 func (UnimplementedCoreServer) StartDeepSearch(context.Context, *DeepSearchRequest) (*hcommon.Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method StartDeepSearch not implemented")
@@ -1501,6 +1536,17 @@ func _Core_FetchUrl_Handler(srv interface{}, ctx context.Context, dec func(inter
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_DownloadFile_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(DownloadFileRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CoreServer).DownloadFile(m, &grpc.GenericServerStream[DownloadFileRequest, DownloadFileProgress]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_DownloadFileServer = grpc.ServerStreamingServer[DownloadFileProgress]
+
 func _Core_StartDeepSearch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeepSearchRequest)
 	if err := dec(in); err != nil {
@@ -1902,6 +1948,11 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "EnsureAdminBgService",
 			Handler:       _Core_EnsureAdminBgService_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "DownloadFile",
+			Handler:       _Core_DownloadFile_Handler,
 			ServerStreams: true,
 		},
 		{
