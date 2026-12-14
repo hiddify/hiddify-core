@@ -216,6 +216,15 @@ type RouteOptions struct {
 	IPv6Mode               option.DomainStrategy `json:"ipv6-mode,omitempty"`
 	BypassLAN              bool                  `json:"bypass-lan,omitempty"`
 	AllowConnectionFromLAN bool                  `json:"allow-connection-from-lan,omitempty"`
+	// LanSharingAllowedIPs, when set, are the only addresses (an IP, or a CIDR range) of the local network
+	// that may use the shared ports; this device itself always may.
+	LanSharingAllowedIPs []string `json:"lan-sharing-allowed-ips,omitempty"`
+	// LanSharingTrustedWifi, when set, are the Wi-Fi networks (SSIDs) the VPN is shared on; on any other
+	// network the shared ports refuse every connection, so sharing left on at home does not stay open
+	// on a public network. Read from the system on Windows and Linux.
+	LanSharingTrustedWifi []string `json:"lan-sharing-trusted-wifi,omitempty"`
+	// LanSharingTrustWired also shares while not on Wi-Fi (a cable), with LanSharingTrustedWifi set.
+	LanSharingTrustWired bool `json:"lan-sharing-trust-wired,omitempty"`
 	// BlockQuic rejects the QUIC bound for the proxy, so apps fall back to TCP at once; for a
 	// transport over TCP (XHTTP, WS, gRPC), where QUIC inside is slow. A subscription may set it.
 	BlockQuic bool `json:"block-quic,omitempty" overridable:"true"`

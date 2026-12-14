@@ -97,6 +97,13 @@ service Core {
   // each group selects now. The sniffer is assumed to find the domain. A failed test is a response
   // with its error set, not a gRPC error.
   rpc TestRoute (RouteTestRequest) returns (RouteTestResponse);
+  // Control of the running app from the command line (HiddifyCli app ...). The app listens with
+  // AppControlListener and answers each request with AppControlReply; the command line calls
+  // AppControl, which the core hands to the app and answers with the app's reply. The core only
+  // relays: the app decides, as when its own buttons are used.
+  rpc AppControlListener (hcommon.Empty) returns (stream AppControlRequest);
+  rpc AppControlReply (AppControlResponse) returns (hcommon.Empty);
+  rpc AppControl (AppControlRequest) returns (AppControlResponse);
 }
 
 

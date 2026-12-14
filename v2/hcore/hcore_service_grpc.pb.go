@@ -62,6 +62,9 @@ const (
 	Core_ConnectionsListener_FullMethodName   = "/hcore.Core/ConnectionsListener"
 	Core_CloseConnection_FullMethodName       = "/hcore.Core/CloseConnection"
 	Core_TestRoute_FullMethodName             = "/hcore.Core/TestRoute"
+	Core_AppControlListener_FullMethodName    = "/hcore.Core/AppControlListener"
+	Core_AppControlReply_FullMethodName       = "/hcore.Core/AppControlReply"
+	Core_AppControl_FullMethodName            = "/hcore.Core/AppControl"
 )
 
 // CoreClient is the client API for Core service.
@@ -158,6 +161,13 @@ type CoreClient interface {
 	// each group selects now. The sniffer is assumed to find the domain. A failed test is a response
 	// with its error set, not a gRPC error.
 	TestRoute(ctx context.Context, in *RouteTestRequest, opts ...grpc.CallOption) (*RouteTestResponse, error)
+	// Control of the running app from the command line (HiddifyCli app ...). The app listens with
+	// AppControlListener and answers each request with AppControlReply; the command line calls
+	// AppControl, which the core hands to the app and answers with the app's reply. The core only
+	// relays: the app decides, as when its own buttons are used.
+	AppControlListener(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AppControlRequest], error)
+	AppControlReply(ctx context.Context, in *AppControlResponse, opts ...grpc.CallOption) (*hcommon.Empty, error)
+	AppControl(ctx context.Context, in *AppControlRequest, opts ...grpc.CallOption) (*AppControlResponse, error)
 }
 
 type coreClient struct {
@@ -669,6 +679,45 @@ func (c *coreClient) TestRoute(ctx context.Context, in *RouteTestRequest, opts .
 	return out, nil
 }
 
+func (c *coreClient) AppControlListener(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AppControlRequest], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[9], Core_AppControlListener_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[hcommon.Empty, AppControlRequest]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_AppControlListenerClient = grpc.ServerStreamingClient[AppControlRequest]
+
+func (c *coreClient) AppControlReply(ctx context.Context, in *AppControlResponse, opts ...grpc.CallOption) (*hcommon.Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(hcommon.Empty)
+	err := c.cc.Invoke(ctx, Core_AppControlReply_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) AppControl(ctx context.Context, in *AppControlRequest, opts ...grpc.CallOption) (*AppControlResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppControlResponse)
+	err := c.cc.Invoke(ctx, Core_AppControl_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -763,6 +812,13 @@ type CoreServer interface {
 	// each group selects now. The sniffer is assumed to find the domain. A failed test is a response
 	// with its error set, not a gRPC error.
 	TestRoute(context.Context, *RouteTestRequest) (*RouteTestResponse, error)
+	// Control of the running app from the command line (HiddifyCli app ...). The app listens with
+	// AppControlListener and answers each request with AppControlReply; the command line calls
+	// AppControl, which the core hands to the app and answers with the app's reply. The core only
+	// relays: the app decides, as when its own buttons are used.
+	AppControlListener(*hcommon.Empty, grpc.ServerStreamingServer[AppControlRequest]) error
+	AppControlReply(context.Context, *AppControlResponse) (*hcommon.Empty, error)
+	AppControl(context.Context, *AppControlRequest) (*AppControlResponse, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -898,6 +954,15 @@ func (UnimplementedCoreServer) CloseConnection(context.Context, *CloseConnection
 }
 func (UnimplementedCoreServer) TestRoute(context.Context, *RouteTestRequest) (*RouteTestResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TestRoute not implemented")
+}
+func (UnimplementedCoreServer) AppControlListener(*hcommon.Empty, grpc.ServerStreamingServer[AppControlRequest]) error {
+	return status.Errorf(codes.Unimplemented, "method AppControlListener not implemented")
+}
+func (UnimplementedCoreServer) AppControlReply(context.Context, *AppControlResponse) (*hcommon.Empty, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AppControlReply not implemented")
+}
+func (UnimplementedCoreServer) AppControl(context.Context, *AppControlRequest) (*AppControlResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AppControl not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1613,6 +1678,53 @@ func _Core_TestRoute_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_AppControlListener_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(hcommon.Empty)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CoreServer).AppControlListener(m, &grpc.GenericServerStream[hcommon.Empty, AppControlRequest]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_AppControlListenerServer = grpc.ServerStreamingServer[AppControlRequest]
+
+func _Core_AppControlReply_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppControlResponse)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).AppControlReply(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_AppControlReply_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).AppControlReply(ctx, req.(*AppControlResponse))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_AppControl_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppControlRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).AppControl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_AppControl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).AppControl(ctx, req.(*AppControlRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1752,6 +1864,14 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "TestRoute",
 			Handler:    _Core_TestRoute_Handler,
 		},
+		{
+			MethodName: "AppControlReply",
+			Handler:    _Core_AppControlReply_Handler,
+		},
+		{
+			MethodName: "AppControl",
+			Handler:    _Core_AppControl_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -1797,6 +1917,11 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "ConnectionsListener",
 			Handler:       _Core_ConnectionsListener_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "AppControlListener",
+			Handler:       _Core_AppControlListener_Handler,
 			ServerStreams: true,
 		},
 	},

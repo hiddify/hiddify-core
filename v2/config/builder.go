@@ -1218,6 +1218,12 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
 	routeRules = withResolveDestination(routeRules, resolveAt, userRulesAt, hopt)
+	// the LAN sharing guard first: a connection the user did not want shared is refused before anything
+	guard, err := lanSharingGuardRules(options.Inbounds, hopt)
+	if err != nil {
+		return err
+	}
+	routeRules = append(guard, routeRules...)
 	options.Route = &option.RouteOptions{
 		Rules:               routeRules,
 		Final:               OutboundMainDetour,

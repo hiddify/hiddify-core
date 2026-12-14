@@ -764,3 +764,19 @@ message RouteTestResponse {
   repeated string chain = 12; // the outbound, then what each group in it selects now
   string error = 13; // why such a connection would fail (rejected, no such outbound), or why the test could not run
 }
+
+// A command for the running app, from the command line (HiddifyCli app <command> [args]).
+message AppControlRequest {
+  string id = 1; // set by the core, to match the reply
+  // status, connect, disconnect, toggle, profiles, profile <name or id>, proxies, proxy <name>,
+  // mode <proxy|system-proxy|vpn>
+  string command = 2;
+  repeated string args = 3;
+}
+
+// The app's answer to an AppControlRequest.
+message AppControlResponse {
+  string id = 1; // the request's id
+  bool ok = 2;
+  string message = 3; // what to print, for a person
+}
