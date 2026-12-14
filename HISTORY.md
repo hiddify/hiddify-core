@@ -7,6 +7,11 @@ Changelog
 
 New
 ~~~
+- A proxy that tested well but whose connections to several sites start to
+  fail is pinged again at once (five sites within 30 s, at most every
+  30 s), so the auto groups leave a dead server in seconds instead of at
+  the next test interval. Only the ping runs; a proxy that was not green
+  is left to its next test.
 - A serverless Xray config (one with no proxy, only direct outbounds with
   finalmask masks, such as patterniha's Serverless-for-Iran) is read as
   one masked direct proxy per config: the masks and dialMode of the

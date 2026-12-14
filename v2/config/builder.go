@@ -456,6 +456,14 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				Interval:       badoption.Duration(hopt.URLTestInterval.Duration()),
 				DebounceWindow: badoption.Duration(time.Millisecond * 500),
 				IdleTimeout:    badoption.Duration(hopt.URLTestInterval.Duration().Nanoseconds() * 3),
+				// a proxy that answered its last test but now fails to open connections to 5 sites
+				// within 30s is pinged again at once (at most every 30s), so the groups leave a dead
+				// server in seconds instead of at the next interval
+				FailureCheck: &option.FailureCheckOptions{
+					Failures:    5,
+					Window:      badoption.Duration(30 * time.Second),
+					MinInterval: badoption.Duration(30 * time.Second),
+				},
 			},
 		}
 	}
