@@ -58,6 +58,7 @@ const (
 	Core_ConfigEncrypt_FullMethodName         = "/hcore.Core/ConfigEncrypt"
 	Core_ConfigInspect_FullMethodName         = "/hcore.Core/ConfigInspect"
 	Core_ClearUsedMarks_FullMethodName        = "/hcore.Core/ClearUsedMarks"
+	Core_NetworkCheck_FullMethodName          = "/hcore.Core/NetworkCheck"
 )
 
 // CoreClient is the client API for Core service.
@@ -73,7 +74,7 @@ type CoreClient interface {
 	Setup(ctx context.Context, in *SetupRequest, opts ...grpc.CallOption) (*hcommon.Response, error)
 	Parse(ctx context.Context, in *ParseRequest, opts ...grpc.CallOption) (*ParseResponse, error)
 	ChangeHiddifySettings(ctx context.Context, in *ChangeHiddifySettingsRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
-	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Stop(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*CoreInfoResponse, error)
 	Restart(ctx context.Context, in *StartRequest, opts ...grpc.CallOption) (*CoreInfoResponse, error)
@@ -137,6 +138,12 @@ type CoreClient interface {
 	// Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
 	// earlier ones.
 	ClearUsedMarks(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error)
+	// Checks what the network lets through, from the device and without any proxy: plain HTTP (a
+	// login page answers instead), the system's DNS, DNS to public resolvers over UDP, TLS, QUIC and
+	// IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few
+	// seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
+	// may go through it. The report comes again as each check answers, the last one with done.
+	NetworkCheck(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetworkCheckReport], error)
 }
 
 type coreClient struct {
@@ -590,6 +597,25 @@ func (c *coreClient) ClearUsedMarks(ctx context.Context, in *hcommon.Empty, opts
 	return out, nil
 }
 
+func (c *coreClient) NetworkCheck(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetworkCheckReport], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[7], Core_NetworkCheck_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[hcommon.Empty, NetworkCheckReport]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_NetworkCheckClient = grpc.ServerStreamingClient[NetworkCheckReport]
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -603,7 +629,7 @@ type CoreServer interface {
 	Setup(context.Context, *SetupRequest) (*hcommon.Response, error)
 	Parse(context.Context, *ParseRequest) (*ParseResponse, error)
 	ChangeHiddifySettings(context.Context, *ChangeHiddifySettingsRequest) (*CoreInfoResponse, error)
-	// rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
+	//rpc GenerateConfig (GenerateConfigRequest) returns (GenerateConfigResponse);
 	StartService(context.Context, *StartRequest) (*CoreInfoResponse, error)
 	Stop(context.Context, *hcommon.Empty) (*CoreInfoResponse, error)
 	Restart(context.Context, *StartRequest) (*CoreInfoResponse, error)
@@ -667,6 +693,12 @@ type CoreServer interface {
 	// Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
 	// earlier ones.
 	ClearUsedMarks(context.Context, *hcommon.Empty) (*hcommon.Response, error)
+	// Checks what the network lets through, from the device and without any proxy: plain HTTP (a
+	// login page answers instead), the system's DNS, DNS to public resolvers over UDP, TLS, QUIC and
+	// IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few
+	// seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
+	// may go through it. The report comes again as each check answers, the last one with done.
+	NetworkCheck(*hcommon.Empty, grpc.ServerStreamingServer[NetworkCheckReport]) error
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -790,6 +822,9 @@ func (UnimplementedCoreServer) ConfigInspect(context.Context, *ConfigInspectRequ
 }
 func (UnimplementedCoreServer) ClearUsedMarks(context.Context, *hcommon.Empty) (*hcommon.Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ClearUsedMarks not implemented")
+}
+func (UnimplementedCoreServer) NetworkCheck(*hcommon.Empty, grpc.ServerStreamingServer[NetworkCheckReport]) error {
+	return status.Errorf(codes.Unimplemented, "method NetworkCheck not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1447,6 +1482,17 @@ func _Core_ClearUsedMarks_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_NetworkCheck_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(hcommon.Empty)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CoreServer).NetworkCheck(m, &grpc.GenericServerStream[hcommon.Empty, NetworkCheckReport]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_NetworkCheckServer = grpc.ServerStreamingServer[NetworkCheckReport]
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1613,6 +1659,11 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "CheckServices",
 			Handler:       _Core_CheckServices_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "NetworkCheck",
+			Handler:       _Core_NetworkCheck_Handler,
 			ServerStreams: true,
 		},
 	},
