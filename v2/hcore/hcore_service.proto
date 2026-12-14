@@ -80,6 +80,12 @@ service Core {
   // Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
   // earlier ones.
   rpc ClearUsedMarks (hcommon.Empty) returns (hcommon.Response);
+  // Checks what the network lets through, from the device and without any proxy: plain HTTP (a
+  // login page answers instead), the system's DNS, DNS to public resolvers over UDP, TLS, QUIC and
+  // IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few
+  // seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
+  // may go through it. The report comes again as each check answers, the last one with done.
+  rpc NetworkCheck (hcommon.Empty) returns (stream NetworkCheckReport);
 }
 
 

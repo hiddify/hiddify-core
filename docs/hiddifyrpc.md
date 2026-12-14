@@ -28,10 +28,18 @@
     - [AdminNeededProxy](#hcore-AdminNeededProxy)
     - [ChangeHiddifySettingsRequest](#hcore-ChangeHiddifySettingsRequest)
     - [CloseRequest](#hcore-CloseRequest)
+    - [ConfigEncryptRequest](#hcore-ConfigEncryptRequest)
+    - [ConfigEncryptResponse](#hcore-ConfigEncryptResponse)
+    - [ConfigInspectRequest](#hcore-ConfigInspectRequest)
+    - [ConfigInspectResponse](#hcore-ConfigInspectResponse)
     - [CoreInfoResponse](#hcore-CoreInfoResponse)
     - [CrashReport](#hcore-CrashReport)
     - [CrashReportList](#hcore-CrashReportList)
     - [DeepSearchRequest](#hcore-DeepSearchRequest)
+    - [EncodifyDecodeRequest](#hcore-EncodifyDecodeRequest)
+    - [EncodifyDecodeResponse](#hcore-EncodifyDecodeResponse)
+    - [EncodifyEncodeRequest](#hcore-EncodifyEncodeRequest)
+    - [EncodifyEncodeResponse](#hcore-EncodifyEncodeResponse)
     - [EnsureAdminBgServiceEvent](#hcore-EnsureAdminBgServiceEvent)
     - [EnsureAdminBgServiceRequest](#hcore-EnsureAdminBgServiceRequest)
     - [EnsureAdminBgServiceRequest.ResourcesEntry](#hcore-EnsureAdminBgServiceRequest-ResourcesEntry)
@@ -52,18 +60,21 @@
     - [LogRequest](#hcore-LogRequest)
     - [NeedAdminBgServiceRequest](#hcore-NeedAdminBgServiceRequest)
     - [NeedAdminBgServiceResponse](#hcore-NeedAdminBgServiceResponse)
+    - [NetworkCheckReport](#hcore-NetworkCheckReport)
+    - [NetworkCheckResult](#hcore-NetworkCheckResult)
+    - [NetworkCheckTarget](#hcore-NetworkCheckTarget)
     - [OutboundGroup](#hcore-OutboundGroup)
     - [OutboundGroupList](#hcore-OutboundGroupList)
     - [OutboundInfo](#hcore-OutboundInfo)
     - [ParseRequest](#hcore-ParseRequest)
     - [ParseResponse](#hcore-ParseResponse)
     - [SelectOutboundRequest](#hcore-SelectOutboundRequest)
+    - [ServerUpgrade](#hcore-ServerUpgrade)
     - [ServiceCheckAddress](#hcore-ServiceCheckAddress)
     - [ServiceCheckReport](#hcore-ServiceCheckReport)
     - [ServiceCheckRequest](#hcore-ServiceCheckRequest)
     - [ServiceCheckResult](#hcore-ServiceCheckResult)
     - [ServiceCheckStep](#hcore-ServiceCheckStep)
-    - [ServerUpgrade](#hcore-ServerUpgrade)
     - [SetSystemProxyEnabledRequest](#hcore-SetSystemProxyEnabledRequest)
     - [SetupRequest](#hcore-SetupRequest)
     - [SpeedTestRequest](#hcore-SpeedTestRequest)
@@ -79,11 +90,16 @@
     - [AdminBgServiceDecision](#hcore-AdminBgServiceDecision)
     - [AdminPreference](#hcore-AdminPreference)
     - [CoreStates](#hcore-CoreStates)
+    - [EncodifyStatus](#hcore-EncodifyStatus)
     - [EnsureAdminBgServiceProgress](#hcore-EnsureAdminBgServiceProgress)
     - [FetchUrlError](#hcore-FetchUrlError)
     - [LogLevel](#hcore-LogLevel)
     - [LogType](#hcore-LogType)
     - [MessageType](#hcore-MessageType)
+    - [NetworkCheckId](#hcore-NetworkCheckId)
+    - [NetworkCheckStatus](#hcore-NetworkCheckStatus)
+    - [NetworkSuggestion](#hcore-NetworkSuggestion)
+    - [Protection](#hcore-Protection)
     - [ServiceCategory](#hcore-ServiceCategory)
     - [ServiceStatus](#hcore-ServiceStatus)
     - [SetupMode](#hcore-SetupMode)
@@ -508,6 +524,75 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 
 
 
+<a name="hcore-ConfigEncryptRequest"></a>
+
+### ConfigEncryptRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| content | [bytes](#bytes) |  |  |
+| mode | [string](#string) |  | fields (sensitive values of a sing-box JSON config) or full |
+| password | [string](#string) |  | optional decryption password |
+| public_key | [string](#string) |  | empty = this app&#39;s public key |
+
+
+
+
+
+
+<a name="hcore-ConfigEncryptResponse"></a>
+
+### ConfigEncryptResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| content | [string](#string) |  |  |
+| error | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-ConfigInspectRequest"></a>
+
+### ConfigInspectRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| content | [bytes](#bytes) |  |  |
+
+
+
+
+
+
+<a name="hcore-ConfigInspectResponse"></a>
+
+### ConfigInspectResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| protection | [Protection](#hcore-Protection) |  |  |
+| has_password | [bool](#bool) |  |  |
+| can_open | [bool](#bool) |  | this build can run configs encrypted for the app |
+| is_link | [bool](#bool) |  | a fully encrypted content that holds a subscription link |
+| public_key | [string](#string) |  | the app public key to encrypt configs with |
+| error | [string](#string) |  |  |
+
+
+
+
+
+
 <a name="hcore-CoreInfoResponse"></a>
 
 ### CoreInfoResponse
@@ -567,6 +652,76 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | tag | [string](#string) |  | the proxy whose deep_search_available is set |
+
+
+
+
+
+
+<a name="hcore-EncodifyDecodeRequest"></a>
+
+### EncodifyDecodeRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| text | [string](#string) |  |  |
+| secrets | [string](#string) | repeated | tried in order on a locked text, for example the HWID, then a password |
+
+
+
+
+
+
+<a name="hcore-EncodifyDecodeResponse"></a>
+
+### EncodifyDecodeResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| status | [EncodifyStatus](#hcore-EncodifyStatus) |  |  |
+| content | [bytes](#bytes) |  |  |
+| method | [string](#string) |  |  |
+| lang | [string](#string) |  |  |
+| locked | [bool](#bool) |  |  |
+
+
+
+
+
+
+<a name="hcore-EncodifyEncodeRequest"></a>
+
+### EncodifyEncodeRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| content | [bytes](#bytes) |  |  |
+| method | [string](#string) |  | letters, mini, compact, sentence, stealth or zwc; empty = letters |
+| lang | [string](#string) |  | fa or en; empty = fa |
+| secret | [string](#string) |  | a light password, or the recipient&#39;s HWID; empty = no lock |
+| carrier | [string](#string) |  | cover text for stealth and zwc |
+
+
+
+
+
+
+<a name="hcore-EncodifyEncodeResponse"></a>
+
+### EncodifyEncodeResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| text | [string](#string) |  |  |
+| error | [string](#string) |  |  |
 
 
 
@@ -920,6 +1075,58 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 
 
 
+<a name="hcore-NetworkCheckReport"></a>
+
+### NetworkCheckReport
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| results | [NetworkCheckResult](#hcore-NetworkCheckResult) | repeated | every check, in a fixed order, checking until it answers |
+| done | [bool](#bool) |  |  |
+| suggestion | [NetworkSuggestion](#hcore-NetworkSuggestion) |  | UNKNOWN until done |
+
+
+
+
+
+
+<a name="hcore-NetworkCheckResult"></a>
+
+### NetworkCheckResult
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [NetworkCheckId](#hcore-NetworkCheckId) |  |  |
+| status | [NetworkCheckStatus](#hcore-NetworkCheckStatus) |  |  |
+| targets | [NetworkCheckTarget](#hcore-NetworkCheckTarget) | repeated |  |
+
+
+
+
+
+
+<a name="hcore-NetworkCheckTarget"></a>
+
+### NetworkCheckTarget
+One server a check tried.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| name | [string](#string) |  | www.google.com, 1.1.1.1 |
+| status | [NetworkCheckStatus](#hcore-NetworkCheckStatus) |  | OK, PARTIAL (it answered in a wrong way) or FAILED; CHECKING until it answers |
+| duration_ms | [int64](#int64) |  |  |
+| detail | [string](#string) |  | in technical English: the error, or what was wrong with the answer |
+
+
+
+
+
+
 <a name="hcore-OutboundGroup"></a>
 
 ### OutboundGroup
@@ -1017,6 +1224,9 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | config_path | [string](#string) |  |  |
 | temp_path | [string](#string) |  |  |
 | debug | [bool](#bool) |  |  |
+| hwid | [string](#string) |  | This device&#39;s HWID: an encodify text locked for this device opens with it. |
+| password | [string](#string) |  | A password for an encodify text locked with one; with unlock, the decryption password of an encrypted config. |
+| unlock | [bool](#bool) |  | Turn an encrypted config into a plain one: it opens only with its decryption password. |
 
 
 
@@ -1032,8 +1242,11 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | response_code | [hcommon.ResponseCode](#hcommon-ResponseCode) |  |  |
-| content | [string](#string) |  |  |
+| content | [string](#string) |  | the stored config; empty for PROTECTION_FULL |
 | message | [string](#string) |  |  |
+| protection | [Protection](#hcore-Protection) |  |  |
+| has_password | [bool](#bool) |  | the config has a decryption password, so it can be unlocked |
+| need_password | [bool](#bool) |  | the content is locked (an encodify password, or a wrong decryption password for unlock) |
 
 
 
@@ -1050,6 +1263,25 @@ translate.goog domain front so it reaches users behind GFW-style filters.
 | ----- | ---- | ----- | ----------- |
 | group_tag | [string](#string) |  |  |
 | outbound_tag | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-ServerUpgrade"></a>
+
+### ServerUpgrade
+ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because
+its server has not caught up with a client update. The app warns the user from warn_from, and the
+path is off from remove_at: the server stops working unless it is upgraded.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | the change, which the app words: reality_classical_key_share |
+| warn_from | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
+| remove_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
 
 
 
@@ -1163,25 +1395,6 @@ One request a service check made through the proxy, and what came back.
 | server | [string](#string) |  | the Server header: cloudflare, a CDN, the service&#39;s own |
 | found | [string](#string) | repeated | the text in the answer the verdict rests on |
 | excerpt | [string](#string) |  | the start of a short text or JSON answer |
-
-
-
-
-
-
-<a name="hcore-ServerUpgrade"></a>
-
-### ServerUpgrade
-ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because
-its server has not caught up with a client update. The app warns the user from warn_from, and the
-path is off from remove_at: the server stops working unless it is upgraded.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| id | [string](#string) |  | the change, which the app words: reality_classical_key_share |
-| warn_from | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
-| remove_at | [google.protobuf.Timestamp](#google-protobuf-Timestamp) |  |  |
 
 
 
@@ -1432,6 +1645,19 @@ monitoring moves it between WAITING, STARTED and NO_AVAILABLE_PROXIES.
 
 
 
+<a name="hcore-EncodifyStatus"></a>
+
+### EncodifyStatus
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| ENCODIFY_NOT_ENCODED | 0 |  |
+| ENCODIFY_DECODED | 1 |  |
+| ENCODIFY_NEED_PASSWORD | 2 |  |
+
+
+
 <a name="hcore-EnsureAdminBgServiceProgress"></a>
 
 ### EnsureAdminBgServiceProgress
@@ -1520,6 +1746,67 @@ Why a download got no answer from the server, for the app to tell the user what 
 | ERROR_READING_CONFIG | 13 |  |
 | ERROR_EXTENSION | 14 |  |
 | HOT_RELOAD_FAILED | 15 | HotReload could not apply the config (e.g. the TUN inbound changed); the running core is unchanged, restart it to apply the config |
+
+
+
+<a name="hcore-NetworkCheckId"></a>
+
+### NetworkCheckId
+One check of NetworkCheck.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| NETWORK_CHECK_HTTP | 0 | a plain HTTP request that the server answers with 204; another answer is a login page or a filter |
+| NETWORK_CHECK_SYSTEM_DNS | 1 | a name looked up with the device&#39;s own DNS servers, the way DNS tunnels reach their server |
+| NETWORK_CHECK_UDP_DNS | 2 | a name looked up over UDP port 53 at public resolvers; an answer in 10.10.34.0/24 was injected |
+| NETWORK_CHECK_TLS | 3 | a TLS handshake, with the ClientHello of Chrome, to a few well known sites |
+| NETWORK_CHECK_QUIC | 4 | a QUIC handshake (UDP) to a few well known sites |
+| NETWORK_CHECK_IPV6 | 5 | a TCP connection to public IPv6 addresses |
+
+
+
+<a name="hcore-NetworkCheckStatus"></a>
+
+### NetworkCheckStatus
+
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| NETWORK_CHECK_STATUS_CHECKING | 0 |  |
+| NETWORK_CHECK_STATUS_OK | 1 | every target answered as it should |
+| NETWORK_CHECK_STATUS_PARTIAL | 2 | some targets answered as they should, or some answered in a wrong way (a login page, an injected DNS answer, a certificate that is not the site&#39;s) |
+| NETWORK_CHECK_STATUS_FAILED | 3 | no target answered |
+
+
+
+<a name="hcore-NetworkSuggestion"></a>
+
+### NetworkSuggestion
+What NetworkCheck found can get out, from the checks that passed.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| NETWORK_SUGGESTION_UNKNOWN | 0 | the checks are still running |
+| NETWORK_SUGGESTION_OPEN | 1 | TLS reaches every site: the network does not look filtered, any protocol should work |
+| NETWORK_SUGGESTION_TLS | 2 | TLS reaches some sites: proxies over TLS (REALITY, a CDN, a fragmented ClientHello) should work |
+| NETWORK_SUGGESTION_UDP | 3 | no TLS, but QUIC passes: protocols over UDP (Hysteria2, TUIC, WireGuard, WARP) may work |
+| NETWORK_SUGGESTION_DNS_TUNNEL | 4 | only DNS gets out: a DNS tunnel (DNSTT, MasterDNS, Soar) is what is left |
+| NETWORK_SUGGESTION_CAPTIVE | 5 | plain HTTP gets a page of the network instead: sign in to the network (a hotel&#39;s Wi-Fi) first |
+| NETWORK_SUGGESTION_OFFLINE | 6 | nothing got through: the device is offline, or the network blocks everything |
+| NETWORK_SUGGESTION_PLAIN | 7 | plain HTTP passes but TLS and QUIC do not: proxies without TLS (VMess or VLESS over WebSocket or HTTP on port 80, maybe behind a CDN) may work |
+
+
+
+<a name="hcore-Protection"></a>
+
+### Protection
+How a profile&#39;s content is protected (config encryption with the app key).
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| PROTECTION_NONE | 0 |  |
+| PROTECTION_FIELDS | 1 | sensitive values are &#34;enc:...&#34; strings; the rest is readable and editable |
+| PROTECTION_FULL | 2 | the whole content is encrypted: no edit, no share, not written in plain anywhere |
 
 
 
@@ -1644,7 +1931,12 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | FetchUrl | [FetchUrlRequest](#hcore-FetchUrlRequest) | [FetchUrlResponse](#hcore-FetchUrlResponse) | Downloads a URL directly (not through the core&#39;s outbounds), with the TLS handshake of Chrome, so a server or a middlebox that drops other TLS clients still answers. The app tries it before its own download of a subscription. A failed download is a response with its error set, not a gRPC error. |
 | StartDeepSearch | [DeepSearchRequest](#hcore-DeepSearchRequest) | [.hcommon.Response](#hcommon-Response) | Starts a deep search on a proxy whose search for a way through gave up after its time (OutboundInfo.deep_search_available: WARP&#39;s endpoint scanner, Psiphon as the unblocker): no time limit and more workers, for hours maybe, at the cost of battery and CPU. The app asks the user first. |
 | CheckServices | [ServiceCheckRequest](#hcore-ServiceCheckRequest) | [ServiceCheckReport](#hcore-ServiceCheckReport) stream | Checks, through one proxy, whether services such as ChatGPT, Netflix or Google Search work and in which region they place it. Runs only when asked, for one proxy at a time (a group: the proxy it uses now). The report comes again as each service answers, the last one with done. |
+| EncodifyEncode | [EncodifyEncodeRequest](#hcore-EncodifyEncodeRequest) | [EncodifyEncodeResponse](#hcore-EncodifyEncodeResponse) | encodify: write any text as Persian or English looking text, and back (method detected). |
+| EncodifyDecode | [EncodifyDecodeRequest](#hcore-EncodifyDecodeRequest) | [EncodifyDecodeResponse](#hcore-EncodifyDecodeResponse) |  |
+| ConfigEncrypt | [ConfigEncryptRequest](#hcore-ConfigEncryptRequest) | [ConfigEncryptResponse](#hcore-ConfigEncryptResponse) | Config encryption with the app key: encrypt, and inspect (protection, password, public key) without revealing the content. |
+| ConfigInspect | [ConfigInspectRequest](#hcore-ConfigInspectRequest) | [ConfigInspectResponse](#hcore-ConfigInspectResponse) |  |
 | ClearUsedMarks | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the earlier ones. |
+| NetworkCheck | [.hcommon.Empty](#hcommon-Empty) | [NetworkCheckReport](#hcore-NetworkCheckReport) stream | Checks what the network lets through, from the device and without any proxy: plain HTTP (a login page answers instead), the system&#39;s DNS, DNS to public resolvers over UDP, TLS, QUIC and IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes may go through it. The report comes again as each check answers, the last one with done. |
 
  
 
