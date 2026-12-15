@@ -744,6 +744,9 @@ message RouteTestRequest {
   string target = 1; // a domain, an IP address, host:port or a URL
   uint32 port = 2; // the destination port when the target has none; 443 when 0
   string network = 3; // tcp or udp; tcp when empty
+  // the program the connection comes from, for the rules by app: a process name or path (chrome,
+  // chrome.exe, /usr/bin/firefox) or an Android package name (com.android.chrome); none when empty
+  string process = 4;
 }
 
 message RouteTestDnsRule {

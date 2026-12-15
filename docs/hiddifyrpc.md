@@ -45,6 +45,8 @@
   
 - [v2/hcore/hcore.proto](#v2_hcore_hcore-proto)
     - [AdminNeededProxy](#hcore-AdminNeededProxy)
+    - [AppControlRequest](#hcore-AppControlRequest)
+    - [AppControlResponse](#hcore-AppControlResponse)
     - [ChangeHiddifySettingsRequest](#hcore-ChangeHiddifySettingsRequest)
     - [CloseConnectionRequest](#hcore-CloseConnectionRequest)
     - [CloseRequest](#hcore-CloseRequest)
@@ -59,6 +61,8 @@
     - [CrashReport](#hcore-CrashReport)
     - [CrashReportList](#hcore-CrashReportList)
     - [DeepSearchRequest](#hcore-DeepSearchRequest)
+    - [DownloadFileProgress](#hcore-DownloadFileProgress)
+    - [DownloadFileRequest](#hcore-DownloadFileRequest)
     - [EncodifyDecodeRequest](#hcore-EncodifyDecodeRequest)
     - [EncodifyDecodeResponse](#hcore-EncodifyDecodeResponse)
     - [EncodifyEncodeRequest](#hcore-EncodifyEncodeRequest)
@@ -72,8 +76,6 @@
     - [ExportDiagnosticsResponse](#hcore-ExportDiagnosticsResponse)
     - [FetchUrlRequest](#hcore-FetchUrlRequest)
     - [FetchUrlResponse](#hcore-FetchUrlResponse)
-    - [DownloadFileRequest](#hcore-DownloadFileRequest)
-    - [DownloadFileProgress](#hcore-DownloadFileProgress)
     - [GenerateConfigRequest](#hcore-GenerateConfigRequest)
     - [GenerateConfigResponse](#hcore-GenerateConfigResponse)
     - [GenerateWarpConfigRequest](#hcore-GenerateWarpConfigRequest)
@@ -736,6 +738,40 @@ and cache it locally. Mirrors proxy.php?url=&lt;hex&gt;.
 
 
 
+<a name="hcore-AppControlRequest"></a>
+
+### AppControlRequest
+A command for the running app, from the command line (HiddifyCli app &lt;command&gt; [args]).
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | set by the core, to match the reply |
+| command | [string](#string) |  | status, connect, disconnect, toggle, profiles, profile &lt;name or id&gt;, proxies, proxy &lt;name&gt;, mode &lt;proxy|system-proxy|vpn&gt; |
+| args | [string](#string) | repeated |  |
+
+
+
+
+
+
+<a name="hcore-AppControlResponse"></a>
+
+### AppControlResponse
+The app&#39;s answer to an AppControlRequest.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | the request&#39;s id |
+| ok | [bool](#bool) |  |  |
+| message | [string](#string) |  | what to print, for a person |
+
+
+
+
+
+
 <a name="hcore-ChangeHiddifySettingsRequest"></a>
 
 ### ChangeHiddifySettingsRequest
@@ -979,6 +1015,45 @@ Every connection the core carries now, sent again at each interval.
 
 
 
+<a name="hcore-DownloadFileProgress"></a>
+
+### DownloadFileProgress
+The progress of a download; the last one has done set.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| received | [int64](#int64) |  |  |
+| total | [int64](#int64) |  | the size the server announced; -1 when it gave none |
+| done | [bool](#bool) |  |  |
+| error | [FetchUrlError](#hcore-FetchUrlError) |  | with done: why no way gave the file (see FetchUrlResponse.error and error_detail) |
+| error_detail | [string](#string) |  |  |
+| status_code | [int32](#int32) |  | with done: the HTTP status of the answer used; the file is written only for a 2xx |
+| via | [string](#string) |  | with done: how the file came, as FetchUrlResponse.via |
+
+
+
+
+
+
+<a name="hcore-DownloadFileRequest"></a>
+
+### DownloadFileRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| url | [string](#string) |  | http or https |
+| path | [string](#string) |  | Where the file is written, its folder made if needed; a file there is replaced, and a partial one is removed when the download fails. |
+| user_agent | [string](#string) |  |  |
+| github_proxy | [string](#string) |  | as in FetchUrlRequest |
+
+
+
+
+
+
 <a name="hcore-EncodifyDecodeRequest"></a>
 
 ### EncodifyDecodeRequest
@@ -1206,45 +1281,6 @@ Every connection the core carries now, sent again at each interval.
 | error | [FetchUrlError](#hcore-FetchUrlError) |  |  |
 | error_detail | [string](#string) |  | the error in technical words, without the URL (it carries the user&#39;s token) |
 | via | [string](#string) |  | How the body came: &#34;direct&#34;, &#34;fragment&#34; (directly, with the TLS ClientHello fragmented), &#34;jsdelivr&#34; or &#34;github-proxy&#34;; empty on an error. After more than one way, the error is that of the direct download and error_detail tells every way tried. |
-
-
-
-
-
-
-<a name="hcore-DownloadFileRequest"></a>
-
-### DownloadFileRequest
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| url | [string](#string) |  | http or https |
-| path | [string](#string) |  | Where the file is written, its folder made if needed; a file there is replaced, and a partial one is removed when the download fails. |
-| user_agent | [string](#string) |  |  |
-| github_proxy | [string](#string) |  | as in FetchUrlRequest |
-
-
-
-
-
-
-<a name="hcore-DownloadFileProgress"></a>
-
-### DownloadFileProgress
-The progress of a download; the last one has done set.
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| received | [int64](#int64) |  |  |
-| total | [int64](#int64) |  | the size the server announced; -1 when it gave none |
-| done | [bool](#bool) |  |  |
-| error | [FetchUrlError](#hcore-FetchUrlError) |  | with done: why no way gave the file (see FetchUrlResponse.error and error_detail) |
-| error_detail | [string](#string) |  |  |
-| status_code | [int32](#int32) |  | with done: the HTTP status of the answer used; the file is written only for a 2xx |
-| via | [string](#string) |  | with done: how the file came, as FetchUrlResponse.via |
 
 
 
@@ -1659,6 +1695,7 @@ Where a connection to a domain or an address would go, without opening it.
 | target | [string](#string) |  | a domain, an IP address, host:port or a URL |
 | port | [uint32](#uint32) |  | the destination port when the target has none; 443 when 0 |
 | network | [string](#string) |  | tcp or udp; tcp when empty |
+| process | [string](#string) |  | the program the connection comes from, for the rules by app: a process name or path (chrome, chrome.exe, /usr/bin/firefox) or an Android package name (com.android.chrome); none when empty |
 
 
 
@@ -2380,6 +2417,9 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | ConnectionsListener | [ConnectionsRequest](#hcore-ConnectionsRequest) | [ConnectionList](#hcore-ConnectionList) stream | The connections the core carries, with the rule and outbounds each took and its traffic, sent again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps the list; the program of each connection needs find-process. |
 | CloseConnection | [CloseConnectionRequest](#hcore-CloseConnectionRequest) | [.hcommon.Response](#hcommon-Response) | Closes one connection, or all of them. |
 | TestRoute | [RouteTestRequest](#hcore-RouteTestRequest) | [RouteTestResponse](#hcore-RouteTestResponse) | Tells where a connection to a domain or an address would go, without opening it: what DNS answers and through which DNS rules and servers, then the route rule, the outbound and what each group selects now. The sniffer is assumed to find the domain. A failed test is a response with its error set, not a gRPC error. |
+| AppControlListener | [.hcommon.Empty](#hcommon-Empty) | [AppControlRequest](#hcore-AppControlRequest) stream | Control of the running app from the command line (HiddifyCli app ...). The app listens with AppControlListener and answers each request with AppControlReply; the command line calls AppControl, which the core hands to the app and answers with the app&#39;s reply. The core only relays: the app decides, as when its own buttons are used. |
+| AppControlReply | [AppControlResponse](#hcore-AppControlResponse) | [.hcommon.Empty](#hcommon-Empty) |  |
+| AppControl | [AppControlRequest](#hcore-AppControlRequest) | [AppControlResponse](#hcore-AppControlResponse) |  |
 
  
 

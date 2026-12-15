@@ -165,14 +165,27 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		Batch:      hopt.KeepTopBatch,
 		Quick:      hopt.KeepTopQuick,
 		FirstFound: hopt.KeepTopFirstFound,
-		Pinned:     hopt.KeepTopPinned,
-		Groups:     ruleKeepTopGroups(options, count),
+		// the user's "stop at the first working" keeps the fastest of more than it needs, not
+		// the first ones that answer, fast or not
+		FirstFoundCount: keepTopFirstFoundCount(count),
+		Pinned:          hopt.KeepTopPinned,
+		Groups:          ruleKeepTopGroups(options, count),
 		// every hour the ones at rest are looked at again: a proxy that got faster, a new one, or
 		// one that failed once, takes the place of the slowest kept one; without it they rested
 		// for as long as the kept ones answered, a day for one that failed once
 		Refresh: badoption.Duration(time.Hour),
 	}
 	return len(managed) + len(managedEndpoints)
+}
+
+// keepTopFirstFoundCount is how many proxies must answer before keep-top-first-found ends a pick
+// of count: twice count, and up to 20 while that is no more than four times count (5 waits for
+// 20, 1 for 4, 30 for 60). 0 for no count (answering, or countries only).
+func keepTopFirstFoundCount(count int) int {
+	if count <= 0 {
+		return 0
+	}
+	return max(2*count, min(20, 4*count))
 }
 
 // KindProxies are the profile's proxies (UserProxyTags) of the kinds hopt keeps: of one of

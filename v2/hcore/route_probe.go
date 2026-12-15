@@ -101,6 +101,23 @@ func parseRouteTarget(req *RouteTestRequest) (routeTarget, error) {
 	return target, nil
 }
 
+// probeProcess is the program a tested connection comes from, as the router would find it for a
+// real one, so the rules by app match: process (a name, a path or an Android package name) as both
+// its path, which process_name matches by its last element and process_path whole, and its
+// package. No user, so no user rule matches. Nil for none: the router then finds no program, as
+// for a connection with no local source.
+func probeProcess(process string) *adapter.ConnectionOwner {
+	process = strings.TrimSpace(process)
+	if process == "" {
+		return nil
+	}
+	return &adapter.ConnectionOwner{
+		UserId:       -1,
+		ProcessPaths: []string{process},
+		PackageNames: []string{process},
+	}
+}
+
 // probeInbound is the inbound a program's connection comes in on: the TUN when there is one,
 // else the local proxy.
 func probeInbound(inbounds []adapter.Inbound) adapter.Inbound {
@@ -143,7 +160,7 @@ func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) 
 		return response
 	}
 	inbound := probeInbound(box.Inbound().Inbounds())
-	metadata := adapter.InboundContext{Network: target.network}
+	metadata := adapter.InboundContext{Network: target.network, ProcessInfo: probeProcess(req.GetProcess())}
 	if inbound != nil {
 		metadata.Inbound = inbound.Tag()
 		metadata.InboundType = inbound.Type()
@@ -211,6 +228,7 @@ func (h *HiddifyInstance) probeDNS(ctx context.Context, inbound adapter.InboundC
 	metadata := adapter.InboundContext{
 		Inbound:     inbound.Inbound,
 		InboundType: inbound.InboundType,
+		ProcessInfo: inbound.ProcessInfo, // the program asks itself, as Chrome and Firefox do
 		Network:     N.NetworkUDP,
 		Destination: M.Socksaddr{Addr: netip.AddrFrom4([4]byte{172, 19, 0, 2}), Port: 53},
 		Protocol:    C.ProtocolDNS,

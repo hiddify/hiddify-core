@@ -45,15 +45,23 @@ func tailnetTag(endpoints []option.Endpoint) string {
 	return ""
 }
 
-// forTailnet turns TunExcludeVirtualNetworks off when the profile brings its own Tailscale
-// endpoint: that setting leaves the tailnet's addresses to a Tailscale app outside the TUN, but
-// here the tailnet is inside it, and an excluded address would never reach the endpoint.
+// forTailnet keeps the tailnet's addresses in the TUN when the profile brings its own Tailscale
+// endpoint: it turns TunExcludeVirtualNetworks off, and cuts VirtualNetworkPrefixes out of
+// RouteExcludeAddress (the app offers Tailscale's ranges there). Those leave the tailnet to a
+// Tailscale app outside the TUN, but here the tailnet is inside it, and an excluded address would
+// never reach the endpoint. A list that does not read is left as it is, for the TUN to refuse.
 func forTailnet(hopts *HiddifyOptions, input *option.Options) *HiddifyOptions {
-	if !hopts.TunExcludeVirtualNetworks || tailnetTag(input.Endpoints) == "" {
+	if (!hopts.TunExcludeVirtualNetworks && len(hopts.RouteExcludeAddress) == 0) || tailnetTag(input.Endpoints) == "" {
 		return hopts
 	}
 	copied := *hopts
 	copied.TunExcludeVirtualNetworks = false
+	if kept, err := routeExcludePrefixes(hopts.RouteExcludeAddress, nil, VirtualNetworkPrefixes...); err == nil {
+		copied.RouteExcludeAddress = nil
+		for _, prefix := range kept {
+			copied.RouteExcludeAddress = append(copied.RouteExcludeAddress, prefix.String())
+		}
+	}
 	return &copied
 }
 

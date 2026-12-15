@@ -7,6 +7,12 @@ Changelog
 
 New
 ~~~
+- The route test (TestRoute) takes the program a connection comes from
+  (RouteTestRequest.process: a process name or path, or an Android package),
+  so the rules by app match as for its real connection.
+- keep-top-first-found waits for max(2 × keep-top, min(20, 4 × keep-top))
+  proxies to answer and keeps the fastest of them, instead of the first
+  keep-top that answer (sing-box keep_top.first_found_count).
 - A proxy that tested well but whose connections to several sites start to
   fail is pinged again at once (five sites within 30 s, at most every
   30 s), so the auto groups leave a dead server in seconds instead of at
