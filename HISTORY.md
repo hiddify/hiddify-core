@@ -5,6 +5,8 @@ Changelog
 (unreleased)
 ------------
 
+- Serialize device pause and wake so a wake during idle connection cleanup is not lost (#2794).
+
 New
 ~~~
 - The route test (TestRoute) takes the program a connection comes from
