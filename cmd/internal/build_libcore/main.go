@@ -132,8 +132,8 @@ func buildMacOSArch(arch string) (string, error) {
 	setDesktopEnv()
 	os.Setenv("GOOS", "darwin")
 	os.Setenv("GOARCH", arch)
-	os.Setenv("CGO_CFLAGS", "-mmacosx-version-min=10.11")
-	os.Setenv("CGO_LDFLAGS", "-mmacosx-version-min=10.11")
+	os.Setenv("CGO_CFLAGS", "-mmacosx-version-min=13.0")
+	os.Setenv("CGO_LDFLAGS", "-mmacosx-version-min=13.0")
 
 	args := []string{"build"}
 	args = append(args, sharedFlags...)
