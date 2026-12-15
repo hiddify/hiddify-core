@@ -1,20 +1,3 @@
-
-# GNU GENERAL PUBLIC LICENSE v3
-
-## Summary:
-Additional Permissions and Restrictions Under GNU GPL Version 3 Section 7
-- If you use extends this code, you should directly fork it from github.
-
-- The forks of the app are not allowed to be listed on F-Droid or other app stores under the original name or original design.
-
-- Any forks should be published open-source under the same license.
-
-— You must give appropriate credit, provide a link to the license, and indicate if changes were made. You may do so in any reasonable manner, but not in any way that suggests the licensor endorses you or your use.
-
-- NonCommercial — You may not use the material for commercial purposes. You can not even include ads in it.
-  
-- ShareAlike — If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
-
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 
