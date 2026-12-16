@@ -3,7 +3,9 @@ package hcore
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -11,13 +13,45 @@ import (
 	"google.golang.org/grpc"
 )
 
-// filternetRegions are FilterNet's region configs (its regions/*.json, of the version in go.mod),
-// embedded so the run never asks a server for them: FilterNet would fetch them from GitHub or
-// jsDelivr, which a filtered network often blocks and which would let that repository change,
-// without a new release, which servers every device probes and uploads to.
+// filternetRegions are FilterNet's region configs (its regions/*.json, of the version in go.mod).
+// They are the fallback when the current ones can be neither fetched nor read from the cache: a
+// filtered network often blocks GitHub and jsDelivr, and without them FilterNet would fall back to
+// its global servers only, with no domestic ones to compare with.
 //
 //go:embed filternet_regions/*.json
 var filternetRegions embed.FS
+
+// filternetRegionLoader is filternet.LoadRegionConfig; tests replace it.
+var filternetRegionLoader = filternet.LoadRegionConfig
+
+// filternetRegionConfig gives the region config of a run and where it came from. FilterNet fetches
+// the current one from its repository (GitHub, then jsDelivr, 5 s each, with no proxy) and keeps
+// it in cacheDir for a day; a cached one is used while fresh, and a stale one when the fetch fails.
+// With neither, the embedded copy is used.
+func filternetRegionConfig(ctx context.Context, region, cacheDir string) ([]byte, string, error) {
+	pn, err := filternet.NewProbeNet("", "", nil, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	rc, source := filternetRegionLoader(ctx, pn, filternet.Options{Region: region, CacheDir: cacheDir})
+	if rc != nil && source != "builtin_global" {
+		raw, err := json.Marshal(rc)
+		if err == nil {
+			return raw, source, nil
+		}
+	}
+	raw, err := filternetRegions.ReadFile("filternet_regions/" + region + ".json")
+	if err != nil {
+		return nil, "", err
+	}
+	return raw, "embedded", nil
+}
+
+// filternetCacheDir is where the fetched region configs are kept: data/filternet in the core's
+// working folder.
+func filternetCacheDir() string {
+	return filepath.Join(sWorkingPath, "data", "filternet")
+}
 
 // filternetReportTimeout bounds a whole run: the probes take about half a minute and the speed
 // tests a few seconds each, but a network that drops packets makes every probe wait its timeout.
@@ -27,7 +61,7 @@ const filternetReportTimeout = 5 * time.Minute
 // sends its progress, then the HTML report with done. The report goes back over gRPC, not as a
 // file: the front core is another process than the app on desktop and macOS.
 func (s *CoreService) FilternetReport(in *FilternetReportRequest, stream grpc.ServerStreamingServer[FilternetReportEvent]) error {
-	return runFilternetReport(stream.Context(), in, filternetRunner, stream.Send)
+	return runFilternetReport(stream.Context(), in, filternetCacheDir(), filternetRunner, stream.Send)
 }
 
 // filternetRunner is filternet.Run; tests replace it.
@@ -36,6 +70,7 @@ var filternetRunner = filternet.Run
 func runFilternetReport(
 	ctx context.Context,
 	in *FilternetReportRequest,
+	cacheDir string,
 	run func(context.Context, filternet.Options) (*filternet.Report, error),
 	send func(*FilternetReportEvent) error,
 ) error {
@@ -43,10 +78,11 @@ func runFilternetReport(
 	defer cancel()
 
 	region := filternetRegion(in.GetRegion())
-	regionJSON, err := filternetRegions.ReadFile("filternet_regions/" + region + ".json")
+	regionJSON, regionSource, err := filternetRegionConfig(ctx, region, cacheDir)
 	if err != nil {
 		return err
 	}
+	Log(LogLevel_DEBUG, LogType_CORE, "filternet region ", region, " from ", regionSource)
 	lang := "en"
 	if in.GetLang() == "fa" {
 		lang = "fa"
