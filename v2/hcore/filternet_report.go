@@ -2,8 +2,6 @@ package hcore
 
 import (
 	"context"
-	"embed"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -12,40 +10,6 @@ import (
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
 	"google.golang.org/grpc"
 )
-
-// filternetRegions are FilterNet's region configs (its regions/*.json, of the version in go.mod).
-// They are the fallback when the current ones can be neither fetched nor read from the cache: a
-// filtered network often blocks GitHub and jsDelivr, and without them FilterNet would fall back to
-// its global servers only, with no domestic ones to compare with.
-//
-//go:embed filternet_regions/*.json
-var filternetRegions embed.FS
-
-// filternetRegionLoader is filternet.LoadRegionConfig; tests replace it.
-var filternetRegionLoader = filternet.LoadRegionConfig
-
-// filternetRegionConfig gives the region config of a run and where it came from. FilterNet fetches
-// the current one from its repository (GitHub, then jsDelivr, 5 s each, with no proxy) and keeps
-// it in cacheDir for a day; a cached one is used while fresh, and a stale one when the fetch fails.
-// With neither, the embedded copy is used.
-func filternetRegionConfig(ctx context.Context, region, cacheDir string) ([]byte, string, error) {
-	pn, err := filternet.NewProbeNet("", "", nil, nil)
-	if err != nil {
-		return nil, "", err
-	}
-	rc, source := filternetRegionLoader(ctx, pn, filternet.Options{Region: region, CacheDir: cacheDir})
-	if rc != nil && source != "builtin_global" {
-		raw, err := json.Marshal(rc)
-		if err == nil {
-			return raw, source, nil
-		}
-	}
-	raw, err := filternetRegions.ReadFile("filternet_regions/" + region + ".json")
-	if err != nil {
-		return nil, "", err
-	}
-	return raw, "embedded", nil
-}
 
 // filternetCacheDir is where the fetched region configs are kept: data/filternet in the core's
 // working folder.
@@ -78,11 +42,6 @@ func runFilternetReport(
 	defer cancel()
 
 	region := filternetRegion(in.GetRegion())
-	regionJSON, regionSource, err := filternetRegionConfig(ctx, region, cacheDir)
-	if err != nil {
-		return err
-	}
-	Log(LogLevel_DEBUG, LogType_CORE, "filternet region ", region, " from ", regionSource)
 	lang := "en"
 	if in.GetLang() == "fa" {
 		lang = "fa"
@@ -92,11 +51,14 @@ func runFilternetReport(
 	// means the app went away: the run is cancelled through ctx, and its error is returned.
 	var sendErr error
 	rep, err := run(ctx, filternet.Options{
-		Lang:             lang,
-		Region:           region,
-		RegionConfigJSON: regionJSON,
-		RedactIP:         true,
-		Quick:            in.GetQuick(),
+		Lang:   lang,
+		Region: region,
+		// FilterNet takes the region config from cacheDir while it is a day old, else from its
+		// repository (GitHub, then jsDelivr, with no proxy), else a stale cached one, else its
+		// built-in global servers.
+		CacheDir: cacheDir,
+		RedactIP: true,
+		Quick:    in.GetQuick(),
 		OnProgress: func(p filternet.Progress) {
 			if sendErr != nil || p.Stage == "done" {
 				return
@@ -125,7 +87,7 @@ func runFilternetReport(
 	if err != nil {
 		return err
 	}
-	Log(LogLevel_INFO, LogType_CORE, "filternet report done: ", rep.Summary.RootCauseVerdict, ", health ", rep.Summary.HealthScore)
+	Log(LogLevel_INFO, LogType_CORE, "filternet report done: ", rep.Summary.RootCauseVerdict, ", health ", rep.Summary.HealthScore, ", region config ", rep.RegionConfigSource)
 	return send(&FilternetReportEvent{Stage: "done", Percent: 100, Done: true, Html: html})
 }
 
