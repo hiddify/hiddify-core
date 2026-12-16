@@ -702,6 +702,23 @@ message NetworkCheckReport {
   NetworkSuggestion suggestion = 3; // UNKNOWN until done
 }
 
+// What FilternetReport measures and how it writes the report.
+message FilternetReportRequest {
+  string lang = 1; // the report's first language: fa or en (it has both and a switch)
+  // the probes and speed test servers of a region: ir, cn, ru or global; another is global
+  string region = 2;
+  bool quick = 3; // a shorter speed test and no cloud provider checks
+}
+
+// The progress of FilternetReport; the last one has done and the report.
+message FilternetReportEvent {
+  string stage = 1; // region, probes, speedtest, analyze, done
+  int32 percent = 2; // 0 to 100
+  string detail = 3; // in technical English: what runs now
+  bool done = 4;
+  bytes html = 5; // with done: the whole report, one offline HTML page
+}
+
 // A connection the core carries, as the route sees it. Sizes are in bytes.
 message Connection {
   string id = 1;

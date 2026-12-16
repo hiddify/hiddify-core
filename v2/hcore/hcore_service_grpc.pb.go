@@ -60,6 +60,7 @@ const (
 	Core_ConfigInspect_FullMethodName         = "/hcore.Core/ConfigInspect"
 	Core_ClearUsedMarks_FullMethodName        = "/hcore.Core/ClearUsedMarks"
 	Core_NetworkCheck_FullMethodName          = "/hcore.Core/NetworkCheck"
+	Core_FilternetReport_FullMethodName       = "/hcore.Core/FilternetReport"
 	Core_ConnectionsListener_FullMethodName   = "/hcore.Core/ConnectionsListener"
 	Core_CloseConnection_FullMethodName       = "/hcore.Core/CloseConnection"
 	Core_TestRoute_FullMethodName             = "/hcore.Core/TestRoute"
@@ -157,6 +158,14 @@ type CoreClient interface {
 	// seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
 	// may go through it. The report comes again as each check answers, the last one with done.
 	NetworkCheck(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[NetworkCheckReport], error)
+	// Runs FilterNet (github.com/v7lthronyx1/filternet, by Aiden Azad) and returns its report: DNS,
+	// QUIC and DoQ, TLS (SNI) and HTTP filtering, Fastly and cloud provider blocks, and a speed test
+	// of domestic against international servers, with a verdict that tells a bad modem or antenna
+	// from the operator's filtering. The device's IP is hidden in the report. Up to a few minutes,
+	// a few dozen connections plus the speed test downloads; runs only when asked. Like NetworkCheck
+	// it uses no proxy and is meant for when the VPN is off. The progress comes as it runs, the last
+	// one with done and the HTML report.
+	FilternetReport(ctx context.Context, in *FilternetReportRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FilternetReportEvent], error)
 	// The connections the core carries, with the rule and outbounds each took and its traffic, sent
 	// again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps
 	// the list; the program of each connection needs find-process.
@@ -666,9 +675,28 @@ func (c *coreClient) NetworkCheck(ctx context.Context, in *hcommon.Empty, opts .
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_NetworkCheckClient = grpc.ServerStreamingClient[NetworkCheckReport]
 
+func (c *coreClient) FilternetReport(ctx context.Context, in *FilternetReportRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FilternetReportEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[9], Core_FilternetReport_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[FilternetReportRequest, FilternetReportEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_FilternetReportClient = grpc.ServerStreamingClient[FilternetReportEvent]
+
 func (c *coreClient) ConnectionsListener(ctx context.Context, in *ConnectionsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ConnectionList], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[9], Core_ConnectionsListener_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[10], Core_ConnectionsListener_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -707,7 +735,7 @@ func (c *coreClient) TestRoute(ctx context.Context, in *RouteTestRequest, opts .
 
 func (c *coreClient) AppControlListener(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AppControlRequest], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[10], Core_AppControlListener_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Core_ServiceDesc.Streams[11], Core_AppControlListener_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -833,6 +861,14 @@ type CoreServer interface {
 	// seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes
 	// may go through it. The report comes again as each check answers, the last one with done.
 	NetworkCheck(*hcommon.Empty, grpc.ServerStreamingServer[NetworkCheckReport]) error
+	// Runs FilterNet (github.com/v7lthronyx1/filternet, by Aiden Azad) and returns its report: DNS,
+	// QUIC and DoQ, TLS (SNI) and HTTP filtering, Fastly and cloud provider blocks, and a speed test
+	// of domestic against international servers, with a verdict that tells a bad modem or antenna
+	// from the operator's filtering. The device's IP is hidden in the report. Up to a few minutes,
+	// a few dozen connections plus the speed test downloads; runs only when asked. Like NetworkCheck
+	// it uses no proxy and is meant for when the VPN is off. The progress comes as it runs, the last
+	// one with done and the HTML report.
+	FilternetReport(*FilternetReportRequest, grpc.ServerStreamingServer[FilternetReportEvent]) error
 	// The connections the core carries, with the rule and outbounds each took and its traffic, sent
 	// again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps
 	// the list; the program of each connection needs find-process.
@@ -980,6 +1016,9 @@ func (UnimplementedCoreServer) ClearUsedMarks(context.Context, *hcommon.Empty) (
 }
 func (UnimplementedCoreServer) NetworkCheck(*hcommon.Empty, grpc.ServerStreamingServer[NetworkCheckReport]) error {
 	return status.Errorf(codes.Unimplemented, "method NetworkCheck not implemented")
+}
+func (UnimplementedCoreServer) FilternetReport(*FilternetReportRequest, grpc.ServerStreamingServer[FilternetReportEvent]) error {
+	return status.Errorf(codes.Unimplemented, "method FilternetReport not implemented")
 }
 func (UnimplementedCoreServer) ConnectionsListener(*ConnectionsRequest, grpc.ServerStreamingServer[ConnectionList]) error {
 	return status.Errorf(codes.Unimplemented, "method ConnectionsListener not implemented")
@@ -1677,6 +1716,17 @@ func _Core_NetworkCheck_Handler(srv interface{}, stream grpc.ServerStream) error
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_NetworkCheckServer = grpc.ServerStreamingServer[NetworkCheckReport]
 
+func _Core_FilternetReport_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(FilternetReportRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(CoreServer).FilternetReport(m, &grpc.GenericServerStream[FilternetReportRequest, FilternetReportEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Core_FilternetReportServer = grpc.ServerStreamingServer[FilternetReportEvent]
+
 func _Core_ConnectionsListener_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ConnectionsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -1963,6 +2013,11 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "NetworkCheck",
 			Handler:       _Core_NetworkCheck_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "FilternetReport",
+			Handler:       _Core_FilternetReport_Handler,
 			ServerStreams: true,
 		},
 		{

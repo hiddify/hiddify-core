@@ -76,6 +76,8 @@
     - [ExportDiagnosticsResponse](#hcore-ExportDiagnosticsResponse)
     - [FetchUrlRequest](#hcore-FetchUrlRequest)
     - [FetchUrlResponse](#hcore-FetchUrlResponse)
+    - [FilternetReportEvent](#hcore-FilternetReportEvent)
+    - [FilternetReportRequest](#hcore-FilternetReportRequest)
     - [GenerateConfigRequest](#hcore-GenerateConfigRequest)
     - [GenerateConfigResponse](#hcore-GenerateConfigResponse)
     - [GenerateWarpConfigRequest](#hcore-GenerateWarpConfigRequest)
@@ -1287,6 +1289,42 @@ The progress of a download; the last one has done set.
 
 
 
+<a name="hcore-FilternetReportEvent"></a>
+
+### FilternetReportEvent
+The progress of FilternetReport; the last one has done and the report.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| stage | [string](#string) |  | region, probes, speedtest, analyze, done |
+| percent | [int32](#int32) |  | 0 to 100 |
+| detail | [string](#string) |  | in technical English: what runs now |
+| done | [bool](#bool) |  |  |
+| html | [bytes](#bytes) |  | with done: the whole report, one offline HTML page |
+
+
+
+
+
+
+<a name="hcore-FilternetReportRequest"></a>
+
+### FilternetReportRequest
+What FilternetReport measures and how it writes the report.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| lang | [string](#string) |  | the report&#39;s first language: fa or en (it has both and a switch) |
+| region | [string](#string) |  | the probes and speed test servers of a region: ir, cn, ru or global; another is global |
+| quick | [bool](#bool) |  | a shorter speed test and no cloud provider checks |
+
+
+
+
+
+
 <a name="hcore-GenerateConfigRequest"></a>
 
 ### GenerateConfigRequest
@@ -2414,6 +2452,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | ConfigInspect | [ConfigInspectRequest](#hcore-ConfigInspectRequest) | [ConfigInspectResponse](#hcore-ConfigInspectResponse) |  |
 | ClearUsedMarks | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the earlier ones. |
 | NetworkCheck | [.hcommon.Empty](#hcommon-Empty) | [NetworkCheckReport](#hcore-NetworkCheckReport) stream | Checks what the network lets through, from the device and without any proxy: plain HTTP (a login page answers instead), the system&#39;s DNS, DNS to public resolvers over UDP, TLS, QUIC and IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes may go through it. The report comes again as each check answers, the last one with done. |
+| FilternetReport | [FilternetReportRequest](#hcore-FilternetReportRequest) | [FilternetReportEvent](#hcore-FilternetReportEvent) stream | Runs FilterNet (github.com/v7lthronyx1/filternet, by Aiden Azad) and returns its report: DNS, QUIC and DoQ, TLS (SNI) and HTTP filtering, Fastly and cloud provider blocks, and a speed test of domestic against international servers, with a verdict that tells a bad modem or antenna from the operator&#39;s filtering. The device&#39;s IP is hidden in the report. Up to a few minutes, a few dozen connections plus the speed test downloads; runs only when asked. Like NetworkCheck it uses no proxy and is meant for when the VPN is off. The progress comes as it runs, the last one with done and the HTML report. |
 | ConnectionsListener | [ConnectionsRequest](#hcore-ConnectionsRequest) | [ConnectionList](#hcore-ConnectionList) stream | The connections the core carries, with the rule and outbounds each took and its traffic, sent again every interval while the core runs. Needs the Clash API (enable-clash-api), which keeps the list; the program of each connection needs find-process. |
 | CloseConnection | [CloseConnectionRequest](#hcore-CloseConnectionRequest) | [.hcommon.Response](#hcommon-Response) | Closes one connection, or all of them. |
 | TestRoute | [RouteTestRequest](#hcore-RouteTestRequest) | [RouteTestResponse](#hcore-RouteTestResponse) | Tells where a connection to a domain or an address would go, without opening it: what DNS answers and through which DNS rules and servers, then the route rule, the outbound and what each group selects now. The sniffer is assumed to find the domain. A failed test is a response with its error set, not a gRPC error. |
