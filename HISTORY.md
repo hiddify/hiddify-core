@@ -7,6 +7,13 @@ Changelog
 
 New
 ~~~
+- FetchUrl and DownloadFile go through the running connection first, so the
+  app's downloads (subscriptions, the update check and the update) go where
+  the user's other apps go, with the name looked up by the connection: in
+  proxy mode through its local SOCKS5 port (`proxy`), in VPN mode through the
+  VPN (`vpn`): the engine itself when it runs in the same process (Android),
+  else the TUN, the name asked of the TUN's DNS. When that gets no answer,
+  the direct ways follow (hiddify-app#2905).
 - SNI spoof without root: the `fake-ttl` method (`tls-tricks.spoof-method`,
   with `tls-tricks.spoof-ttl`, default 8) sends the fake ClientHello with a TTL
   too small to reach the server and lets the kernel retransmit the real one in

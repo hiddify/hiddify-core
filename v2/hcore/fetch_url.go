@@ -52,7 +52,7 @@ func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*Fetc
 		}
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	return runFetchWays(ctx, request, target != req.Url, req.GithubProxy, true, fetchURLWith)
+	return runFetchWays(ctx, request, target != req.Url, req.GithubProxy, connectionRoute{proxy: req.Proxy, vpn: req.Vpn}, true, fetchURLWith)
 }
 
 // newFetchURLRequest is the GET of target with the user agent and the headers the app gave.

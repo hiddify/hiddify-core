@@ -14,6 +14,7 @@ import (
 	"github.com/sagernet/sing-box/option"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
+	"golang.org/x/net/proxy"
 )
 
 // githubHosts are the hosts GitHub serves its files and API from; GitHub is blocked in some
@@ -162,24 +163,72 @@ func fragmentFallbackNeeded(response *FetchUrlResponse) bool {
 	return false
 }
 
+// socksTransport makes the transport of the "proxy" way: the direct way's, on a connection
+// through the running connection's local SOCKS5 port (FetchUrlRequest.proxy,
+// socks5://user:password@host:port). The server's name goes to the port as it is, so the
+// connection looks it up with its own DNS, not this device.
+func socksTransport(proxyURL string) (http.RoundTripper, error) {
+	u, err := url.Parse(strings.TrimSpace(proxyURL))
+	if err != nil || u.Scheme != "socks5" || u.Hostname() == "" || u.Port() == "" {
+		return nil, errors.New("proxy: give socks5://[user:password@]host:port")
+	}
+	var auth *proxy.Auth
+	if u.User != nil {
+		password, _ := u.User.Password()
+		auth = &proxy.Auth{User: u.User.Username(), Password: password}
+	}
+	socks, err := proxy.SOCKS5("tcp", u.Host, auth, &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second})
+	if err != nil {
+		return nil, err
+	}
+	dialer, ok := socks.(proxy.ContextDialer)
+	if !ok {
+		return nil, errors.New("proxy: the SOCKS5 dialer cannot take a context")
+	}
+	// the direct way's transport, the same roots and handshake, dialed through the port
+	transport, _ := fetchURLTransport.(chromeTransport)
+	transport.dial = func(ctx context.Context, address string) (net.Conn, error) {
+		return dialer.DialContext(ctx, "tcp", address)
+	}
+	return transport, nil
+}
+
 // fetchWay is one way to download a URL.
 type fetchWay struct {
-	// "direct", "fragment", "jsdelivr" or "github-proxy"
+	// "vpn", "proxy", "direct", "fragment", "jsdelivr" or "github-proxy"
 	name string
 	url  string
 	// through fragmentTransport, not fetchURLTransport
 	fragment bool
+	// through socksTransport of this address, not fetchURLTransport
+	proxy string
+	// through vpnTransport, not fetchURLTransport
+	vpn bool
 	// with the headers the app gave; a mirror gets the user agent only, the others are for GitHub
 	appHeaders bool
 }
 
-// fetchWays are the ways to download direct.URL, in order. A URL on GitHub, which is often
-// blocked, tries the file on jsDelivr with a fragmented ClientHello and then the user's GitHub
-// proxy; any other https URL tries itself again with a fragmented ClientHello. An encrypted link
-// (encrypted), or one with a query or user info (a token), is never sent to a mirror. proxyErr
-// tells a GitHub proxy that is not valid.
-func fetchWays(direct *url.URL, encrypted bool, githubProxy string) (ways []fetchWay, github bool, proxyErr error) {
-	ways = []fetchWay{{name: "direct", url: direct.String(), appHeaders: true}}
+// connectionRoute is how the running connection is reached, as the app tells: its local SOCKS5 port
+// (proxy, in proxy and system proxy mode), or through the VPN (vpn, in VPN mode, where no local
+// port is open); neither when not connected.
+type connectionRoute struct {
+	proxy string
+	vpn   bool
+}
+
+// fetchWays are the ways to download direct.URL, in order. While connected (connection), the URL
+// is first downloaded through the connection, as the user's other apps would. Then it is downloaded directly. A URL on GitHub, which is often blocked, tries
+// the file on jsDelivr with a fragmented ClientHello and then the user's GitHub proxy; any other
+// https URL tries itself again with a fragmented ClientHello. An encrypted link (encrypted), or one
+// with a query or user info (a token), is never sent to a mirror; the local port is no third
+// party and gets them all. proxyErr tells a GitHub proxy that is not valid.
+func fetchWays(direct *url.URL, encrypted bool, githubProxy string, connection connectionRoute) (ways []fetchWay, github bool, proxyErr error) {
+	if connection.vpn {
+		ways = append(ways, fetchWay{name: "vpn", url: direct.String(), vpn: true, appHeaders: true})
+	} else if proxy := strings.TrimSpace(connection.proxy); proxy != "" {
+		ways = append(ways, fetchWay{name: "proxy", url: direct.String(), proxy: proxy, appHeaders: true})
+	}
+	ways = append(ways, fetchWay{name: "direct", url: direct.String(), appHeaders: true})
 	// a private file is not sent to a mirror either: its token rides in the query or the user info,
 	// and a third party's GitHub proxy would see it (jsDelivr serves public files only anyway); it
 	// tries GitHub again with the ClientHello fragmented, as any other URL
@@ -204,10 +253,11 @@ func fetchWays(direct *url.URL, encrypted bool, githubProxy string) (ways []fetc
 type fetchAttempt func(ctx context.Context, request *http.Request, transport http.RoundTripper) (*FetchUrlResponse, error)
 
 // runFetchWays tries the ways of fetchWays until one gives a real answer. With split, each way gets
-// an equal share of the time left before ctx ends; without, each runs until attempt gives up. When
-// none answers, the response is the direct one's, with every way's error in its detail.
-func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, githubProxy string, split bool, attempt fetchAttempt) (*FetchUrlResponse, error) {
-	ways, github, proxyErr := fetchWays(direct.URL, encrypted, githubProxy)
+// a share of the time left before ctx ends (shareOfTimeLeft); without, each runs until attempt
+// gives up. When none answers, the response is the direct one's, with every way's error in its
+// detail.
+func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, githubProxy string, connection connectionRoute, split bool, attempt fetchAttempt) (*FetchUrlResponse, error) {
+	ways, github, proxyErr := fetchWays(direct.URL, encrypted, githubProxy, connection)
 	needsAnother := fragmentFallbackNeeded
 	if github {
 		needsAnother = githubFallbackNeeded
@@ -218,7 +268,7 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 	for i, w := range ways {
 		attemptCtx, cancel := ctx, context.CancelFunc(func() {})
 		if split {
-			attemptCtx, cancel = context.WithTimeout(ctx, shareOfTimeLeft(ctx, i, len(ways)))
+			attemptCtx, cancel = context.WithTimeout(ctx, shareOfTimeLeft(ctx, ways, i))
 		}
 		var request *http.Request
 		var transport http.RoundTripper = fetchURLTransport
@@ -230,6 +280,12 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 		}
 		if err == nil && w.fragment {
 			transport, err = fragmentTransport()
+		}
+		if err == nil && w.proxy != "" {
+			transport, err = socksTransport(w.proxy)
+		}
+		if err == nil && w.vpn {
+			transport, err = vpnTransport()
 		}
 		var response *FetchUrlResponse
 		if err == nil {
@@ -244,7 +300,11 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 			}
 			response = &FetchUrlResponse{Error: FetchUrlError_FETCH_URL_ERROR_OTHER, ErrorDetail: err.Error()}
 		}
-		if !needsAnother(response) {
+		// the connection answers for the connection only: when the download gets no answer through
+		// it (the connection is stopping, or its proxy is down), the device's own ways follow; a
+		// server's answer through it is final, as any other
+		another := needsAnother(response) || (w.proxy != "" || w.vpn) && response.Error != FetchUrlError_FETCH_URL_ERROR_NONE
+		if !another {
 			response.Via = w.name
 			if response.Error != FetchUrlError_FETCH_URL_ERROR_NONE {
 				response.Via = ""
@@ -254,7 +314,8 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 			}
 			return response, nil
 		}
-		if first == nil {
+		// the direct way's failure is the one the user is told of: it says what this network does
+		if first == nil || w.name == "direct" {
 			first = response
 		}
 		details = append(details, w.name+": "+describeFetchFailure(response))
@@ -276,18 +337,24 @@ func describeFetchFailure(response *FetchUrlResponse) string {
 	return strings.ToLower(strings.TrimPrefix(response.Error.String(), "FETCH_URL_ERROR_")) + " " + response.ErrorDetail
 }
 
-// shareOfTimeLeft is the time way i of ways gets of what is left before ctx ends. The direct way
-// gets two thirds when others follow, so a slow server that answers in time still does; the ways
-// after it share the rest equally, and the last one gets all that is left.
-func shareOfTimeLeft(ctx context.Context, i int, ways int) time.Duration {
+// shareOfTimeLeft is the time way i of ways gets of what is left before ctx ends. The connection
+// (its port, or the VPN) gets half when others follow, and the direct way two thirds of what is then left, so a slow
+// server that answers in time still does; the ways after them share the rest equally, and the
+// last one gets all that is left.
+func shareOfTimeLeft(ctx context.Context, ways []fetchWay, i int) time.Duration {
 	left := fetchURLTimeout
 	if deadline, ok := ctx.Deadline(); ok {
 		left = time.Until(deadline)
 	}
-	if i == 0 && ways > 1 {
-		return left * 2 / 3
+	if i < len(ways)-1 {
+		switch ways[i].name {
+		case "vpn", "proxy":
+			return left / 2
+		case "direct":
+			return left * 2 / 3
+		}
 	}
-	return left / time.Duration(ways-i)
+	return left / time.Duration(len(ways)-i)
 }
 
 // fetchStop is an error of an attempt that ends the download instead of trying the next way: the

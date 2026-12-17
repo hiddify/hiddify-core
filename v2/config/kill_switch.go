@@ -22,6 +22,12 @@ var TunAddresses = []netip.Prefix{
 	netip.MustParsePrefix("fdfe:dcba:9876::1/126"),
 }
 
+// TunDNSAddress is the DNS server the TUN gives the system, the address after its own; any DNS
+// query sent into the TUN is answered by the connection (hijack-dns).
+func TunDNSAddress() netip.Addr {
+	return TunAddresses[0].Addr().Next()
+}
+
 // KillSwitchTunName is the name of the Linux TUN while the kill switch's firewall is on: nftables
 // lets out what leaves through it, and the kernel's own name for it (tun0, tun1, ...) could be
 // another VPN's.

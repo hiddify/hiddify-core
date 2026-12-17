@@ -124,7 +124,9 @@ type CoreClient interface {
 	ExportDiagnostics(ctx context.Context, in *ExportDiagnosticsRequest, opts ...grpc.CallOption) (*ExportDiagnosticsResponse, error)
 	// Downloads a URL directly (not through the core's outbounds), with the TLS handshake of Chrome,
 	// so a server or a middlebox that drops other TLS clients still answers. Every download of the
-	// app goes through it. When the direct download gets no answer: for a URL on GitHub (often
+	// app goes through it. While connected, the app gives the connection's local port (proxy), or
+	// tells that a VPN runs (vpn); that way is tried first, so the download goes the way the user's
+	// other apps go and its name is looked up by the connection. When the direct download gets no answer: for a URL on GitHub (often
 	// blocked), the same file on jsDelivr (cdn.jsdelivr.net/gh/<user>/<repo>@<ref>/<path>) with the
 	// TLS ClientHello fragmented, then github_proxy when it is set; for any other https URL, the same
 	// URL with the ClientHello fragmented. A failed download is a response with its error set, not a
@@ -827,7 +829,9 @@ type CoreServer interface {
 	ExportDiagnostics(context.Context, *ExportDiagnosticsRequest) (*ExportDiagnosticsResponse, error)
 	// Downloads a URL directly (not through the core's outbounds), with the TLS handshake of Chrome,
 	// so a server or a middlebox that drops other TLS clients still answers. Every download of the
-	// app goes through it. When the direct download gets no answer: for a URL on GitHub (often
+	// app goes through it. While connected, the app gives the connection's local port (proxy), or
+	// tells that a VPN runs (vpn); that way is tried first, so the download goes the way the user's
+	// other apps go and its name is looked up by the connection. When the direct download gets no answer: for a URL on GitHub (often
 	// blocked), the same file on jsDelivr (cdn.jsdelivr.net/gh/<user>/<repo>@<ref>/<path>) with the
 	// TLS ClientHello fragmented, then github_proxy when it is set; for any other https URL, the same
 	// URL with the ClientHello fragmented. A failed download is a response with its error set, not a

@@ -507,6 +507,17 @@ message FetchUrlRequest {
   // https://mirror.example/https://raw.githubusercontent.com/...); empty for none. The last way for
   // a URL on GitHub, see FetchUrl.
   string github_proxy = 5;
+  // The running connection's local SOCKS5 port, socks5://user:password@127.0.0.1:port (the user
+  // info only when the port asks for it); empty when not connected. The first way when given: the
+  // download goes where the user's other apps go, and the name is looked up by the connection, not
+  // by this device. Proxy and system proxy mode; in VPN mode, vpn instead.
+  string proxy = 6;
+  // The running connection is a VPN of this device; false when not connected. The first way then
+  // goes through it without a local port: through its engine when that runs in this process
+  // (Android, which leaves the app out of its own VPN), else directly, the VPN carrying the
+  // connection, with the name looked up by a DNS query sent into the VPN (the connection's DNS,
+  // not the device's).
+  bool vpn = 7;
 }
 
 message HttpHeader {
@@ -818,6 +829,10 @@ message DownloadFileRequest {
   string user_agent = 3;
   // as in FetchUrlRequest
   string github_proxy = 4;
+  // as in FetchUrlRequest
+  string proxy = 5;
+  // as in FetchUrlRequest
+  bool vpn = 6;
 }
 
 // The progress of a download; the last one has done set.

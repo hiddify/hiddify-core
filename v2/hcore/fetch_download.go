@@ -51,7 +51,7 @@ func (s *CoreService) DownloadFile(req *DownloadFileRequest, stream grpc.ServerS
 		received, total = n, size
 		return response, err
 	}
-	response, err := runFetchWays(ctx, request, false, req.GithubProxy, false, attempt)
+	response, err := runFetchWays(ctx, request, false, req.GithubProxy, connectionRoute{proxy: req.Proxy, vpn: req.Vpn}, false, attempt)
 	if err != nil {
 		os.Remove(req.Path)
 		return err
