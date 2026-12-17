@@ -860,6 +860,9 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			},
 		},
 	})
+	if rule, ok := unownedTunRule(hopt); ok {
+		routeRules = append(routeRules, rule)
+	}
 	// the tailnet goes to its endpoint ahead of the app's rules, LAN, region and the resolve rule,
 	// which would take the CGNAT range or look a MagicDNS name up elsewhere
 	if tailnet != "" {

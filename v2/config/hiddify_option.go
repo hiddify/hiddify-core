@@ -223,6 +223,12 @@ type RouteOptions struct {
 	// BlockQuic rejects the QUIC bound for the proxy, so apps fall back to TCP at once; for a
 	// transport over TCP (XHTTP, WS, gRPC), where QUIC inside is slow. A subscription may set it.
 	BlockQuic bool `json:"block-quic,omitempty" overridable:"true"`
+	// UnownedTun says what to do with the connections that enter the TUN with no app as their owner:
+	// "block" rejects them, "bypass" sends them direct, "" leaves them to the other rules. On
+	// Android an app left out of the VPN can still bind its socket to the VPN network on purpose;
+	// its connection then reaches the TUN with no owner, and would leave through the proxy
+	// (hiddify-app#2927). Not overridable: a subscription cannot switch it on or off.
+	UnownedTun string `json:"unowned-tun,omitempty"`
 }
 
 type TLSTricks struct {
