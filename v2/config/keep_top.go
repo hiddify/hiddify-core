@@ -59,7 +59,7 @@ var lazyTypes = map[string]bool{
 // go on while fewer proxies answer than it keeps. Not the endpoints in server mode (a WireGuard
 // that listens, the servers, a Tailscale node, which peers reach).
 var lazyEndpointTypes = map[string]bool{
-	C.TypeWireGuard: true, C.TypeAwg: true, C.TypeOpenVPNClient: true, C.TypeOpenConnect: true,
+	C.TypeWireGuard: true, C.TypeAwg: true, C.TypeOpenVPNClient: true, C.TypeOpenConnect: true, C.TypeSSTPClient: true,
 	C.TypeMASQUEClient: true, C.TypeWARP: true,
 }
 

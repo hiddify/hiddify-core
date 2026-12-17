@@ -79,7 +79,7 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 	static.globalPlatformInterface = platformInterface
 	tcpConn := true // runtime.GOOS == "windows" // TODO add TVOS
 	libbox.Setup(
-		&libbox.SetupOptions{
+		libbox.SetupOptions{
 			BasePath:    params.BasePath,
 			WorkingPath: params.WorkingDir,
 			TempPath:    params.TempDir,

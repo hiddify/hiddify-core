@@ -82,7 +82,7 @@ func systemTLSCan(tls *option.OutboundTLSOptions, dialer option.DialerOptions) b
 	switch {
 	case tls.DisableSNI, len(tls.CipherSuites) > 0, len(tls.CurvePreferences) > 0,
 		len(tls.ClientCertificate) > 0, tls.ClientCertificatePath != "", len(tls.ClientKey) > 0, tls.ClientKeyPath != "",
-		tls.Fragment, tls.RecordFragment, tls.KernelTx, tls.KernelRx, tls.Spoof != "", tls.SpoofMethod != "",
+		tls.Fragment != "", tls.KernelTx, tls.KernelRx, tls.Spoof != "", tls.SpoofMethod != "",
 		tls.ECH != nil && tls.ECH.Enabled, tls.TLSFragment != nil && tls.TLSFragment.Enabled:
 		return false
 	case tls.TLSTricks != nil && (tls.TLSTricks.MixedCaseSNI || tls.TLSTricks.PaddingMode != "" || tls.TLSTricks.PaddingSNI != ""):

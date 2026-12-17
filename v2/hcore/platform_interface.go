@@ -13,7 +13,7 @@ type MobilePlatformInterface struct {
 	platform libbox.PlatformInterface
 }
 
-func (h *MobilePlatformInterface) SystemCertificates() libbox.StringIterator {
+func (h *MobilePlatformInterface) SystemCertificates() []string {
 	if h.platform == nil {
 		return nil
 	}
@@ -50,9 +50,9 @@ func (h *MobilePlatformInterface) WriteLog(message string) {
 	Log(LogLevel_DEBUG, LogType_CORE, message)
 }
 
-func (h *MobilePlatformInterface) FindConnectionOwner(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (*libbox.ConnectionOwner, error) {
+func (h *MobilePlatformInterface) FindConnectionOwner(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (libbox.ConnectionOwner, error) {
 	if h.platform == nil {
-		return nil, fmt.Errorf("platform is nil")
+		return libbox.ConnectionOwner{}, fmt.Errorf("platform is nil")
 	}
 	return h.platform.FindConnectionOwner(ipProtocol, sourceAddress, sourcePort, destinationAddress, destinationPort)
 }
@@ -71,7 +71,7 @@ func (h *MobilePlatformInterface) CloseDefaultInterfaceMonitor(listener libbox.I
 	return h.platform.CloseDefaultInterfaceMonitor(listener)
 }
 
-func (h *MobilePlatformInterface) GetInterfaces() (libbox.NetworkInterfaceIterator, error) {
+func (h *MobilePlatformInterface) GetInterfaces() ([]libbox.NetworkInterface, error) {
 	if h.platform == nil {
 		return nil, fmt.Errorf("platform is nil")
 	}
@@ -99,9 +99,9 @@ func (h *MobilePlatformInterface) IncludeAllNetworks() bool {
 	return h.platform.IncludeAllNetworks()
 }
 
-func (h *MobilePlatformInterface) ReadWIFIState() *libbox.WIFIState {
+func (h *MobilePlatformInterface) ReadWIFIState() libbox.WIFIState {
 	if h.platform == nil {
-		return nil
+		return libbox.WIFIState{}
 	}
 	return h.platform.ReadWIFIState()
 }
@@ -113,7 +113,7 @@ func (h *MobilePlatformInterface) ClearDNSCache() {
 	h.platform.ClearDNSCache()
 }
 
-func (h *MobilePlatformInterface) SendNotification(notification *libbox.Notification) error {
+func (h *MobilePlatformInterface) SendNotification(notification libbox.Notification) error {
 	if h.platform == nil {
 		return nil
 	}
@@ -162,16 +162,16 @@ func (h *MobilePlatformInterface) CheckPlatformShell() error {
 	return h.platform.CheckPlatformShell()
 }
 
-func (h *MobilePlatformInterface) OpenShellSession(user *libbox.PlatformUser, command string, environ libbox.StringIterator, term string, rows int32, cols int32) (libbox.ShellSession, error) {
+func (h *MobilePlatformInterface) OpenShellSession(user libbox.PlatformUser, command string, environ []string, term string, rows int32, cols int32) (libbox.ShellSession, error) {
 	if h.platform == nil {
 		return nil, os.ErrInvalid
 	}
 	return h.platform.OpenShellSession(user, command, environ, term, rows, cols)
 }
 
-func (h *MobilePlatformInterface) LookupUser(username string) (*libbox.PlatformUser, error) {
+func (h *MobilePlatformInterface) LookupUser(username string) (libbox.PlatformUser, error) {
 	if h.platform == nil {
-		return nil, os.ErrInvalid
+		return libbox.PlatformUser{}, os.ErrInvalid
 	}
 	return h.platform.LookupUser(username)
 }
@@ -204,7 +204,7 @@ func (h *MobilePlatformInterface) UsePlatformBridge() bool {
 	return h.platform.UsePlatformBridge()
 }
 
-func (h *MobilePlatformInterface) CreateBridge(options *libbox.BridgeOptions) (libbox.BridgeSession, error) {
+func (h *MobilePlatformInterface) CreateBridge(options libbox.BridgeOptions) (libbox.BridgeSession, error) {
 	if h.platform == nil {
 		return nil, os.ErrInvalid
 	}

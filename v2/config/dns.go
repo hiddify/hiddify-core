@@ -657,8 +657,7 @@ func getDNSServerOptions(tag string, dnsurl string, domain_resolver string, deto
 		}
 		if strings.Contains(dnsurl, "#fragment=") {
 
-			httpsOptions.TLS.Fragment = true
-			httpsOptions.TLS.RecordFragment = true
+			httpsOptions.TLS.Fragment = C.TLSFragmentRecord // the old fragment + record_fragment pair is one method now
 
 			splt := strings.Split(dnsurl, "#fragment=")
 			data := splt[len(splt)-1]
