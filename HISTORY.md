@@ -184,6 +184,9 @@ New
 
 Fix
 ~~~
+- Bypassed (direct) sites without IPv6 no longer open slowly while connected:
+  the DNS group took the AAAA "no such record" answer only as a fallback and
+  asked every other server first, about 8 s per new site (hiddify-app#2887).
 - Serialize device pause and wake so a wake during idle connection cleanup is
   not lost (hiddify-app#2794).
 - With TLS fragment (or a TCP final mask) on, a connection the app
