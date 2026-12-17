@@ -174,6 +174,8 @@ New
 
 Fix
 ~~~
+- Serialize device pause and wake so a wake during idle connection cleanup is
+  not lost (hiddify-app#2794).
 - With TLS fragment (or a TCP final mask) on, a connection the app
   half-closes keeps the rest of the server's answer instead of being cut
   off; with a final mask and TCP Fast Open, protocols where the server

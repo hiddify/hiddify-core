@@ -6,7 +6,6 @@ import (
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/sagernet/sing-box/common/monitoring"
 	C "github.com/sagernet/sing-box/constant"
-	"github.com/sagernet/sing/service/pause"
 )
 
 func (s *CoreService) Close(ctx context.Context, closeReq *CloseRequest) (*hcommon.Empty, error) {
@@ -15,10 +14,6 @@ func (s *CoreService) Close(ctx context.Context, closeReq *CloseRequest) (*hcomm
 	}
 	CloseGrpcServer(closeReq.Mode) // it looks at grpcServer under its lock
 	return &hcommon.Empty{}, nil
-}
-
-type idleConnectionCloser interface {
-	CloseIdleConnections()
 }
 
 // Pause is called when the device goes to sleep (iOS sleep, Android Doze, macOS sleep). As
@@ -31,14 +26,6 @@ func Pause() {
 		return // no running core: nothing to pause
 	}
 	pauseBox(ins.Box(), ins.PauseManager())
-}
-
-func pauseBox(box idleConnectionCloser, manager pause.Manager) {
-	if manager == nil {
-		return
-	}
-	box.CloseIdleConnections()
-	manager.DevicePause()
 }
 
 // Wake is the platform's wake callback. iOS calls the packet tunnel's wake() for every push and
@@ -62,13 +49,6 @@ func WakeNow() {
 		return // no running core: nothing to wake
 	}
 	wakeBox(ins.PauseManager())
-}
-
-func wakeBox(manager pause.Manager) {
-	if manager == nil {
-		return
-	}
-	manager.DeviceWake()
 }
 
 // networkResetter is the part of the box's network a wake resets.
