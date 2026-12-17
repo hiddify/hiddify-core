@@ -102,7 +102,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	staticIPs := make(map[string][]string)
 	// staticIPs["api.cloudflareclient.com"] = []string{"104.16.192.82", "2606:4700::6810:1854", getRandomWarpIP()}
 	// setNTP(&options)
-	if err := setOutbounds(&options, input, hopts, &staticIPs); err != nil {
+	if err := setOutbounds(ctx, &options, input, hopts, &staticIPs); err != nil {
 		return nil, err
 	}
 	if err := setDns(&options, hopts, &staticIPs); err != nil {
@@ -179,7 +179,7 @@ func isDNSOutbound(out option.Outbound) bool {
 	return ok && invalid.OriginalType == C.TypeDNS
 }
 
-func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOptions, staticIPs *map[string][]string) error {
+func setOutbounds(ctx context.Context, options *option.Options, input *option.Options, opt *HiddifyOptions, staticIPs *map[string][]string) error {
 	var outbounds []option.Outbound
 	var endpoints []option.Endpoint
 	var tags []string
@@ -265,7 +265,7 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		endpoints = append(endpoints, *out)
 	}
 	redirectRemovedPsiphon(outbounds, endpoints, removedPsiphon, keptPsiphon)
-	if err := setChainHop(opt, &outbounds, &endpoints); err != nil {
+	if err := setChainHop(ctx, opt, &outbounds, &endpoints, staticIPs); err != nil {
 		return err
 	}
 	fitWireGuardInWireGuard(endpoints)

@@ -131,6 +131,10 @@ func GenerateConfig(ctx context.Context, in *GenerateConfigRequest) (response *G
 		// an encrypted profile runs, but its built config, which holds every secret, is never handed out
 		return nil, errEncryptedConfig
 	}
+	if config.ChainProfileProtected(ctx, static.HiddifyOptions) {
+		// the chain hop takes its proxies from an encrypted profile: the built config holds them
+		return nil, errEncryptedConfig
+	}
 	config, err := config.ParseBuildConfigBytes(ctx, static.HiddifyOptions, &config.ReadOptions{Path: in.Path})
 	if err != nil {
 		return nil, err

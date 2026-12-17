@@ -42,7 +42,8 @@ func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, e
 	if err != nil {
 		return nil, err
 	}
-	protectRun(ctx, isProtectedContent(ctx, in), options)
+	// an encrypted profile behind the chain hop is protected as an encrypted main profile is
+	protectRun(ctx, isProtectedContent(ctx, in) || config.ChainProfileProtected(ctx, static.HiddifyOptions), options)
 	return options, nil
 }
 

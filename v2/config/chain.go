@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"fmt"
 	"net/netip"
 	"strconv"
@@ -239,8 +240,16 @@ type ChainPsiphonScannerOptions struct {
 	ChainSearchOptions
 }
 
+// ChainProfileOptions names the other subscription a hop takes its proxies from.
 type ChainProfileOptions struct {
+	// ID is the app profile id: its config is <working dir>/configs/<id>.json.
 	ID *string `json:"id,omitempty"`
+	// Content is the profile config itself, as the app stores it (the output of Parse, maybe
+	// encrypted). The app sends it so that an engine that cannot read its configs folder (the
+	// desktop service, the macOS extension) still has the hop. It wins over Path and ID.
+	Content string `json:"content,omitempty"`
+	// Path overrides where the config is read from (tests, the CLI).
+	Path string `json:"path,omitempty"`
 }
 
 // ChainModeDisplayName is the user-facing WARP/Psiphon label for a chain mode.
@@ -296,7 +305,7 @@ func IsChainUnblockerTag(tag string) bool {
 // setChainHop adds the active chain hop and routes the main profile through it:
 //   - extra security: the hop dials through the main selector and all traffic enters the hop
 //   - unblocker: the hop dials directly and every main outbound/endpoint dials through the hop
-func setChainHop(opt *HiddifyOptions, outbounds *[]option.Outbound, endpoints *[]option.Endpoint) error {
+func setChainHop(ctx context.Context, opt *HiddifyOptions, outbounds *[]option.Outbound, endpoints *[]option.Endpoint, staticIPs *map[string][]string) error {
 	var (
 		hop    ChainHopOptions
 		tag    string
@@ -319,6 +328,10 @@ func setChainHop(opt *HiddifyOptions, outbounds *[]option.Outbound, endpoints *[
 
 	if hop.Mode == ChainModeSelectable {
 		chainSelectableHop(opt.ChainStatus, hop, tag, detour, outbounds, endpoints)
+	} else if hop.Mode == ChainModeProfile {
+		if err := chainProfileHop(ctx, opt, hop.Profile, tag, detour, outbounds, endpoints, staticIPs); err != nil {
+			return err
+		}
 	} else if err := addChainHop(opt.ChainStatus, hop, hop.Mode, tag, detour, outbounds, endpoints); err != nil {
 		return err
 	}
@@ -357,8 +370,8 @@ func addChainHop(status string, hop ChainHopOptions, mode, tag, detour string, o
 	case ChainModePsiphon:
 		*outbounds = append(*outbounds, chainPsiphonOutbound(tag, status, hop.Psiphon, detour))
 	case ChainModeProfile:
-		// refuse instead of silently connecting without the requested hop
-		return fmt.Errorf("%s: profile mode is not supported yet", status)
+		// built by chainProfileHop: it needs the other profile, not only the hop options
+		return fmt.Errorf("%s: profile mode is not a single hop", status)
 	default:
 		return fmt.Errorf("%s: unknown mode: %s", status, mode)
 	}

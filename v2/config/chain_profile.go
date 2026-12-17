@@ -1,0 +1,214 @@
+package config
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/hiddify/hiddify-core/v2/confenc"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
+)
+
+// chainProfileConfigPath is where the other subscription's config is when the app did not send
+// it: the app keeps each profile as <working dir>/configs/<id>.json, and the core runs in the
+// working dir (see Setup).
+func chainProfileConfigPath(p ChainProfileOptions) (string, error) {
+	if p.Path != "" {
+		return p.Path, nil
+	}
+	if p.ID == nil || *p.ID == "" {
+		return "", fmt.Errorf("profile mode needs a profile")
+	}
+	id := *p.ID
+	// the id becomes a file name: it must stay inside configs/
+	if id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
+		return "", fmt.Errorf("invalid profile id")
+	}
+	return filepath.Join("configs", id+".json"), nil
+}
+
+// chainProfileHopOptions is the profile hop of opt, nil when the chain does not use one.
+func chainProfileHopOptions(opt *HiddifyOptions) *ChainProfileOptions {
+	switch {
+	case opt == nil:
+	case opt.ChainStatus == ChainStatusExtraSecurity && opt.ExtraSecurity.Mode == ChainModeProfile:
+		return &opt.ExtraSecurity.Profile
+	case opt.ChainStatus == ChainStatusUnblocker && opt.Unblocker.Mode == ChainModeProfile:
+		return &opt.Unblocker.Profile
+	}
+	return nil
+}
+
+// chainProfileReadOptions is how the hop's profile is read: its content when the app sent it,
+// otherwise its file.
+func chainProfileReadOptions(p ChainProfileOptions) (*ReadOptions, error) {
+	if p.Content != "" {
+		return &ReadOptions{Content: p.Content}, nil
+	}
+	path, err := chainProfileConfigPath(p)
+	if err != nil {
+		return nil, err
+	}
+	return &ReadOptions{Path: path}, nil
+}
+
+// ChainProfileProtected reports whether the chain hop takes its proxies from an encrypted
+// profile: the run is then protected as for an encrypted main profile (no config saved or handed
+// out, secrets hidden in the logs).
+func ChainProfileProtected(ctx context.Context, opt *HiddifyOptions) bool {
+	p := chainProfileHopOptions(opt)
+	if p == nil {
+		return false
+	}
+	read, err := chainProfileReadOptions(*p)
+	if err != nil {
+		return false
+	}
+	content, err := ReadContent(ctx, read)
+	return err == nil && confenc.Detect(content) != confenc.None
+}
+
+// chainProfileHop makes the proxies of another subscription the chain hop, as a group of its own
+// like a proxy filter's group (route_rules.go) and the selectable mode: a lowest-delay balancer
+// (auto) and the selector named tag over the balancer (its default) and every proxy, so the app
+// can pick one with SelectOutbound. The profile is the app's stored config (the output of Parse:
+// sing-box JSON, maybe encrypted), read as the main profile is (ReadSingOptions), and its proxies
+// are patched with the user's settings as the main profile's are (patchOutbound, patchEndpoint).
+// Each proxy dials through detour (the main select for extra security, direct for the unblocker).
+// Its tags are prefixed with the hop's, so they never meet the main profile's.
+func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProfileOptions, tag, detour string,
+	outbounds *[]option.Outbound, endpoints *[]option.Endpoint, staticIPs *map[string][]string,
+) error {
+	read, err := chainProfileReadOptions(profile)
+	if err != nil {
+		return fmt.Errorf("%s: %w", opt.ChainStatus, err)
+	}
+	input, err := ReadSingOptions(ctx, read)
+	if err != nil {
+		return fmt.Errorf("%s: reading the hop's profile: %w", opt.ChainStatus, err)
+	}
+	prefix := strings.TrimSuffix(tag, " §hide§") + " · "
+	rename := func(old string) string {
+		name := prefix + strings.TrimSpace(strings.ReplaceAll(old, "§hide§", ""))
+		if strings.Contains(old, "§hide§") { // a hidden helper stays hidden
+			name += " §hide§"
+		}
+		return name
+	}
+	// the proxies the hop takes: no groups, directs or blocks of that profile, and no Psiphon, as
+	// one runs per process (the main profile's or the chain's own)
+	keepOutbound := func(out option.Outbound) bool {
+		if contains(PredefinedOutboundTags, out.Tag) || isDNSOutbound(out) {
+			return false
+		}
+		switch out.Type {
+		case C.TypeBlock, C.TypeSelector, C.TypeURLTest, C.TypeCustom, C.TypeDirect, C.TypeBalancer, C.TypePsiphon:
+			return false
+		}
+		return true
+	}
+	keepEndpoint := func(end option.Endpoint) bool {
+		return !contains(PredefinedOutboundTags, end.Tag) && isProxyEndpoint(end)
+	}
+	// a proxy of the profile may dial through another it keeps: that detour follows the rename
+	renames := map[string]string{}
+	for _, out := range input.Outbounds {
+		if keepOutbound(out) {
+			renames[out.Tag] = rename(out.Tag)
+		}
+	}
+	for _, end := range input.Endpoints {
+		if keepEndpoint(end) {
+			renames[end.Tag] = rename(end.Tag)
+		}
+	}
+	var members []string
+	add := func(tag string) {
+		if !strings.Contains(tag, "§hide§") { // a hidden helper is not a choice
+			members = append(members, renames[tag])
+		}
+	}
+	for _, out := range input.Outbounds {
+		if !keepOutbound(out) {
+			continue
+		}
+		patched, err := patchOutbound(out, *opt, staticIPs)
+		if err != nil {
+			return err
+		}
+		out = *patched
+		chainProfileDetour(out.Options, detour, renames)
+		add(out.Tag)
+		out.Tag = renames[out.Tag]
+		*outbounds = append(*outbounds, out)
+	}
+	for _, end := range input.Endpoints {
+		if !keepEndpoint(end) {
+			continue
+		}
+		patched, err := patchEndpoint(&end, *opt, staticIPs)
+		if err != nil {
+			return err
+		}
+		end = *patched
+		chainProfileDetour(end.Options, detour, renames)
+		add(end.Tag)
+		end.Tag = renames[end.Tag]
+		*endpoints = append(*endpoints, end)
+	}
+	if len(members) == 0 {
+		return fmt.Errorf("%s: the hop's profile has no usable proxy", opt.ChainStatus)
+	}
+	if len(members) == 1 {
+		*outbounds = append(*outbounds, option.Outbound{
+			Type:    C.TypeSelector,
+			Tag:     tag,
+			Options: &option.SelectorOutboundOptions{Outbounds: members, Default: members[0], InterruptExistConnections: true},
+		})
+		return nil
+	}
+	lowest := ChainHopTag(opt.ChainStatus, chainModeLowest)
+	*outbounds = append(*outbounds,
+		option.Outbound{
+			Type: C.TypeBalancer,
+			Tag:  lowest,
+			Options: &option.BalancerOutboundOptions{
+				Outbounds:                 members,
+				Strategy:                  "lowest-delay",
+				DelayAcceptableRatio:      2,
+				Tolerance:                 BalancerTolerance,
+				ToleranceRatio:            BalancerToleranceRatio,
+				InterruptExistConnections: true,
+			},
+		},
+		option.Outbound{
+			Type: C.TypeSelector,
+			Tag:  tag,
+			Options: &option.SelectorOutboundOptions{
+				Outbounds:                 append([]string{lowest}, members...),
+				Default:                   lowest,
+				InterruptExistConnections: true,
+			},
+		},
+	)
+	return nil
+}
+
+// chainProfileDetour sends one of the hop's proxies through detour. A proxy that dials through
+// another proxy of its profile keeps that chain (renamed); any other detour is replaced. An empty
+// detour is a direct dial.
+func chainProfileDetour(options any, detour string, renames map[string]string) {
+	wrapper, ok := options.(option.DialerOptionsWrapper)
+	if !ok {
+		return
+	}
+	dialer := wrapper.TakeDialerOptions()
+	if renamed, ok := renames[dialer.Detour]; ok && dialer.Detour != "" {
+		dialer.Detour = renamed
+	} else {
+		dialer.Detour = detour
+	}
+	wrapper.ReplaceDialerOptions(dialer)
+}

@@ -7,6 +7,10 @@ Changelog
 
 New
 ~~~
+- Chain hops (Extra Security, Unblocker) can take their proxies from another
+  subscription (`mode: "profile"`, with `profile.content` the stored config,
+  or `profile.id`): they form a group with a lowest-delay "auto" choice and a
+  selector, like the selectable mode. An encrypted hop profile protects the run.
 - FilternetReport runs FilterNet (github.com/v7lthronyx1/filternet, by Aiden
   Azad) without any proxy and streams its progress, then its offline HTML
   report: DNS, QUIC/DoQ, SNI and HTTP filtering, Fastly and cloud blocks, and
