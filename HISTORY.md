@@ -7,6 +7,12 @@ Changelog
 
 New
 ~~~
+- SNI spoof without root: the `fake-ttl` method (`tls-tricks.spoof-method`,
+  with `tls-tricks.spoof-ttl`, default 8) sends the fake ClientHello with a TTL
+  too small to reach the server and lets the kernel retransmit the real one in
+  its place. It needs no administrator rights and works on Linux and Android,
+  where the other methods never could; the admin prompt is no longer asked for
+  it (#257). Also a finalmask TCP mask of the same name.
 - Chain hops (Extra Security, Unblocker) can take their proxies from another
   subscription (`mode: "profile"`, with `profile.content` the stored config,
   or `profile.id`): they form a group with a lowest-delay "auto" choice and a

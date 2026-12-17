@@ -240,11 +240,16 @@ type TLSTricks struct {
 	PaddingSize    string `json:"padding-size,omitempty" overridable:"true"`
 	// SpoofSNI sends a fake ClientHello with this (allowed) server name before the real one, on
 	// every TLS-over-TCP proxy that is not REALITY and has no spoof of its own from its link (see
-	// patchOutboundTLSSpoof). It needs raw packets, that is administrator/root rights.
+	// patchOutboundTLSSpoof). Every method but fake-ttl needs raw packets, that is
+	// administrator/root rights; fake-ttl needs none, but works only on Linux and Android.
 	SpoofSNI string `json:"spoof-sni,omitempty" overridable:"true"`
-	// SpoofMethod is how the server is made to drop the fake ClientHello: wrong-sequence,
-	// wrong-checksum, wrong-ack, wrong-md5 or wrong-timestamp.
+	// SpoofMethod is how the server is kept from taking the fake ClientHello: wrong-sequence,
+	// wrong-checksum, wrong-ack, wrong-md5 or wrong-timestamp make it drop the fake; fake-ttl sends
+	// it with a TTL too small to reach the server (SpoofTTL).
 	SpoofMethod string `json:"spoof-method,omitempty" overridable:"true"`
+	// SpoofTTL is the TTL of the fake with fake-ttl, 1 to 255; 0 is sing-box's default (8). It must
+	// be smaller than the number of hops to the server, or the server gets the fake.
+	SpoofTTL int `json:"spoof-ttl,omitempty" overridable:"true"`
 }
 
 type MuxOptions struct {
