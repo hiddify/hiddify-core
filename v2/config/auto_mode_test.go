@@ -61,6 +61,7 @@ func TestAutoModeBalanceGroup(t *testing.T) {
 		{`{"default-proxy":"first-alive"}`, "pool", 1, 0, 0, false, "second-proxy §default§"},
 		{`{"default-proxy":"gaming"}`, "lowest-delay", 0, BalancerToleranceRatio, 2, true, "first-proxy"},
 		{`{"default-proxy":"streaming"}`, "lowest-delay", 0, 0.3, 1, true, "first-proxy"},
+		{`{"default-proxy":"speed"}`, "lowest-delay", 0, 0.3, 0, false, "first-proxy"},
 	} {
 		options := builtConfig(t, tc.settings, defaultLastProfile)
 		group := balanceGroup(t, options)
@@ -93,6 +94,7 @@ func TestAutoModeStartsOn(t *testing.T) {
 		{`{"default-proxy":"first-alive"}`, OutboundRoundRobinTag},
 		{`{"default-proxy":"gaming"}`, OutboundRoundRobinTag},
 		{`{"default-proxy":"streaming"}`, OutboundRoundRobinTag},
+		{`{"default-proxy":"speed"}`, OutboundRoundRobinTag},
 	} {
 		for _, out := range builtConfig(t, tc.settings, defaultLastProfile).Outbounds {
 			if out.Tag == OutboundSelectTag {
@@ -100,6 +102,48 @@ func TestAutoModeStartsOn(t *testing.T) {
 					t.Errorf("%s: select starts on %q, want %q", tc.settings, got, tc.want)
 				}
 			}
+		}
+	}
+}
+
+// The speed goal ranks by how fast each proxy moves the transfer check's sizes (hiddify-app
+// #2939): its balance group weighs the check's time, and the check is on for it whatever the
+// user's switch, with a download large enough to measure, one proxy at a time. Other goals keep
+// the user's check as set, and none without it.
+func TestAutoModeSpeedTransferCheck(t *testing.T) {
+	for _, tc := range []struct {
+		settings    string
+		weight      float64
+		check       bool
+		upload      int
+		download    int
+		candidates  int
+		concurrency int
+	}{
+		{`{"default-proxy":"speed"}`, 1, true, 0, speedTransferMinDownload, speedTransferCandidates, 1},
+		{`{"default-proxy":"speed","transfer-check":{"enable":true,"upload-bytes":32768,"download-bytes":32768}}`, 1, true, 32768, speedTransferMinDownload, speedTransferCandidates, 1},
+		{`{"default-proxy":"speed","transfer-check":{"enable":false,"upload-bytes":32768,"download-bytes":1048576}}`, 1, true, 0, speedTransferMinDownload, speedTransferCandidates, 1},
+		{`{"default-proxy":"speed","transfer-check":{"enable":true,"download-bytes":1048576}}`, 1, true, 0, 1048576, speedTransferCandidates, 1},
+		{`{"default-proxy":"stable"}`, 0, false, 0, 0, 0, 0},
+		{`{"default-proxy":"stable","transfer-check":{"enable":true,"upload-bytes":32768,"download-bytes":32768}}`, 0, true, 32768, 32768, transferCheckCandidates, 0},
+	} {
+		options := builtConfig(t, tc.settings, defaultLastProfile)
+		if got := balanceGroup(t, options).TransferWeight; got != tc.weight {
+			t.Errorf("%s: transfer weight %v, want %v", tc.settings, got, tc.weight)
+		}
+		check := options.Experimental.Monitoring.TransferCheck
+		if (check != nil) != tc.check {
+			t.Fatalf("%s: transfer check %v, want on %v", tc.settings, check, tc.check)
+		}
+		if check == nil {
+			continue
+		}
+		if check.UploadBytes != tc.upload || check.DownloadBytes != tc.download || check.Candidates != tc.candidates || check.Concurrency != tc.concurrency {
+			t.Errorf("%s: check up %d down %d candidates %d concurrency %d, want %d %d %d %d", tc.settings,
+				check.UploadBytes, check.DownloadBytes, check.Candidates, check.Concurrency, tc.upload, tc.download, tc.candidates, tc.concurrency)
+		}
+		if len(check.Endpoints) != 1 || check.Endpoints[0] != DefaultTransferCheckEndpoint {
+			t.Errorf("%s: endpoints %v", tc.settings, check.Endpoints)
 		}
 	}
 }

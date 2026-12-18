@@ -7,6 +7,12 @@ Changelog
 
 New
 ~~~
+- `default-proxy: speed` (the app's "Highest speed" goal): the balance group
+  picks the proxy that moves the transfer check's download fastest, not the
+  one with the lowest ping; the check is on for it whatever `transfer-check`
+  says, with a download of at least 512 KiB through the six fastest proxies,
+  one at a time (hiddify-app#2939). Needs hiddify-sing-box's
+  `transfer_weight` and `transfer_check.concurrency`.
 - `psiphon-keep-server` setting: every Psiphon outbound (the extra security
   or unblocker hop, or the subscription's own) waits 10s for the server of
   its last tunnel before it tries others, so the exit IP stays the same after

@@ -20,7 +20,10 @@ import (
 //     kept until it fails;
 //   - gaming: the member with the lowest delay plus twice its jitter, which the monitoring then
 //     measures; tested every minute unless the user chose another interval (the app's default);
-//   - streaming: delay plus jitter, and a member must be faster by 30% to take over.
+//   - streaming: delay plus jitter, and a member must be faster by 30% to take over;
+//   - speed: the member that moves the transfer check's sizes fastest (delay plus the time its
+//     transfers took), the check turned on for it, one proxy at a time; a member must be faster
+//     by 30% to take over (hiddify-app #2939).
 //
 // "balance", the old default, is spread; "lowest", or none, starts on the lowest group.
 const (
@@ -30,12 +33,13 @@ const (
 	DefaultProxyFirstAlive = "first-alive"
 	DefaultProxyGaming     = "gaming"
 	DefaultProxyStreaming  = "streaming"
+	DefaultProxySpeed      = "speed"
 )
 
 // startsOnBalance says whether the select group starts on the balance group for the mode.
 func startsOnBalance(mode string) bool {
 	switch mode {
-	case DefaultProxyBalance, DefaultProxyStable, DefaultProxySpread, DefaultProxyFirstAlive, DefaultProxyGaming, DefaultProxyStreaming:
+	case DefaultProxyBalance, DefaultProxyStable, DefaultProxySpread, DefaultProxyFirstAlive, DefaultProxyGaming, DefaultProxyStreaming, DefaultProxySpeed:
 		return true
 	}
 	return false
@@ -59,16 +63,35 @@ const (
 	transferCheckTimeout    = 10 * time.Second
 )
 
-// transferCheck is the monitoring's transfer check (the app's "select by real speed test") for the
-// user's setting; nil when off, or when it moves nothing either way. The sizes are the user's: up
-// to 128 KiB each in the app, 0 for a direction not checked; a path that throttles a stream after
-// its first kilobytes stalls on them.
+// The speed goal's transfer check: a download of at least 512 KiB, as a smaller one ends before
+// the path's speed shows (a few round trips at any speed), through the six fastest proxies by
+// ping of each group and its selection, one at a time so they do not share the device's
+// bandwidth. 512 KiB in the 10s timeout is about 0.4 Mbps: a slower proxy fails the check.
+const (
+	speedTransferMinDownload = 512 << 10
+	speedTransferCandidates  = 6
+)
+
+// transferCheck is the monitoring's transfer check for the user's setting (the app's "select by
+// real speed test") and the auto select mode; nil when off, or when it moves nothing either way.
+// The sizes are the user's: up to 128 KiB each in the app, 0 for a direction not checked; a path
+// that throttles a stream after its first kilobytes stalls on them. The speed goal ranks by the
+// check's times, so it turns the check on whatever the setting, with a download of at least
+// speedTransferMinDownload, and the setting's upload when it is on.
 //
 // An endpoint that is not an http or https URL (empty, or typed without its scheme) is left out:
 // every transfer through it fails, which reads as an endpoint that is down, so the check, turned
 // on, would say nothing and nothing would tell the user.
-func transferCheck(setting TransferCheckOptions) *option.TransferCheckOptions {
-	if !setting.Enable || (setting.UploadBytes <= 0 && setting.DownloadBytes <= 0) {
+func transferCheck(setting TransferCheckOptions, mode string) *option.TransferCheckOptions {
+	upload, download := 0, 0
+	if setting.Enable {
+		upload, download = max(setting.UploadBytes, 0), max(setting.DownloadBytes, 0)
+	}
+	speed := mode == DefaultProxySpeed
+	if speed {
+		download = max(download, speedTransferMinDownload)
+	}
+	if upload == 0 && download == 0 {
 		return nil
 	}
 	endpoints := make([]string, 0, len(setting.Endpoints))
@@ -81,13 +104,18 @@ func transferCheck(setting TransferCheckOptions) *option.TransferCheckOptions {
 	if len(endpoints) == 0 {
 		endpoints = []string{DefaultTransferCheckEndpoint}
 	}
-	return &option.TransferCheckOptions{
+	check := &option.TransferCheckOptions{
 		Endpoints:     endpoints,
-		UploadBytes:   max(setting.UploadBytes, 0),
-		DownloadBytes: max(setting.DownloadBytes, 0),
+		UploadBytes:   upload,
+		DownloadBytes: download,
 		Candidates:    transferCheckCandidates,
 		Timeout:       badoption.Duration(transferCheckTimeout),
 	}
+	if speed {
+		check.Candidates = speedTransferCandidates
+		check.Concurrency = 1
+	}
+	return check
 }
 
 // balanceGroupOptions are the options of the balance group for the mode, over the members tags.
@@ -103,7 +131,7 @@ func balanceGroupOptions(opt *HiddifyOptions, tags []string) *option.BalancerOut
 	strategy := subscriptionStrategy(opt.BalancerStrategy)
 	if strategy == DefaultProxyFirstAlive {
 		// a subscription's first-alive is the mode of that name where a strategy applies
-		if mode != DefaultProxyStable && mode != DefaultProxyGaming && mode != DefaultProxyStreaming {
+		if mode != DefaultProxyStable && mode != DefaultProxyGaming && mode != DefaultProxyStreaming && mode != DefaultProxySpeed {
 			mode = DefaultProxyFirstAlive
 		}
 		strategy = ""
@@ -127,6 +155,11 @@ func balanceGroupOptions(opt *HiddifyOptions, tags []string) *option.BalancerOut
 		options.Tolerance = BalancerTolerance
 		options.ToleranceRatio = 0.3
 		options.JitterWeight = 1
+	case DefaultProxySpeed:
+		options.Strategy = balancer.StrategyLowestDelay
+		options.Tolerance = BalancerTolerance
+		options.ToleranceRatio = 0.3 // transfer times swing more than pings: a member must be clearly faster
+		options.TransferWeight = 1   // delay plus the time the transfer check took: the fastest carrier wins
 	default:
 		if strategy != "" {
 			options.Strategy = strategy

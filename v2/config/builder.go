@@ -446,9 +446,9 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				// each proxy's IPv6 is verified once at its URL test, with the same test URL over
 				// IPv6, when the apps get IPv6 at all (see ipv6ForClients)
 				VerifyIPv6: ipv6ForClients(hopt.IPv6Mode),
-				// gaming and streaming rank by jitter, measured only for them
+				// gaming and streaming rank by jitter, measured only for them; speed by the transfer check
 				MeasureJitter:  measuresJitter(hopt.DefaultProxy),
-				TransferCheck:  transferCheck(hopt.TransferCheck),
+				TransferCheck:  transferCheck(hopt.TransferCheck, hopt.DefaultProxy),
 				Interval:       badoption.Duration(hopt.URLTestInterval.Duration()),
 				DebounceWindow: badoption.Duration(time.Millisecond * 500),
 				IdleTimeout:    badoption.Duration(hopt.URLTestInterval.Duration().Nanoseconds() * 3),
