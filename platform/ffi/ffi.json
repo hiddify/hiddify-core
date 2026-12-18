@@ -1,0 +1,46 @@
+{
+  "version": 2,
+  "name": "HiddifyCore",
+  "package": ".",
+  "variables": {
+    "TAGS": "",
+    "APPLE_TAGS": "",
+    "MACOS_TAGS": "",
+    "LDFLAGS": "",
+    "OUT": "../../bin"
+  },
+  "build": {
+    "tags": ["${TAGS}"],
+    "ldflags": "${LDFLAGS}",
+    "buildvcs": false,
+    "trimpath": true
+  },
+  "platforms": [
+    {
+      "id": "android",
+      "type": "android",
+      "min_sdk": 21,
+      "lib_name": "hiddifycore",
+      "java_package": "com.hiddify.core",
+      "targets": ["arm64", "amd64", "arm", "386"],
+      "gcflags_append": "all=-N -l",
+      "output": "${OUT}/hiddify-core.aar"
+    },
+    {
+      "id": "ios",
+      "type": "apple",
+      "ios_version": "15.0",
+      "targets": ["ios/arm64", "ios/simulator/arm64", "ios/simulator/amd64"],
+      "tags_append": ["${APPLE_TAGS}"],
+      "output": "${OUT}/HiddifyCore"
+    },
+    {
+      "id": "macos",
+      "type": "apple",
+      "macos_version": "13.0",
+      "targets": ["macos/arm64", "macos/amd64"],
+      "tags_append": ["${MACOS_TAGS}"],
+      "output": "${OUT}/HiddifyTunnelCore"
+    }
+  ]
+}

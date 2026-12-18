@@ -22,7 +22,6 @@ require (
 	github.com/miekg/dns v1.1.73
 	github.com/quic-go/quic-go v0.59.0
 	github.com/refraction-networking/utls v1.8.3-0.20261108164504-a13c59ffe98b
-	github.com/sagernet/gomobile v0.1.12
 	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b
 	github.com/sagernet/sing v0.9.7-0.20261215065026-5380e42d66c5
 	github.com/sagernet/sing-box v1.13.0
@@ -252,6 +251,7 @@ require (
 	github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261130042949-65dfae751cb1 // indirect
 	github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1 // indirect
 	github.com/sagernet/sing-cloudflared v0.1.4-0.20261215151234-52a3a5dde868 // indirect
+	github.com/sagernet/sing-ffi v0.1.0-beta.5 // indirect
 	github.com/sagernet/sing-ikev2 v0.0.0-20261217042009-10b5bf01520b // indirect
 	github.com/sagernet/sing-mux v0.3.10-0.20261130041448-9cdc0254e52b // indirect
 	github.com/sagernet/sing-openconnect v0.1.1-0.20261217090410-af1e0fb9e9c7 // indirect
@@ -383,3 +383,5 @@ replace github.com/getlantern/soar => ./hiddify-sing-box/replace/soar
 replace github.com/sagernet/sing => ./hiddify-sing-box/replace/sing
 
 replace github.com/sagernet/sing-openvpn => ./hiddify-sing-box/replace/sing-openvpn
+
+tool github.com/sagernet/sing-ffi/cmd/sing-ffi

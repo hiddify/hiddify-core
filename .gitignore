@@ -20,6 +20,8 @@ node_modules
 
 # go-winres resource definitions for the Windows PE files (see make windows-winres)
 !/release/winres/*.json
+# the sing-ffi project of the Android, iOS and macOS bindings (make android/ios/macos-tunnel)
+!/platform/ffi/ffi.json
 
 # the old WRT hash job committed the downloaded release tarball; never again
 /hiddify-core.tar.gz
@@ -30,3 +32,6 @@ node_modules
 # a local Go build cache and temp dir (GOCACHE, GOTMPDIR)
 /.gocache/
 /.gotmp/
+
+# the Kotlin compiler the Makefile downloads for the Android binding (make android)
+.kotlinc

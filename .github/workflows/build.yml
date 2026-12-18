@@ -179,8 +179,8 @@ jobs:
                 -o -name "hiddify-core.dylib" \
                 -o -name "hiddify-core.aar" \
                 -o -name "webui" \
-                -o -name "HiddifyCore.xcframework" \
-                -o -name "HiddifyTunnelCore.xcframework" \
+                -o -path "./HiddifyCore" \
+                -o -path "./HiddifyTunnelCore" \
                 -o -name "HiddifyCli" \
                 -o -name "HiddifyCore.exe" \
                 -o -name "HiddifyAdmin.exe" \

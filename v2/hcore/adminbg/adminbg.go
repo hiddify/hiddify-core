@@ -16,7 +16,6 @@ import (
 
 	"github.com/hiddify/hiddify-core/v2/hcore"
 	"github.com/hiddify/hiddify-core/v2/hello"
-	_ "github.com/sagernet/gomobile"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"

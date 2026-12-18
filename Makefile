@@ -121,23 +121,39 @@ protos:
 	# npx browserify extension/html/rpc/extension.js >extension/html/rpc.js
 
 
-lib_install: prepare
-	go install -v github.com/sagernet/gomobile/cmd/gomobile@v0.1.11
-	go install -v github.com/sagernet/gomobile/cmd/gobind@v0.1.11
-	npm install
+# Android, iOS and the macOS packet tunnel are bound with sing-ffi (go tool sing-ffi, pinned in
+# go.mod), from platform/ffi/ffi.json; the tags and ldflags come from here. sing-ffi needs
+# ANDROID_NDK_HOME and kotlinc for Android, Xcode for Apple.
+FFI_BUILD=go tool sing-ffi build platform/ffi/ffi.json --set "OUT=$(abspath $(BINDIR))" \
+	--set "TAGS=$(TAGS)" --set "APPLE_TAGS=$(IOS_ADD_TAGS)" --set "MACOS_TAGS=$(MACOS_ADD_TAGS)" \
+	--set "LDFLAGS=$(LDFLAGS)"
+
+# sing-ffi compiles the Kotlin side of the AAR with kotlinc. Without one on the PATH, the pinned
+# compiler (the version upstream sing-box builds libbox with) is downloaded once into .kotlinc.
+KOTLIN_VERSION=2.4.10
+KOTLIN_SHA256=473dd66c7a3ef4b182065b3da670466c1bf2773a9dbb0ed8b33a39fe9d4f876d
+KOTLINC_HOME=$(abspath .kotlinc/kotlinc)
+
+$(KOTLINC_HOME)/bin/kotlinc:
+	mkdir -p .kotlinc
+	curl -fsSL --retry 3 -o .kotlinc/kotlin.zip https://github.com/JetBrains/kotlin/releases/download/v$(KOTLIN_VERSION)/kotlin-compiler-$(KOTLIN_VERSION).zip
+	echo "$(KOTLIN_SHA256)  .kotlinc/kotlin.zip" | sha256sum -c -
+	rm -rf $(KOTLINC_HOME) && unzip -q -d .kotlinc .kotlinc/kotlin.zip && rm .kotlinc/kotlin.zip
+
+.PHONY: kotlinc
+kotlinc:
+	@command -v kotlinc >/dev/null || $(MAKE) $(KOTLINC_HOME)/bin/kotlinc
+
+android: prepare kotlinc
+	mkdir -p $(BINDIR)
+	PATH="$$PATH:$(KOTLINC_HOME)/bin" $(FFI_BUILD) --platform android
+
+ios: prepare
+	mkdir -p $(BINDIR)
+	$(FFI_BUILD) --platform ios
 
 headers:
 	go build -buildmode=c-archive -o $(BINDIR)/ ./platform/desktop2
-
-android: lib_install
-	CGO_LDFLAGS="-O2 -g -s -w -Wl,-z,max-page-size=16384" gomobile bind -v -androidapi=21 -javapkg=com.hiddify.core -libname=hiddify-core -tags=$(TAGS) -trimpath -ldflags="$(LDFLAGS)" -target=android -gcflags "all=-N -l" -o $(BINDIR)/$(LIBNAME).aar github.com/sagernet/sing-box/experimental/libbox ./platform/mobile
-
-ios-full: lib_install
-	gomobile bind -v  -target ios,iossimulator,tvos,tvossimulator,macos -libname=hiddify-core -tags=$(TAGS),$(IOS_ADD_TAGS) -trimpath -ldflags="$(LDFLAGS)" -o $(BINDIR)/HiddifyCore.xcframework github.com/sagernet/sing-box/experimental/libbox ./platform/mobile
-
-ios: lib_install
-	gomobile bind -v  -target ios -libname=hiddify-core -tags=$(TAGS),$(IOS_ADD_TAGS) -trimpath -ldflags="$(LDFLAGS)" -o $(BINDIR)/HiddifyCore.xcframework github.com/sagernet/sing-box/experimental/libbox ./platform/mobile
-	cp Info.plist $(BINDIR)/HiddifyCore.xcframework/
 
 
 webui:
@@ -283,24 +299,17 @@ macos-arm64:
 	env GOOS=darwin GOARCH=arm64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-arm64.dylib ./platform/desktop
 
 # Packet-tunnel / system-extension bind: the macOS VPN mode, so the same tags as the macOS dylib.
-TUNNEL_TAGS=$(call tags,$(TAGS) $(MACOS_ADD_TAGS))
-
 .PHONY: macos-tunnel
 macos-tunnel:
 	mkdir -p $(BINDIR)
-	go install -v github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
-	go install -v github.com/sagernet/gomobile/cmd/gobind@v0.1.12
-	gomobile bind -v -target macos -macosversion 13.0 -libname HiddifyTunnelCore -tags $(TUNNEL_TAGS) \
-		-trimpath -ldflags "$(LDFLAGS)" \
-		-o $(BINDIR)/HiddifyTunnelCore.xcframework \
-		github.com/sagernet/sing-box/experimental/libbox github.com/hiddify/hiddify-core/v2/hcore/tunnel
+	$(FFI_BUILD) --platform macos
 
 macos: prepare macos-amd64 macos-arm64 macos-tunnel
 	
 	lipo -create $(BINDIR)/$(LIBNAME)-amd64.dylib $(BINDIR)/$(LIBNAME)-arm64.dylib -output $(BINDIR)/$(LIBNAME).dylib
 	cp $(BINDIR)/$(LIBNAME).dylib ./$(LIBNAME).dylib 
 	mv $(BINDIR)/$(LIBNAME)-arm64.h $(BINDIR)/desktop.h 
-	test -d $(BINDIR)/HiddifyTunnelCore.xcframework
+	test -d $(BINDIR)/HiddifyTunnelCore
 	# env GOOS=darwin GOARCH=amd64 CGO_CFLAGS="-mmacosx-version-min=10.15" CGO_LDFLAGS="-mmacosx-version-min=10.15" CGO_LDFLAGS="bin/$(LIBNAME).dylib"  CGO_ENABLED=1 $(GOBUILDSRV)  -o $(BINDIR)/$(CLINAME) ./cmd/bydll
 	# rm ./$(LIBNAME).dylib
 	# chmod +x $(BINDIR)/$(CLINAME)

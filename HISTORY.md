@@ -202,6 +202,13 @@ New
 
 Fix
 ~~~
+- The Android, iOS and macOS packet-tunnel libraries build again. Upstream
+  sing-box moved libbox to sing-ffi, which gomobile cannot bind, so these
+  libraries are now bound with sing-ffi too (`go tool sing-ffi`, from
+  `platform/ffi`). The Android AAR is still `hiddify-core.aar`, package
+  `com.hiddify.core`; the Apple outputs are Swift packages (`HiddifyCore`,
+  `HiddifyTunnelCore`) in place of the gomobile xcframeworks, and the app
+  must use the new API. The Windows library builds again too. [hiddify]
 - Bypassed (direct) sites without IPv6 no longer open slowly while connected:
   the DNS group took the AAAA "no such record" answer only as a fallback and
   asked every other server first, about 8 s per new site (hiddify-app#2887).
