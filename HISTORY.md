@@ -7,6 +7,11 @@ Changelog
 
 New
 ~~~
+- `psiphon-keep-server` setting: every Psiphon outbound (the extra security
+  or unblocker hop, or the subscription's own) waits 10s for the server of
+  its last tunnel before it tries others, so the exit IP stays the same after
+  a reconnect while that server answers (hiddify-app#2935). Needs
+  hiddify-sing-box's `server_affinity_grace_period`.
 - FetchUrl and DownloadFile go through the running connection first, so the
   app's downloads (subscriptions, the update check and the update) go where
   the user's other apps go, with the name looked up by the connection: in

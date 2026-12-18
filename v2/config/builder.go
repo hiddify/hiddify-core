@@ -268,6 +268,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	if err := setChainHop(ctx, opt, &outbounds, &endpoints, staticIPs); err != nil {
 		return err
 	}
+	psiphonKeepServer(outbounds, *opt)
 	fitWireGuardInWireGuard(endpoints)
 	warpBehindDetour(outbounds, endpoints)
 	// before the engine choice: a spoof needs Go's or uTLS's TLS

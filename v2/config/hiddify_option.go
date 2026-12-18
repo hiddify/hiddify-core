@@ -89,6 +89,10 @@ type HiddifyOptions struct {
 	// CertificateStore is the root certificates the core's TLS trusts: "chrome" (or empty) for
 	// Chrome's root list, "mozilla" for Mozilla's, "system" for this device's (see certificateStore).
 	CertificateStore string `json:"certificate-store,omitempty"`
+	// PsiphonKeepServer makes every Psiphon outbound (the chain hop, or the profile's own) wait
+	// longer for the server of its last tunnel before it tries others, so the exit IP stays the
+	// same after a reconnect while that server answers (see psiphonKeepServer).
+	PsiphonKeepServer bool `json:"psiphon-keep-server,omitempty"`
 
 	DNSOptions
 	InboundOptions
