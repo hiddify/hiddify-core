@@ -120,6 +120,8 @@ service Core {
   rpc AppControlListener (hcommon.Empty) returns (stream AppControlRequest);
   rpc AppControlReply (AppControlResponse) returns (hcommon.Empty);
   rpc AppControl (AppControlRequest) returns (AppControlResponse);
+  // The version and the commit this core was built from, for the app's About page and reports.
+  rpc GetCoreVersion (hcommon.Empty) returns (CoreVersionResponse);
 }
 
 

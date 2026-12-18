@@ -67,6 +67,7 @@ const (
 	Core_AppControlListener_FullMethodName    = "/hcore.Core/AppControlListener"
 	Core_AppControlReply_FullMethodName       = "/hcore.Core/AppControlReply"
 	Core_AppControl_FullMethodName            = "/hcore.Core/AppControl"
+	Core_GetCoreVersion_FullMethodName        = "/hcore.Core/GetCoreVersion"
 )
 
 // CoreClient is the client API for Core service.
@@ -186,6 +187,8 @@ type CoreClient interface {
 	AppControlListener(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AppControlRequest], error)
 	AppControlReply(ctx context.Context, in *AppControlResponse, opts ...grpc.CallOption) (*hcommon.Empty, error)
 	AppControl(ctx context.Context, in *AppControlRequest, opts ...grpc.CallOption) (*AppControlResponse, error)
+	// The version and the commit this core was built from, for the app's About page and reports.
+	GetCoreVersion(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*CoreVersionResponse, error)
 }
 
 type coreClient struct {
@@ -774,6 +777,16 @@ func (c *coreClient) AppControl(ctx context.Context, in *AppControlRequest, opts
 	return out, nil
 }
 
+func (c *coreClient) GetCoreVersion(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*CoreVersionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CoreVersionResponse)
+	err := c.cc.Invoke(ctx, Core_GetCoreVersion_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -891,6 +904,8 @@ type CoreServer interface {
 	AppControlListener(*hcommon.Empty, grpc.ServerStreamingServer[AppControlRequest]) error
 	AppControlReply(context.Context, *AppControlResponse) (*hcommon.Empty, error)
 	AppControl(context.Context, *AppControlRequest) (*AppControlResponse, error)
+	// The version and the commit this core was built from, for the app's About page and reports.
+	GetCoreVersion(context.Context, *hcommon.Empty) (*CoreVersionResponse, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -1041,6 +1056,9 @@ func (UnimplementedCoreServer) AppControlReply(context.Context, *AppControlRespo
 }
 func (UnimplementedCoreServer) AppControl(context.Context, *AppControlRequest) (*AppControlResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AppControl not implemented")
+}
+func (UnimplementedCoreServer) GetCoreVersion(context.Context, *hcommon.Empty) (*CoreVersionResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetCoreVersion not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1825,6 +1843,24 @@ func _Core_AppControl_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_GetCoreVersion_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(hcommon.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).GetCoreVersion(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_GetCoreVersion_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).GetCoreVersion(ctx, req.(*hcommon.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1971,6 +2007,10 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AppControl",
 			Handler:    _Core_AppControl_Handler,
+		},
+		{
+			MethodName: "GetCoreVersion",
+			Handler:    _Core_GetCoreVersion_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

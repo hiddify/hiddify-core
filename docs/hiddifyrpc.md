@@ -58,6 +58,7 @@
     - [ConnectionList](#hcore-ConnectionList)
     - [ConnectionsRequest](#hcore-ConnectionsRequest)
     - [CoreInfoResponse](#hcore-CoreInfoResponse)
+    - [CoreVersionResponse](#hcore-CoreVersionResponse)
     - [CrashReport](#hcore-CrashReport)
     - [CrashReportList](#hcore-CrashReportList)
     - [DeepSearchRequest](#hcore-DeepSearchRequest)
@@ -963,6 +964,22 @@ Every connection the core carries now, sent again at each interval.
 | core_state | [CoreStates](#hcore-CoreStates) |  |  |
 | message_type | [MessageType](#hcore-MessageType) |  |  |
 | message | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-CoreVersionResponse"></a>
+
+### CoreVersionResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| version | [string](#string) |  | The release version set at build time (CODE_VERSION), &#34;unknown&#34; when not set. |
+| commit | [string](#string) |  | The hiddify-core commit, 7 characters; &#34;-dirty&#34; when the tree had uncommitted changes. |
 
 
 
@@ -2463,6 +2480,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | AppControlListener | [.hcommon.Empty](#hcommon-Empty) | [AppControlRequest](#hcore-AppControlRequest) stream | Control of the running app from the command line (HiddifyCli app ...). The app listens with AppControlListener and answers each request with AppControlReply; the command line calls AppControl, which the core hands to the app and answers with the app&#39;s reply. The core only relays: the app decides, as when its own buttons are used. |
 | AppControlReply | [AppControlResponse](#hcore-AppControlResponse) | [.hcommon.Empty](#hcommon-Empty) |  |
 | AppControl | [AppControlRequest](#hcore-AppControlRequest) | [AppControlResponse](#hcore-AppControlResponse) |  |
+| GetCoreVersion | [.hcommon.Empty](#hcommon-Empty) | [CoreVersionResponse](#hcore-CoreVersionResponse) | The version and the commit this core was built from, for the app&#39;s About page and reports. |
 
  
 

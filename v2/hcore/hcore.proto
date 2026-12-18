@@ -431,6 +431,13 @@ message IsAdminResponse {
   bool is_admin = 1;
 }
 
+message CoreVersionResponse {
+  // The release version set at build time (CODE_VERSION), "unknown" when not set.
+  string version = 1;
+  // The hiddify-core commit, 7 characters; "-dirty" when the tree had uncommitted changes.
+  string commit = 2;
+}
+
 // --- admin_bgservice (Windows/Linux elevated background core) ---
 
 enum AdminPreference {

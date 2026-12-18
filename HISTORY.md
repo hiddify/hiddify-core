@@ -7,6 +7,8 @@ Changelog
 
 New
 ~~~
+- `GetCoreVersion` RPC: the core's version and the commit it was built from, for
+  the app's About page. Additive; the app regenerates its Dart stubs.
 - `default-proxy: speed` (the app's "Highest speed" goal): the balance group
   picks the proxy that moves the transfer check's download fastest, not the
   one with the lowest ping; the check is on for it whatever `transfer-check`
