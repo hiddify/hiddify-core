@@ -178,7 +178,8 @@ windows-winres:
 	ls -la ./platform/desktop/rsrc_windows_amd64.syso ./cmd/launcher/cli_windows_amd64.syso ./cmd/launcher/admin_windows_amd64.syso ./cmd/launcher/core_windows_amd64.syso
 
 windows-amd64: prepare windows-winres
-	rm -rf $(BINDIR)/*
+	# Remove only the Windows outputs: other targets (make android's hiddify-core.aar) share bin/.
+	rm -rf $(BINDIR)/$(LIBNAME).dll $(BINDIR)/$(LIBNAME).h $(BINDIR)/libcronet.dll $(BINDIR)/$(WIN_CLINAME).exe $(BINDIR)/HiddifyCli.exe $(BINDIR)/HiddifyAdmin.exe $(BINDIR)/HiddifyCoreEngine.exe $(BINDIR)/core
 	$(MAKE) BINDIR=$(BINDIR) fetch-libcronet-windows_amd64.dll
 	env GOOS=windows GOARCH=amd64 CC=x86_64-w64-mingw32-gcc  $(GOBUILDLIB_WINDOWS) -tags $(TAGS),$(WINDOWS_ADD_TAGS)   -o $(BINDIR)/$(LIBNAME).dll ./platform/desktop
 	echo "core built, now building cli" 
