@@ -241,7 +241,8 @@ func TestKillSwitchRestore(t *testing.T) {
 	}
 }
 
-// How each way of stopping treats the rule: the user's stop releases it, anything else keeps it.
+// How each way of stopping treats the rule: the user's stop and the service's own stop release it,
+// the app gone and a failed start keep it.
 func TestKillSwitchStopPaths(t *testing.T) {
 	running := func() (*hiddifyAdminBG, *fakeFirewall) {
 		guard, firewall := newTestGuard(10 * time.Millisecond)
@@ -263,7 +264,7 @@ func TestKillSwitchStopPaths(t *testing.T) {
 		t.Fatal("the user's stop kept the rule")
 	}
 
-	// the app gone (watchOwner) and the foreground service closing stop the engine only
+	// the app gone (watchOwner) stops the engine only
 	s, firewall = running()
 	s.mutex.Lock()
 	_ = s.closeRunning()
@@ -273,13 +274,27 @@ func TestKillSwitchStopPaths(t *testing.T) {
 		t.Fatal("the app gone released the rule")
 	}
 
-	// the system stopping the service
+	// the service itself stopped (bootout, systemctl stop, an update): nothing could remove the
+	// rule once it is gone (hiddify-app #2945)
 	s, firewall = running()
-	_ = s.stopKeepingKillSwitch()
-	settle()
-	if in, _, _ := firewall.counts(); !in {
-		t.Fatal("the service stopped by the system released the rule")
+	_ = s.stopService()
+	if in, _, _ := firewall.counts(); in {
+		t.Fatal("the service stopped and left the rule behind")
 	}
+	// the same without an engine: the rule a crash left, the service stopped before the app came
+	s, firewall = running()
+	s.mutex.Lock()
+	_ = s.closeRunning()
+	s.mutex.Unlock()
+	_ = s.stopService()
+	if in, _, _ := firewall.counts(); in {
+		t.Fatal("the service stopped without an engine and left the rule behind")
+	}
+
+	s, firewall = running()
+	s.mutex.Lock()
+	_ = s.closeRunning()
+	s.mutex.Unlock()
 	// a stop without an engine (the app cleaning up a start that failed)
 	response, _ = s.Stop(context.Background(), &hcommon.Empty{})
 	settle()

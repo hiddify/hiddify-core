@@ -395,12 +395,17 @@ func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgRe
 	return s.withKillSwitch(&AdminBgResponse{Message: "OK"}), nil
 }
 
-// stopKeepingKillSwitch stops the engine when the system stops the service: not the user's stop,
-// so the kill switch's firewall stays.
-func (s *hiddifyAdminBG) stopKeepingKillSwitch() error {
+// stopService stops the engine when the service itself is stopped (launchctl bootout, systemctl
+// stop, the service manager, an update, the computer shutting down), and removes the kill
+// switch's firewall: once the service is gone, nothing in Hiddify could remove the rule, and the
+// computer would stay offline with no Hiddify running (hiddify-app #2945). A crash does not come
+// here: the rule stays, and the service set up again keeps it (see kill_switch.go).
+func (s *hiddifyAdminBG) stopService() error {
 	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	return s.closeRunning()
+	err := s.closeRunning()
+	s.mutex.Unlock()
+	_ = s.killSwitch.release("the VPN service was stopped")
+	return err
 }
 
 // ReleaseKillSwitch removes the kill switch's firewall now. A running engine keeps running.
@@ -425,12 +430,11 @@ func (s *hiddifyAdminBG) Status(ctx context.Context, _ *hcommon.Empty) (*AdminBg
 	return s.withKillSwitch(&AdminBgResponse{Message: "stopped"}), nil
 }
 
-// Exit stops the engine and the service: the app replacing the service, or a script. The app does
-// not call it when it quits, so it is not the user's stop, and the kill switch's firewall stays.
+// Exit stops the engine and the service: a script, or `admin_bgservice exit`. The service is gone
+// after it, so the kill switch's firewall goes too (see stopService). The app does not call it
+// when it quits.
 func (s *hiddifyAdminBG) Exit(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
-	s.mutex.Lock()
-	s.closeRunning()
-	s.mutex.Unlock()
+	_ = s.stopService()
 	go func() {
 		<-time.After(time.Second * 1)
 		os.Exit(0)

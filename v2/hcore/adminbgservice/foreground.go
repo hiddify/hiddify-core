@@ -32,12 +32,11 @@ func RunForeground(listen string, secret string) (*ForegroundService, error) {
 	return &ForegroundService{server: server, next: next}, nil
 }
 
-// Close stops the engine, restoring what it changed (TUN, routes), and the API.
+// Close stops the engine, restoring what it changed (TUN, routes), and the API. The service ends
+// here, so the kill switch's firewall goes too (see stopService).
 func (f *ForegroundService) Close() {
 	if f.next.adminBg != nil {
-		f.next.adminBg.mutex.Lock()
-		_ = f.next.adminBg.closeRunning()
-		f.next.adminBg.mutex.Unlock()
+		_ = f.next.adminBg.stopService()
 	}
 	f.server.Stop()
 }

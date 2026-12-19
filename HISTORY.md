@@ -204,6 +204,11 @@ New
 
 Fix
 ~~~
+- Kill switch: stopping the VPN service itself (launchctl bootout, systemctl
+  stop, the service manager, an update, shutdown, `admin_bgservice exit`, the
+  AppImage's service ending with the app) now removes the firewall rule. Before,
+  the rule stayed with no Hiddify left to remove it, and the computer stayed
+  offline (hiddify-app #2945). A crash still keeps it.
 - The Android, iOS and macOS packet-tunnel libraries build again. Upstream
   sing-box moved libbox to sing-ffi, which gomobile cannot bind, so these
   libraries are now bound with sing-ffi too (`go tool sing-ffi`, from

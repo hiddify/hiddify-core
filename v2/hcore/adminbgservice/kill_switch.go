@@ -23,12 +23,16 @@ import (
 //     app stops the engine before every connect as well, and the start that follows keeps it;
 //   - ReleaseKillSwitch (the app, when the user turns the kill switch off while disconnected) and
 //     `admin_bgservice killswitch release` remove it at once, as does uninstalling the service;
-//   - the app gone (watchOwner), Exit, the service stopped by the system, a crash of the service
-//     or of the core, and a start that failed keep it: the user did not stop the VPN.
+//   - the service itself stopped (launchctl bootout, systemctl stop, the service manager, an
+//     update, shutdown, Exit, the AppImage's service ending with the app) removes it: with the
+//     service gone nothing in Hiddify could remove it, and the computer stayed offline with no
+//     Hiddify running (hiddify-app #2945);
+//   - the app gone (watchOwner), a crash of the service or of the core, and a start that failed
+//     keep it: the user did not stop the VPN, and the service comes back to answer the app.
 //
 // The rule is set before anything else of a start: Engage writes the state file first, so a
-// service that starts again (systemd and Windows restart it, macOS at boot) sets it again from the
-// state file, also after a reboot, which clears it on Linux and macOS.
+// service that starts again after a crash (systemd, launchd and Windows restart it) sets it again
+// from the state file.
 
 // userStopReleaseDelay is how long the rule stays after the user's stop: the app stops the engine
 // before every connect too, and the start that follows within it keeps the rule in place.
@@ -231,8 +235,8 @@ func (g *killSwitchGuard) release(reason string) error {
 	return g.releaseLocked(reason)
 }
 
-// restore runs when the service starts: it sets the rule again from the state file (a reboot
-// clears it on Linux and macOS, and an update may have moved the program on Windows), or removes
+// restore runs when the service starts: it sets the rule again from the state file a crash or a
+// power loss left (a reboot clears the rule on Linux and macOS), or removes
 // it when the user had stopped the VPN just before the service ended.
 func (g *killSwitchGuard) restore() {
 	if g == nil {

@@ -96,8 +96,9 @@ func (m *hiddifyNext) Stop(s service.Service) error {
 	if m.adminBg == nil {
 		return nil
 	}
-	// the system stops the service (shutdown, update): the kill switch's firewall stays
-	_ = m.adminBg.stopKeepingKillSwitch()
+	// the service is stopped (bootout, systemctl stop, an update, shutdown): the kill switch's
+	// firewall goes with it, or nothing would remove it
+	_ = m.adminBg.stopService()
 	return nil
 }
 
