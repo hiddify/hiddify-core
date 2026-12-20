@@ -309,7 +309,7 @@ func assertTrickDNSFragment(t *testing.T, options *option.Options) {
 	if !ok {
 		t.Fatalf("DNS server %q options = %T, want *option.RemoteHTTPSDNSServerOptions", server.Tag, server.Options)
 	}
-	if httpsOptions.TLS == nil || !httpsOptions.TLS.Enabled || !httpsOptions.TLS.Fragment || !httpsOptions.TLS.RecordFragment {
+	if httpsOptions.TLS == nil || !httpsOptions.TLS.Enabled || httpsOptions.TLS.Fragment != C.TLSFragmentRecord {
 		t.Fatalf("DNS server %q lost TLS fragmentation: %+v", server.Tag, httpsOptions.TLS)
 	}
 	if actual := time.Duration(httpsOptions.TLS.FragmentFallbackDelay); actual != 300*time.Millisecond {
