@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
@@ -91,12 +90,9 @@ func runFilternetReport(
 	return send(&FilternetReportEvent{Stage: "done", Percent: 100, Done: true, Html: html})
 }
 
-// filternetRegion is the region config to use: one FilterNet has, else global.
+// filternetRegion is the region config to use: the code the app sent, cleaned by FilterNet
+// (lower case, letters, digits, - and _, at most 16), or global when empty. Any region FilterNet
+// has a config for works without a new Hiddify release.
 func filternetRegion(region string) string {
-	switch r := strings.ToLower(strings.TrimSpace(region)); r {
-	case "ir", "cn", "ru":
-		return r
-	default:
-		return "global"
-	}
+	return filternet.NormalizeRegion(region)
 }

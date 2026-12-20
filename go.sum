@@ -956,6 +956,8 @@ github.com/urfave/cli v1.20.0/go.mod h1:70zkFmudgCuE/ngEzBv17Jvp/497gISqfk5gWijb
 github.com/urfave/cli v1.22.1/go.mod h1:Gos4lmkARVdJ6EkW0WaNv/tZAAMe9V7XWyB60NtXRu0=
 github.com/v7lthronyx1/filternet v0.0.0-20261215205019-ad1d22bf577c h1:YQFuR6oCTSTROy3ARk6xFV/kT1d4E6VK4iqrGtiKcHI=
 github.com/v7lthronyx1/filternet v0.0.0-20261215205019-ad1d22bf577c/go.mod h1:ix+DJbZd32yh7DUZcCFuZoCsBIcJBmvAPRWlrkIkBfE=
+github.com/v7lthronyx1/filternet v0.0.0-20261218223017-7a441ee1f359 h1:odgaHIiuP8c13f3ZioQaDQJfme6j7xm4RR5nZV8MgfI=
+github.com/v7lthronyx1/filternet v0.0.0-20261218223017-7a441ee1f359/go.mod h1:ix+DJbZd32yh7DUZcCFuZoCsBIcJBmvAPRWlrkIkBfE=
 github.com/vishvananda/netlink v1.3.1 h1:3AEMt62VKqz90r0tmNhog0r/PpWKmrEShJU0wJW6bV0=
 github.com/vishvananda/netlink v1.3.1/go.mod h1:ARtKouGSTGchR8aMwmkzC0qiNPrrWO5JS/XMVl45+b4=
 github.com/vishvananda/netns v0.0.0-20200728191858-db3c7e526aae/go.mod h1:DD4vA1DwXk04H54A1oHXtwZmA0grkVMdPxx/VGLCah0=
