@@ -77,7 +77,8 @@ func ChainProfileProtected(ctx context.Context, opt *HiddifyOptions) bool {
 // sing-box JSON, maybe encrypted), read as the main profile is (ReadSingOptions), and its proxies
 // are patched with the user's settings as the main profile's are (patchOutbound, patchEndpoint).
 // Each proxy dials through detour (the main select for extra security, direct for the unblocker).
-// Its tags are prefixed with the hop's, so they never meet the main profile's.
+// Its tags carry the hop's name after a §, so they never meet the main profile's and the app
+// shows the proxy's own name. Keep top manages them like the main profile's (ApplyKeepTop).
 func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProfileOptions, tag, detour string,
 	outbounds *[]option.Outbound, endpoints *[]option.Endpoint, staticIPs *map[string][]string,
 ) error {
@@ -89,14 +90,7 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 	if err != nil {
 		return fmt.Errorf("%s: reading the hop's profile: %w", opt.ChainStatus, err)
 	}
-	prefix := strings.TrimSuffix(tag, " §hide§") + " · "
-	rename := func(old string) string {
-		name := prefix + strings.TrimSpace(strings.ReplaceAll(old, "§hide§", ""))
-		if strings.Contains(old, "§hide§") { // a hidden helper stays hidden
-			name += " §hide§"
-		}
-		return name
-	}
+	rename := func(old string) string { return ChainProfileMemberTag(tag, old) }
 	// the proxies the hop takes: no groups, directs or blocks of that profile, and no Psiphon, as
 	// one runs per process (the main profile's or the chain's own)
 	keepOutbound := func(out option.Outbound) bool {

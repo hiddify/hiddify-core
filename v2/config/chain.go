@@ -294,12 +294,38 @@ func ChainTagDisplay(tag string) string {
 	return strings.TrimSpace(strings.Split(tag, "§")[0])
 }
 
+// chainProfileMemberSep puts the hop's name after the proxy's own in the tag of a proxy the hop
+// takes from another profile ("name § 🔒 Extra Security · Profile"): the app shows what is before
+// the first §, so the name is not buried under a prefix every proxy of the hop would repeat.
+const chainProfileMemberSep = " § "
+
+// ChainProfileMemberTag is the tag of a proxy of the hop's profile: name, then the hop's tag
+// (without §hide§) after the §. A hidden helper stays hidden.
+func ChainProfileMemberTag(hopTag, old string) string {
+	name := strings.TrimSpace(strings.ReplaceAll(old, "§hide§", ""))
+	name += chainProfileMemberSep + strings.TrimSpace(strings.TrimSuffix(hopTag, "§hide§"))
+	if strings.Contains(old, "§hide§") {
+		name += " §hide§"
+	}
+	return name
+}
+
+// isChainProfileMember reports a proxy that a hop took from another profile (ChainProfileMemberTag).
+func isChainProfileMember(tag string) bool {
+	return strings.Contains(tag, chainProfileMemberSep+ChainExtraSecurityPrefix+" · ") ||
+		strings.Contains(tag, chainProfileMemberSep+ChainUnblockerPrefix+" · ")
+}
+
+// IsChainExtraSecurityTag reports a tag of the extra security hop: the hop, its modes, and the
+// proxies it took from another profile.
 func IsChainExtraSecurityTag(tag string) bool {
-	return strings.HasPrefix(ChainTagDisplay(tag), ChainExtraSecurityPrefix)
+	return strings.HasPrefix(ChainTagDisplay(tag), ChainExtraSecurityPrefix) ||
+		strings.Contains(tag, chainProfileMemberSep+ChainExtraSecurityPrefix+" · ")
 }
 
 func IsChainUnblockerTag(tag string) bool {
-	return strings.HasPrefix(ChainTagDisplay(tag), ChainUnblockerPrefix)
+	return strings.HasPrefix(ChainTagDisplay(tag), ChainUnblockerPrefix) ||
+		strings.Contains(tag, chainProfileMemberSep+ChainUnblockerPrefix+" · ")
 }
 
 // setChainHop adds the active chain hop and routes the main profile through it:

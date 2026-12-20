@@ -19,6 +19,7 @@ import (
 // it picks. These helpers find a profile's proxies and turn keep top on; for keep chosen they drop the others
 // from its options before the config is built. The extra security and unblocker hops are not the
 // profile's, so they always run: they are never lazy and never rest (isChainHop).
+// The proxies a hop takes from another profile are ordinary proxies: keep top manages them too.
 
 // KeepTopAnswering is the keep-top that keeps every proxy answering its first ping and stops
 // the ones that do not.
@@ -85,7 +86,7 @@ func canBeLazyEndpoint(end *option.Endpoint) bool {
 // before it works: put to rest, or closed when idle, its registration is cut ("context
 // canceled") and everything through it fails. Keep top never makes one lazy.
 func isChainHop(tag string) bool {
-	return IsChainExtraSecurityTag(tag) || IsChainUnblockerTag(tag)
+	return (IsChainExtraSecurityTag(tag) || IsChainUnblockerTag(tag)) && !isChainProfileMember(tag)
 }
 
 // LazyProxyTags are the proxies of the profile that keep top manages: the ones of UserProxyTags
@@ -135,6 +136,17 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	for _, tag := range candidates {
 		wanted[tag] = true
 	}
+	// the proxies of the hop's profile are managed with the main profile's
+	for i := range options.Outbounds {
+		if tag := options.Outbounds[i].Tag; isChainProfileMember(tag) {
+			wanted[tag] = true
+		}
+	}
+	for i := range options.Endpoints {
+		if tag := options.Endpoints[i].Tag; isChainProfileMember(tag) {
+			wanted[tag] = true
+		}
+	}
 	var managed []*option.Outbound
 	for i := range options.Outbounds {
 		if out := &options.Outbounds[i]; wanted[out.Tag] && lazyTypes[out.Type] && !isChainHop(out.Tag) {
@@ -153,11 +165,35 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	if count > 0 && len(countries) == 0 && maxPing == 0 && len(managed)+len(managedEndpoints) <= count {
 		return 0 // all of them are kept: none rests, and none sleeps
 	}
+	// the main profile and the hop's profile each keep their own fastest: ranked together, the
+	// slower set (the hop's ping adds its own) could be left with none in use
+	var mainTags, hopTags []string
 	for _, out := range managed {
 		out.Lazy = true
+		if isChainProfileMember(out.Tag) {
+			hopTags = append(hopTags, out.Tag)
+		} else {
+			mainTags = append(mainTags, out.Tag)
+		}
 	}
 	for _, end := range managedEndpoints {
 		end.Lazy = true
+		if isChainProfileMember(end.Tag) {
+			hopTags = append(hopTags, end.Tag)
+		} else {
+			mainTags = append(mainTags, end.Tag)
+		}
+	}
+	groups := ruleKeepTopGroups(options, count)
+	if len(hopTags) > 0 {
+		groupCount := count
+		if groupCount <= 0 {
+			groupCount = ruleGroupKeepTopDefault
+		}
+		groups = append(groups, option.KeepTopGroupOptions{Outbounds: hopTags, Count: groupCount})
+		if len(mainTags) > 0 {
+			groups = append(groups, option.KeepTopGroupOptions{Outbounds: mainTags, Count: groupCount})
+		}
 	}
 	// MaxDelay is the user's ping limit: a slower proxy rests like one that does not answer
 	options.Experimental.Monitoring.KeepTop = &option.KeepTopOptions{
@@ -172,7 +208,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		// the first ones that answer, fast or not
 		FirstFoundCount: keepTopFirstFoundCount(count),
 		Pinned:          hopt.KeepTopPinned,
-		Groups:          ruleKeepTopGroups(options, count),
+		Groups:          groups,
 		// every hour the ones at rest are looked at again: a proxy that got faster, a new one, or
 		// one that failed once, takes the place of the slowest kept one; without it they rested
 		// for as long as the kept ones answered, a day for one that failed once

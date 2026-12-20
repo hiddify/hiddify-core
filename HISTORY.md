@@ -7,6 +7,10 @@ Changelog
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - `keep-top-max-ping` (milliseconds): keep top keeps only the proxies that
   answer within it (hiddify-sing-box `keep_top.max_delay`), and with
   `keep-top` all it keeps every one fast enough. `keep-top-security`
@@ -293,6 +297,10 @@ v4.0.0 (2026-02-13)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Better proxy availblity when detour. [hiddify]
 - Add musl lib. [hiddify]
 - Add srun to run directly singbox without calling hiddify core.
@@ -387,6 +395,10 @@ v3.2.0 (2025-07-11)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add current profile and current outbound and config name into RPC.
   [hiddify]
 - Add xhttp support. [hiddify]
@@ -511,6 +523,10 @@ v3.1.6 (2024-10-02)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add multiprocess safe database. [hiddify]
 
 Changes
@@ -611,6 +627,10 @@ v3.0.1 (2024-09-29)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Better docker management and add more supported platforms. [hiddify]
 - Store warp info if key starts with p{char} if key[2]=="_" then use the
   rest as license, remove forcing MTU when it has detour. [hiddify]
@@ -639,6 +659,10 @@ v3.0.0 (2024-09-28)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add ipscanner. [hiddify]
 - Add extension list. [hiddify]
 - Big Change, Add support for Extensions 😍 [hiddify]
@@ -718,6 +742,10 @@ v2.3.0 (2024-09-02)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add option to use xray core when possible. [Hiddify]
 
 Fix
@@ -765,6 +793,10 @@ v2.1.4 (2024-08-04)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Ignore utls if no fp is in the url, fix instance not stoped. [Hiddify]
 
 Other
@@ -823,6 +855,10 @@ v2.0.3 (2024-07-30)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add fragment to xray if not available. [Hiddify]
 
 Fix
@@ -865,6 +901,10 @@ v1.9.0 (2024-07-25)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add xray support. [Hiddify]
 
 Other
@@ -877,6 +917,10 @@ v1.7.0 (2024-07-17)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Remove for apple. [Hiddify]
 
 Other
@@ -908,6 +952,10 @@ v1.6.0 (2024-07-12)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add knocker warp noise mode. [Hiddify]
 
 Other
@@ -989,6 +1037,10 @@ v1.2.0 (2024-03-22)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add makefile for open wrt. [hiddify]
 
 Fix
@@ -1008,6 +1060,10 @@ v1.1.0 (2024-03-19)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add tproxy and fix crash on invalid fragment config. [Hiddify]
 
 Other
@@ -1022,6 +1078,10 @@ v1.0.1 (2024-03-18)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add random secret if not provided. [Hiddify]
 
 Other
@@ -1047,6 +1107,10 @@ v0.18.0 (2024-03-17)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add docker image to repository. [Hiddify]
 
 Fix
@@ -1106,6 +1170,10 @@ v0.17.6 (2024-03-10)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add useragent. [Hiddify]
 
 Fix
@@ -1141,6 +1209,10 @@ v0.17.0 (2024-03-09)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add all linux support. [Hiddify]
 - Add cli interface with basic webui. [Hiddify]
 - Add hiddifyrpc. [Hiddify]
@@ -1195,6 +1267,10 @@ v0.16.1 (2024-02-22)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add better support for network change! now warp will be reconnected
   after network change. [Hiddify]
 - Add early support for. [Hiddify]
@@ -1273,6 +1349,10 @@ v0.15.0 (2024-02-14)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Filter tags includes §hide§ for example for detour. [Hiddify]
 - Add vpn service mode as seperated option, fix crash of wireguard in
   wireguard and more stable wireguard. [Hiddify]
@@ -1334,6 +1414,10 @@ v0.14.0 (2024-02-08)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add CommandGroupInfoOnly. [Hiddify]
 - Move running admin service to core. [Hiddify]
 - Add cmd.sh to use a same tags with production. [Hiddify]
@@ -1423,6 +1507,10 @@ v0.12.5 (2024-01-26)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add auto warp. [Hiddify]
 - Add auto warp option. [Hiddify]
 
@@ -1442,6 +1530,10 @@ v0.12.1 (2024-01-25)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add warp option. [Hiddify]
 - Add warp config. [Hiddify]
 - Add tls tricks only to tls configs. [Hiddify]
@@ -1500,6 +1592,10 @@ v0.14.11 (2024-01-20)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add deb and rpm build. [Hiddify]
 
 Fix
@@ -1697,6 +1793,10 @@ v0.11.0 (2024-01-17)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add support for mux from sublink. [Hiddify]
 - Add sha256 to github action for ios. [Hiddify]
 - Update plist for ios. [Hiddify]
@@ -1837,6 +1937,10 @@ v0.10.0 (2024-01-07)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add podspec in make file. [Hiddify]
 
 Other
@@ -1914,6 +2018,10 @@ v0.12.0 (2023-12-20)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add support for hysteria and wg. [Hiddify]
 - Add user-agent like clash sing-box for better compatibility. [Hiddify]
 - Send all releases to beta by default. [Hiddify]
@@ -2397,6 +2505,10 @@ v0.8.2 (2023-11-17)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add turn server. [Hiddify]
 
 Other
@@ -2425,6 +2537,10 @@ v0.7.0 (2023-10-27)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add ios build. [Hiddify]
 
 Fix
@@ -2542,6 +2658,10 @@ v0.6.0 (2023-10-12)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Fix support for android 14. [Hiddify]
 
 Other
@@ -2653,6 +2773,10 @@ v0.8.5 (2023-10-07)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add chinese lang. [Hiddify]
 - Add russian lang. [Hiddify]
 
@@ -2749,6 +2873,10 @@ v0.5.0 (2023-10-05)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add hidden char. [Hiddify]
 - Add ssh and hysteria2 link support and fix vmess links. [Hiddify]
 
@@ -2769,6 +2897,10 @@ v0.7.1 (2023-10-03)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add support of some exception panel with zero usage. [Hiddify]
 
 Other
@@ -2821,6 +2953,10 @@ v0.5.8 (2023-09-22)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add crashlytics. [Hiddify]
 - Add support for base64 sublink for header from content. [Hiddify]
 - Add profile headers from comments in response! good for hosting in
@@ -3196,6 +3332,10 @@ v0.1.0 (2023-09-11)
 
 New
 ~~~
+- The proxies the extra security or unblocker hop takes from another profile
+  are named `name § <hop>` (the app shows the name alone, not a repeated
+  "Extra Security · Profile" prefix), and keep top manages them: the hop
+  profile and the main profile each keep their own fastest.
 - Add v2ray parser. [Hiddify]
 - Add dependency for make android. [Hiddify]
 - Add cache to go. [Hiddify]
