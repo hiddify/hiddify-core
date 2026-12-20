@@ -67,6 +67,22 @@ type HiddifyOptions struct {
 	// top does with the rest. None of them left, they all run (see KindProxies).
 	KeepTopProtocols  []string `json:"keep-top-protocols,omitempty"`
 	KeepTopTransports []string `json:"keep-top-transports,omitempty"`
+	// The profile's filter (see FilteredProxies): KeepNames, when set, runs only the proxies whose
+	// name matches one of them, and DropNames drops those whose name matches one (a regular
+	// expression without case, or plain text when it is not a valid one); KeepProtocols runs only
+	// the proxies of these protocols (sing-box types) and DropProtocols drops them; KeepCountries
+	// runs only those with the flag of one of these countries in their name and DropCountries drops
+	// them; DropInsecure drops those the app marks insecure (option.InsecureReason)
+	// and DropDuplicates every proxy the same as one before it under another name. None left,
+	// they all run.
+	KeepNames      []string `json:"keep-names,omitempty"`
+	DropNames      []string `json:"drop-names,omitempty"`
+	KeepProtocols  []string `json:"keep-protocols,omitempty"`
+	DropProtocols  []string `json:"drop-protocols,omitempty"`
+	KeepCountries  []string `json:"keep-countries,omitempty"`
+	DropCountries  []string `json:"drop-countries,omitempty"`
+	DropInsecure   bool     `json:"drop-insecure,omitempty"`
+	DropDuplicates bool     `json:"drop-duplicates,omitempty"`
 	// KeepTopPinned are the tags of the profile's proxies keep top always uses, whatever their
 	// ping, beside the fastest: the ones the user asked to keep loaded.
 	KeepTopPinned []string `json:"keep-top-pinned,omitempty"`

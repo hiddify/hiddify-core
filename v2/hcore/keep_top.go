@@ -60,6 +60,14 @@ func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest) (*option
 		return nil, err
 	}
 	stableProfileTags(ctx, in.ConfigPath, input)
+	// the profile's filter first: the proxies it drops are not the profile's for what follows
+	if keep := config.FilteredProxies(ctx, input, hopt); len(keep) > 0 {
+		total := len(config.UserProxyTags(input))
+		stopped := config.KeepOnlyProxies(ctx, input, keep)
+		Log(LogLevel_INFO, LogType_CORE, fmt.Sprintf("filter: running %d of the %d proxies", total-stopped, total))
+	} else if keep != nil {
+		Log(LogLevel_WARNING, LogType_CORE, "filter: it leaves none of the profile's proxies; all of them run")
+	}
 	// the proxies the user chose run, and only them, while any of them is still in the profile
 	if keep := config.ChosenProxies(input, hopt.KeepTags); len(keep) > 0 {
 		total := len(config.UserProxyTags(input))

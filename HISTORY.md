@@ -11,6 +11,13 @@ New
   `<path>.part` and the next call asks the server only for the rest with a
   Range request (started again when the server sends the whole file); the
   file appears at `path` only once it came whole (hiddify-app#2956).
+- A profile's filter (hiddify-app#2954): `keep-names` / `drop-names` (a
+  regular expression without case, or plain text), `keep-protocols` /
+  `drop-protocols`, `keep-countries` / `drop-countries` (by the flag in the
+  name), `drop-insecure` and
+  `drop-duplicates` pick which of the profile's proxies run, each time the
+  config is built, so they hold through subscription updates. A kept proxy's
+  detour stays; when the filter leaves none, all of them run.
 - `GetCoreVersion` RPC: the core's version and the commit it was built from, for
   the app's About page. Additive; the app regenerates its Dart stubs.
 - `default-proxy: speed` (the app's "Highest speed" goal): the balance group
