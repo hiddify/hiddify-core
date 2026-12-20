@@ -361,3 +361,75 @@ func TestKeepTopFirstFoundReachesTheConfig(t *testing.T) {
 		}
 	}
 }
+
+const keepSecurityProfile = `{"outbounds":[
+	{"type":"vless","tag":"reality","server":"127.0.0.1","server_port":1081,"uuid":"11111111-1111-1111-1111-111111111111","tls":{"enabled":true,"server_name":"a.com","reality":{"enabled":true,"public_key":"jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0","short_id":"0123"}}},
+	{"type":"vless","tag":"tls","server":"127.0.0.1","server_port":1082,"uuid":"11111111-1111-1111-1111-111111111111","tls":{"enabled":true,"server_name":"a.com"}},
+	{"type":"trojan","tag":"plain","server":"127.0.0.1","server_port":1083,"password":"x"},
+	{"type":"hysteria2","tag":"hy2","server":"127.0.0.1","server_port":1086,"password":"x","tls":{"enabled":true}}
+]}`
+
+// keep-top-security runs only the proxies of that security; one with none of its own to choose
+// (Hysteria2) is of none; with the protocols, both must match.
+func TestKindProxiesBySecurity(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	for settings, want := range map[string][]string{
+		`{"keep-top-security":["reality"]}`:                                       {"reality"},
+		`{"keep-top-security":["TLS"]}`:                                           {"tls"},
+		`{"keep-top-security":["reality","none"]}`:                                {"plain", "reality"},
+		`{"keep-top-security":["reality"],"keep-top-protocols":["trojan"]}`:       nil, // none: all run
+		`{"keep-top-security":["reality","none"],"keep-top-protocols":["vless"]}`: {"reality"},
+	} {
+		var hopt HiddifyOptions
+		if err := json.Unmarshal([]byte(settings), &hopt); err != nil {
+			t.Fatal(err)
+		}
+		input, err := ReadSingOptions(ctx, &ReadOptions{Content: keepSecurityProfile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for tag := range KindProxies(input, &hopt) {
+			got = append(got, tag)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: kept %v, want %v", settings, got, want)
+		}
+	}
+}
+
+// keep-top-max-ping reaches sing-box's keep_top.max_delay, and turns keep top on by itself: with
+// keep-top all (-1) it keeps every proxy fast enough, and with a count no larger than the profile
+// it still rests the slow ones.
+func TestKeepTopMaxPingReachesTheConfig(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	for settings, want := range map[string]time.Duration{
+		`{"chain-status":"off","keep-top":-1,"keep-top-max-ping":300}`:  300 * time.Millisecond,
+		`{"chain-status":"off","keep-top":50,"keep-top-max-ping":1000}`: time.Second,
+		`{"chain-status":"off","keep-top":-1}`:                          -1, // off
+	} {
+		input, err := ReadSingOptions(ctx, &ReadOptions{Content: keepTopEndpointsProfile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts := chainTestOptions(t, settings)
+		options, err := BuildConfig(ctx, opts, &ReadOptions{Options: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		managed := ApplyKeepTop(options, opts, LazyProxyTags(input))
+		if want < 0 {
+			if managed != 0 {
+				t.Errorf("%s: keep top is on", settings)
+			}
+			continue
+		}
+		if managed == 0 {
+			t.Fatalf("%s: keep top is off", settings)
+		}
+		if got := time.Duration(options.Experimental.Monitoring.KeepTop.MaxDelay); got != want {
+			t.Errorf("%s: max_delay = %v, want %v", settings, got, want)
+		}
+	}
+}

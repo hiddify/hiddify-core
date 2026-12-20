@@ -29,6 +29,19 @@ func ProxyTransport(options any) string {
 	return ""
 }
 
+// ProxySecurity is the security of a proxy that has one of its own to choose, as the app keeps it
+// in keep-top-security: "reality", "tls", or "none" for one without TLS. It is "" for any other
+// proxy, as for ProxyTransport.
+func ProxySecurity(options any) string {
+	if _, tls, ok := proxyStream(options); ok {
+		if name := securityName(tls); name != "" {
+			return strings.ToLower(name)
+		}
+		return "none"
+	}
+	return ""
+}
+
 // proxyStream is the V2Ray transport and the TLS of a proxy of a protocol that has them to choose;
 // ok is false for any other.
 func proxyStream(options any) (transport *option.V2RayTransportOptions, tls *option.OutboundTLSOptions, ok bool) {

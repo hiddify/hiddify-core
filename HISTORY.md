@@ -7,6 +7,11 @@ Changelog
 
 New
 ~~~
+- `keep-top-max-ping` (milliseconds): keep top keeps only the proxies that
+  answer within it (hiddify-sing-box `keep_top.max_delay`), and with
+  `keep-top` all it keeps every one fast enough. `keep-top-security`
+  (`reality`, `tls`, `none`) runs only the proxies of that security, like
+  `keep-top-protocols`. The app's proxy filter now changes what runs.
 - `DownloadFile` continues a download that broke: what came is kept in
   `<path>.part` and the next call asks the server only for the rest with a
   Range request (started again when the server sends the whole file); the

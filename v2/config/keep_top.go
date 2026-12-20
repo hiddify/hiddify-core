@@ -127,7 +127,8 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		}
 	}
 	slices.Sort(countries)
-	if count <= 0 && !answering && len(countries) == 0 {
+	maxPing := max(hopt.KeepTopMaxPing, 0)
+	if count <= 0 && !answering && len(countries) == 0 && maxPing == 0 {
 		return 0
 	}
 	wanted := make(map[string]bool, len(candidates))
@@ -149,7 +150,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	if len(managed)+len(managedEndpoints) == 0 {
 		return 0
 	}
-	if count > 0 && len(countries) == 0 && len(managed)+len(managedEndpoints) <= count {
+	if count > 0 && len(countries) == 0 && maxPing == 0 && len(managed)+len(managedEndpoints) <= count {
 		return 0 // all of them are kept: none rests, and none sleeps
 	}
 	for _, out := range managed {
@@ -158,10 +159,12 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	for _, end := range managedEndpoints {
 		end.Lazy = true
 	}
+	// MaxDelay is the user's ping limit: a slower proxy rests like one that does not answer
 	options.Experimental.Monitoring.KeepTop = &option.KeepTopOptions{
 		Count:      max(count, 0),
 		Answering:  answering,
 		Countries:  countries,
+		MaxDelay:   badoption.Duration(time.Duration(maxPing) * time.Millisecond),
 		Batch:      hopt.KeepTopBatch,
 		Quick:      hopt.KeepTopQuick,
 		FirstFound: hopt.KeepTopFirstFound,
@@ -189,13 +192,15 @@ func keepTopFirstFoundCount(count int) int {
 }
 
 // KindProxies are the profile's proxies (UserProxyTags) of the kinds hopt keeps: of one of
-// KeepTopProtocols when it is set, and of one of KeepTopTransports when it is set; a proxy with no
-// transport of its own to choose (ProxyTransport "") is of none of them. It is nil when neither is
+// KeepTopProtocols when it is set, of one of KeepTopTransports when it is set, and of one of
+// KeepTopSecurity when it is set; a proxy with no transport or security of its own to choose
+// (ProxyTransport, ProxySecurity "") is of none of them. It is nil when none is
 // set, and when no proxy is of those kinds: a subscription that changed its protocols then runs
-// them all, not none. Both lists are matched without case.
+// them all, not none. The lists are matched without case.
 func KindProxies(input *option.Options, hopt *HiddifyOptions) map[string]bool {
 	protocols, transports := lowerSet(hopt.KeepTopProtocols), lowerSet(hopt.KeepTopTransports)
-	if len(protocols) == 0 && len(transports) == 0 {
+	security := lowerSet(hopt.KeepTopSecurity)
+	if len(protocols) == 0 && len(transports) == 0 && len(security) == 0 {
 		return nil
 	}
 	keep := make(map[string]bool)
@@ -207,6 +212,9 @@ func KindProxies(input *option.Options, hopt *HiddifyOptions) map[string]bool {
 			return
 		}
 		if len(transports) > 0 && !transports[ProxyTransport(options)] {
+			return
+		}
+		if len(security) > 0 && !security[ProxySecurity(options)] {
 			return
 		}
 		keep[tag] = true
