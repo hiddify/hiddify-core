@@ -1064,7 +1064,7 @@ The progress of a download; the last one has done set.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | url | [string](#string) |  | http or https |
-| path | [string](#string) |  | Where the file is written, its folder made if needed; a file there is replaced, and a partial one is removed when the download fails. |
+| path | [string](#string) |  | Where the file is written, its folder made if needed; a file there is replaced once the whole new one came. What came of a download that broke is kept in path + ".part" and continued. |
 | user_agent | [string](#string) |  |  |
 | github_proxy | [string](#string) |  | as in FetchUrlRequest |
 | proxy | [string](#string) |  | as in FetchUrlRequest |

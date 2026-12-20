@@ -6515,8 +6515,8 @@ type DownloadFileRequest struct {
 
 	// http or https
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
-	// Where the file is written, its folder made if needed; a file there is replaced, and a partial
-	// one is removed when the download fails.
+	// Where the file is written, its folder made if needed; a file there is replaced once the whole
+	// new one came. What came of a download that broke is kept in path + ".part" and continued.
 	Path      string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
 	UserAgent string `protobuf:"bytes,3,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
 	// as in FetchUrlRequest

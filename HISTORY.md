@@ -7,6 +7,10 @@ Changelog
 
 New
 ~~~
+- `DownloadFile` continues a download that broke: what came is kept in
+  `<path>.part` and the next call asks the server only for the rest with a
+  Range request (started again when the server sends the whole file); the
+  file appears at `path` only once it came whole (hiddify-app#2956).
 - `GetCoreVersion` RPC: the core's version and the commit it was built from, for
   the app's About page. Additive; the app regenerates its Dart stubs.
 - `default-proxy: speed` (the app's "Highest speed" goal): the balance group

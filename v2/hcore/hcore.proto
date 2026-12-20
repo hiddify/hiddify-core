@@ -830,8 +830,8 @@ message AppControlResponse {
 message DownloadFileRequest {
   // http or https
   string url = 1;
-  // Where the file is written, its folder made if needed; a file there is replaced, and a partial
-  // one is removed when the download fails.
+  // Where the file is written, its folder made if needed; a file there is replaced once the whole
+  // new one came. What came of a download that broke is kept in path + ".part" and continued.
   string path = 2;
   string user_agent = 3;
   // as in FetchUrlRequest
