@@ -13,6 +13,7 @@ import (
 	"github.com/syndtr/goleveldb/leveldb"
 	lerrors "github.com/syndtr/goleveldb/leveldb/errors"
 	"github.com/syndtr/goleveldb/leveldb/opt"
+	"github.com/syndtr/goleveldb/leveldb/util"
 	tmdb "github.com/tendermint/tm-db"
 )
 
@@ -36,9 +37,7 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 	repaired := false
 	for i := 0; i < retryAttempts; i++ {
 		// Set readOnly to true for the first 80 attempts
-		opts := &opt.Options{ReadOnly: readOnly && i < 80}
-
-		db, err = tmdb.NewGoLevelDBWithOpts(name, "./data", opts)
+		db, err = tmdb.NewGoLevelDBWithOpts(name, "./data", storeOptions(readOnly && i < 80))
 		if err == nil {
 			return db, nil
 		}
@@ -56,6 +55,42 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 		time.Sleep(retryDelay)
 	}
 	return nil, err
+}
+
+// storeOptions are the options of a store opened for one call and closed again: another process
+// (the app's core and the VPN's) opens the same store, and the lock is held while it is open.
+//
+// What goleveldb sets aside for a long-lived database is paid at each open then: two 4 MiB
+// write buffers when it is written, one when it is read, a block cache and a buffer pool
+// that no later read uses. A settings write took 8 MiB, and the iOS packet tunnel, which
+// iOS ends at 50 MB, was ended while it changed the settings. The stores hold a few small
+// items: a write buffer of 64 KiB holds them, and a bigger item makes it grow.
+func storeOptions(readOnly bool) *opt.Options {
+	return &opt.Options{
+		ReadOnly:          readOnly,
+		WriteBuffer:       64 * opt.KiB,
+		BlockCacher:       opt.NoCacher,
+		DisableBufferPool: true,
+	}
+}
+
+// closeAfterWrite compacts the store before it closes it.
+//
+// An open that may write turns the previous journal into a new table and starts a compaction
+// of the tables in the background. Closed right after one write, the store stopped that
+// compaction each time: the tables were never merged and grew by one at each write, and each
+// open after them started a compaction that read all of them again, more memory at each write.
+// Compacting here merges them into one table and empties the journal, so the next open finds
+// nothing to turn into a table. A store that has many tables from before is merged at its
+// first write.
+func closeAfterWrite(db tmdb.DB, name string) {
+	if store, ok := db.(*tmdb.GoLevelDB); ok {
+		// the items are written in the journal already: a failed compaction loses none of them
+		if err := store.DB().CompactRange(util.Range{}); err != nil {
+			log.Printf("Failed to compact the database %s: %v", name, err)
+		}
+	}
+	db.Close()
 }
 
 // repairDB rebuilds the manifest of the store at path from its tables and journals, which keeps
@@ -209,7 +244,7 @@ func (tbl *Table[T]) UpdateInsert(items ...*T) error {
 	if db == nil {
 		return fmt.Errorf("failed to open database %s, error: %w", tbl.name, err)
 	}
-	defer db.Close()
+	defer closeAfterWrite(db, tbl.name)
 
 	for _, item := range items {
 		// b, err := json.Marshal(item)
@@ -230,7 +265,7 @@ func (tbl *Table[T]) Delete(ids ...any) error {
 	if db == nil {
 		return fmt.Errorf("failed to open database %s, error: %w", tbl.name, err)
 	}
-	defer db.Close()
+	defer closeAfterWrite(db, tbl.name)
 
 	for _, id := range ids {
 		if err := db.Delete(getIdBytes(id)); err != nil {
