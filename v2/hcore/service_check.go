@@ -358,6 +358,29 @@ func (c *serviceClient) get(ctx context.Context, link string, follow bool, heade
 	}, nil
 }
 
+// post sends an empty POST to link, as a page's script does, and keeps the cookies it sets; the
+// answer is not read. It is not a step of the report, which shows only the pages fetched.
+func (c *serviceClient) post(ctx context.Context, link string) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, link, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("User-Agent", serviceCheckAgent)
+	request.Header.Set("Accept", "*/*")
+	client := &http.Client{Transport: c.transport, Jar: c.jar}
+	response, err := client.Do(request)
+	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, serviceCheckBodyMax))
+	return nil
+}
+
 func failed(err error) serviceVerdict {
 	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_FAILED, detail: err.Error()}
 }
@@ -887,12 +910,32 @@ func youtubePremiumVerdict(page *servicePage) serviceVerdict {
 	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, region: strings.ToUpper(region), detail: "the Premium page offers no plan and gives no reason"}
 }
 
+// metaAISite is Meta AI's site; tests point it elsewhere.
+var metaAISite = "https://www.meta.ai/"
+
+// metaChallenge is the path Meta's browser check posts to before it reloads the page. Meta serves
+// this check, with HTTP 403, to addresses it does not trust yet, such as a hosting provider's.
+var metaChallenge = regexp.MustCompile(`fetch\(\s*'(/__rd_verify_[^'\s]+)'`)
+
 // checkMetaAI opens Meta AI's site, which must answer; where the page says nothing, the country of
-// the address decides.
+// the address decides. When Meta answers with its browser check, the check does what the page's
+// script does: it posts to the check's path, which sets a cookie, and opens the site again.
 func checkMetaAI(ctx context.Context, c *serviceClient) serviceVerdict {
-	page, err := c.get(ctx, "https://www.meta.ai/", true)
+	page, err := c.get(ctx, metaAISite, true)
 	if err != nil {
 		return failed(err)
+	}
+	if verify := page.find(metaChallenge); page.code == http.StatusForbidden && verify != "" {
+		next, err := page.final.Parse(verify)
+		if err != nil {
+			return failed(err)
+		}
+		if err = c.post(ctx, next.String()); err != nil {
+			return failed(err)
+		}
+		if page, err = c.get(ctx, metaAISite, true); err != nil {
+			return failed(err)
+		}
 	}
 	address, addressErr := c.exitAddress(ctx)
 	return metaAIVerdict(page, address, addressErr)
@@ -902,6 +945,10 @@ func metaAIVerdict(page *servicePage, address *ServiceCheckAddress, err error) s
 	region := ""
 	if address != nil {
 		region = address.CountryCode
+	}
+	if page.code == http.StatusForbidden && page.find(metaChallenge) != "" {
+		// still the browser check after it was passed once: Meta did not say whether it serves here
+		return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, region: strings.ToUpper(region), detail: "Meta asks the browser to prove it is a person"}
 	}
 	if verdict, ok := refused(page); ok {
 		verdict.region = strings.ToUpper(region)

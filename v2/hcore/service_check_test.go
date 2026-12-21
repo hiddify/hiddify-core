@@ -115,6 +115,8 @@ func TestServiceVerdicts(t *testing.T) {
 		{"meta ai iran", metaAIVerdict(page(200, "<html>"), at("IR"), nil), blocked, "IR"},
 		{"meta ai says not available", metaAIVerdict(page(200, "Meta AI isn't available in your country yet"), at("XY"), nil), blocked, "XY"},
 		{"meta ai refused", metaAIVerdict(page(403, ""), at("DE"), nil), blocked, "DE"},
+		// hiddify-core#259: still Meta's browser check after it was passed once
+		{"meta ai browser check", metaAIVerdict(page(403, metaChallengePage), at("FI"), nil), unknown, "FI"},
 		{"meta ai error", metaAIVerdict(page(500, ""), at("DE"), nil), unknown, ""},
 		{"meta ai address unknown", metaAIVerdict(page(200, "<html>"), nil, errors.New("reset")), failed, ""},
 		{"playstation", playstationVerdict(&servicePage{code: 302, location: "https://www.playstation.com/en-gb/"}), available, "GB"},
@@ -433,4 +435,81 @@ func TestGooglePageIsFetchedOnceARun(t *testing.T) {
 	}
 	// each its own copy
 	require.NotSame(t, verdicts[0].steps[0], verdicts[1].steps[0])
+}
+
+// metaChallengePage is the page Meta serves with HTTP 403 to an address it does not trust yet.
+const metaChallengePage = `<!DOCTYPE html>
+<html>
+<head>
+<title>Meta AI</title>
+</head>
+<body>
+<script>
+(function() {
+  function executeChallenge() {
+    fetch('/__rd_verify_Q_6hBQVnrPzC?challenge=3', {
+      method: 'POST',
+    })
+    .finally(() => window.location.reload());
+  }
+})();
+</script>
+</body>
+</html>`
+
+// hiddify-core#259: Meta answers a hosting provider's address with its browser check, which a
+// browser passes; the check passes it too and reads the site that comes after.
+func TestMetaAIPassesTheBrowserCheck(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/meta":
+			if cookie, _ := r.Cookie("rd_challenge"); cookie == nil {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(metaChallengePage))
+				return
+			}
+			_, _ = w.Write([]byte("<html><title>Meta AI - Your AI Assistant</title></html>"))
+		case r.URL.Path == "/__rd_verify_Q_6hBQVnrPzC" && r.Method == http.MethodPost && r.URL.Query().Get("challenge") == "3":
+			http.SetCookie(w, &http.Cookie{Name: "rd_challenge", Value: "1", Path: "/"})
+		case r.URL.Path == "/ipquery":
+			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FI"}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	defer func(site, ipquery string) { metaAISite, ipqueryURL = site, ipquery }(metaAISite, ipqueryURL)
+	metaAISite, ipqueryURL = "https://example.com/meta", "https://example.com/ipquery"
+	client := &serviceClient{transport: transport}
+	client.jar, _ = newServiceJar()
+
+	verdict := checkMetaAI(context.Background(), client)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, verdict.status, verdict.detail)
+	require.Equal(t, "FI", verdict.region)
+	steps := client.takeSteps()
+	require.Len(t, steps, 3)
+	require.EqualValues(t, http.StatusForbidden, steps[0].Code)
+	require.NotEmpty(t, steps[0].Found, "the report shows the browser check")
+	require.EqualValues(t, http.StatusOK, steps[1].Code)
+}
+
+// A site that keeps answering with the browser check is not called blocked.
+func TestMetaAIBrowserCheckThatStays(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(metaChallengePage))
+		case "/ipquery":
+			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FI"}}`))
+		}
+	})
+	defer func(site, ipquery string) { metaAISite, ipqueryURL = site, ipquery }(metaAISite, ipqueryURL)
+	metaAISite, ipqueryURL = "https://example.com/meta", "https://example.com/ipquery"
+	client := &serviceClient{transport: transport}
+	client.jar, _ = newServiceJar()
+
+	verdict := checkMetaAI(context.Background(), client)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_UNKNOWN, verdict.status)
+	require.Equal(t, "FI", verdict.region)
 }

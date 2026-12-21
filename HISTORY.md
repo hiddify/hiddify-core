@@ -224,6 +224,11 @@ New
 
 Fix
 ~~~
+- Service check, Meta AI: meta.ai answers a hosting provider's address with
+  HTTP 403 and a short browser check (a POST to `/__rd_verify_…`, then a
+  reload), which the check read as "blocked". The check now passes it as a
+  browser does and reads the site that comes after; a check that stays is
+  "unknown", not "blocked" (hiddify-core#259).
 - iOS and macOS: a TLS proxy that dials through a detour (the proxies of the
   extra security or unblocker profile, a chain hop) gets Chrome's uTLS instead
   of Apple's TLS, which needs a socket of its own. Every connection and test
