@@ -301,18 +301,6 @@ func grpcHTTPMux(grpcSrv *grpc.Server, ui http.Handler) http.Handler {
 
 // webApp serves a web build: its files, and index.html for any other path (the app's own
 // routes), never cached so a new build shows at the next load.
-func webApp(root string) http.Handler {
-	files := http.FileServer(http.Dir(root))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		p := filepath.Join(root, filepath.FromSlash(filepath.Clean("/"+r.URL.Path)))
-		if fi, err := os.Stat(p); err != nil || fi.IsDir() && r.URL.Path != "/" {
-			http.ServeFile(w, r, filepath.Join(root, "index.html"))
-			return
-		}
-		files.ServeHTTP(w, r)
-	})
-}
 
 func displayURL(httpAddr string) string {
 	host, port, err := net.SplitHostPort(httpAddr)
