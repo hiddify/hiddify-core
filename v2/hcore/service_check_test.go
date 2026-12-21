@@ -74,6 +74,7 @@ func TestServiceVerdicts(t *testing.T) {
 		{"netflix full", netflixVerdict(netflix(200, "/de-en/title/81280792"), netflix(200, "/de-en/title/70143836")), available, "DE"},
 		{"netflix us", netflixVerdict(netflix(200, "/title/81280792"), netflix(200, "/title/70143836")), available, "US"},
 		{"netflix originals", netflixVerdict(netflix(200, "/jp/title/81280792"), netflix(404, "/jp/title/70143836")), partial, "JP"},
+		{"netflix licensed silent", netflixVerdict(netflix(200, "/jp/title/81280792"), nil), partial, "JP"},
 		{"netflix none", netflixVerdict(netflix(404, "/title/81280792"), netflix(404, "/title/70143836")), blocked, ""},
 		{"netflix proxy", netflixVerdict(netflix(403, "/title/81280792"), netflix(403, "/title/70143836")), blocked, ""},
 		{"youtube premium", youtubePremiumVerdict(page(200, "\"countryCode\":\"FR\" {\"text\":\"€7.99\u2060/\u2060month\"} \"accessibilityId\":\"id.ypc.offer.button\"")), available, "FR"},

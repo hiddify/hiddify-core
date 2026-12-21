@@ -816,11 +816,17 @@ var (
 // offered only where Netflix takes the address for a home: the region is in the path it redirects
 // to.
 func checkNetflix(ctx context.Context, c *serviceClient) serviceVerdict {
+	// both titles are asked at once: each has the whole time of the check, so a slow proxy that
+	// takes most of it for the first page does not fail the second
+	var licensed *servicePage
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }()
+		licensed, _ = c.get(ctx, "https://www.netflix.com/title/70143836", true)
+	}()
 	original, err := c.get(ctx, "https://www.netflix.com/title/81280792", true)
-	if err != nil {
-		return failed(err)
-	}
-	licensed, err := c.get(ctx, "https://www.netflix.com/title/70143836", true)
+	<-done
 	if err != nil {
 		return failed(err)
 	}
@@ -852,6 +858,9 @@ func netflixVerdict(original, licensed *servicePage) serviceVerdict {
 		return blocked(region, "not available")
 	case original.code != http.StatusOK:
 		return unexpected(original)
+	case licensed == nil:
+		// the original is served; the licensed title did not answer, so nothing is known of it
+		return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_PARTIAL, region: strings.ToUpper(region), detail: "licensed title did not answer"}
 	case licensed.code == http.StatusOK:
 		return available(region)
 	}
