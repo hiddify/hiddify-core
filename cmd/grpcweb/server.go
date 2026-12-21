@@ -29,6 +29,7 @@ import (
 
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/hiddify/hiddify-core/v2/hcore"
+	"github.com/improbable-eng/grpc-web/go/grpcweb"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/grpc"
@@ -58,6 +59,10 @@ type Options struct {
 	ConnectOnly bool
 	ConfigPath  string
 	MixedPort   int
+	// WebRoot is a folder to serve at / instead of the harness's page: the app's web build
+	// (flutter build web), which then reaches this core by grpc-web on the same port. The
+	// harness's page moves to /_core/.
+	WebRoot string
 }
 
 // uiSettings are the Hiddify options the harness exposes (proxy/VPN/chain).
@@ -105,6 +110,17 @@ func Run(opts Options) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	if opts.WebRoot != "" {
+		if opts.ConnectOnly {
+			return fmt.Errorf("--web-root needs the core here: the page's files are the core's")
+		}
+		abs, err := filepath.Abs(opts.WebRoot)
+		if err != nil {
+			return err
+		}
+		opts.WebRoot = abs // before the chdir into the workdir below
+	}
+	workdir := ""
 	dialAddr := dialTarget(opts.Listen)
 	clashAPIPort := freePort()
 	var grpcSrv *grpc.Server
@@ -121,6 +137,18 @@ func Run(opts Options) error {
 		}
 		for _, sub := range []string{"data", "configs"} {
 			if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+				return err
+			}
+		}
+		workdir = dir
+		if opts.WebRoot != "" {
+			// the app in the browser names its files relative to its folders ("."): they are the
+			// core's, so the paths it hands the core (parse, start) are the ones it wrote
+			if abs, err := filepath.Abs(dir); err == nil {
+				dir = abs
+			}
+			workdir = dir
+			if err := os.Chdir(dir); err != nil {
 				return err
 			}
 		}
@@ -153,8 +181,17 @@ func Run(opts Options) error {
 		rpcStats:      newRPCStatsHub(),
 	}
 
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
+	harness := "/"
+	if opts.WebRoot != "" {
+		if _, err := os.Stat(filepath.Join(opts.WebRoot, "index.html")); err != nil {
+			return fmt.Errorf("--web-root %s has no index.html (flutter build web): %w", opts.WebRoot, err)
+		}
+		harness = "/_core/"
+		mux.Handle("/", webApp(opts.WebRoot))
+		mux.Handle("/_core/fs", coreFiles(workdir))
+	}
+	mux.HandleFunc(harness, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != harness {
 			http.NotFound(w, r)
 			return
 		}
@@ -245,15 +282,35 @@ func Run(opts Options) error {
 	return nil
 }
 
-// grpcHTTPMux serves native gRPC (HTTP/2 + application/grpc) and the HTML UI
-// on one listener.
+// grpcHTTPMux serves native gRPC (HTTP/2 + application/grpc), grpc-web (a browser's, also
+// over HTTP/1.1 behind a proxy) and the HTML UI on one listener.
 func grpcHTTPMux(grpcSrv *grpc.Server, ui http.Handler) http.Handler {
+	web := grpcweb.WrapServer(grpcSrv, grpcweb.WithOriginFunc(func(string) bool { return true }))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if web.IsGrpcWebRequest(r) || web.IsAcceptableGrpcCorsRequest(r) {
+			web.ServeHTTP(w, r)
+			return
+		}
 		if r.ProtoMajor == 2 && strings.HasPrefix(r.Header.Get("Content-Type"), "application/grpc") {
 			grpcSrv.ServeHTTP(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)
+	})
+}
+
+// webApp serves a web build: its files, and index.html for any other path (the app's own
+// routes), never cached so a new build shows at the next load.
+func webApp(root string) http.Handler {
+	files := http.FileServer(http.Dir(root))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		p := filepath.Join(root, filepath.FromSlash(filepath.Clean("/"+r.URL.Path)))
+		if fi, err := os.Stat(p); err != nil || fi.IsDir() && r.URL.Path != "/" {
+			http.ServeFile(w, r, filepath.Join(root, "index.html"))
+			return
+		}
+		files.ServeHTTP(w, r)
 	})
 }
 

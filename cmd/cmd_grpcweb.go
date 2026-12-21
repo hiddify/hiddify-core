@@ -15,6 +15,7 @@ var (
 	grpcwebConnectOnly bool
 	grpcwebConfigPath  string
 	grpcwebMixedPort   int
+	grpcwebWebRoot     string
 )
 
 var commandGRPCWeb = &cobra.Command{
@@ -35,6 +36,7 @@ Works in Cursor Simple Browser.`,
 			ConnectOnly: grpcwebConnectOnly,
 			ConfigPath:  grpcwebConfigPath,
 			MixedPort:   grpcwebMixedPort,
+			WebRoot:     grpcwebWebRoot,
 		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -50,5 +52,6 @@ func init() {
 	commandGRPCWeb.Flags().BoolVar(&grpcwebConnectOnly, "connect", false, "do not start a core; only attach to --grpc (HTTP still on --listen)")
 	commandGRPCWeb.Flags().StringVar(&grpcwebConfigPath, "config", "", "optional default config path shown in the UI")
 	commandGRPCWeb.Flags().IntVar(&grpcwebMixedPort, "mixed-port", 12334, "hiddify mixed-port when starting a local core")
+	commandGRPCWeb.Flags().StringVar(&grpcwebWebRoot, "web-root", "", "serve this folder at / (the app's `flutter build web`; it reaches the core by grpc-web on the same port); the harness moves to /_core/")
 	mainCommand.AddCommand(commandGRPCWeb)
 }
