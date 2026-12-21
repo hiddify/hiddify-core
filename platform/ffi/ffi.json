@@ -23,7 +23,6 @@
       "lib_name": "hiddifycore",
       "java_package": "com.hiddify.core",
       "targets": ["arm64", "amd64", "arm", "386"],
-      "gcflags_append": "all=-N -l",
       "output": "${OUT}/hiddify-core.aar"
     },
     {

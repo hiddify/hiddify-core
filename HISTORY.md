@@ -230,6 +230,11 @@ New
 
 Fix
 ~~~
+- Android: the core is built with the Go compiler's optimisations again.
+  `platform/ffi/ffi.json` (and the gomobile Makefile line before it) passed
+  `-gcflags all=-N -l`, which turns off optimisation and inlining for every
+  package; with `-ldflags -s -w` it did not even keep debug symbols. Every
+  packet, config build and URL test ran unoptimised code on Android only.
 - macOS VPN mode (tunnel service): the TUN's own prefix (`172.19.0.0/28`,
   `fdfe:dcba:9876::/126`) is routed through the TUN, so the system DNS
   address `172.19.0.2` no longer goes to another VPN's wider route (such as
