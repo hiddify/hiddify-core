@@ -62,9 +62,12 @@ New
   report: DNS, QUIC/DoQ, SNI and HTTP filtering, Fastly and cloud blocks, and
   a domestic against international speed test, with a verdict that tells a
   weak modem or antenna from the operator's filtering. The device's IP is
-  hidden. FilterNet fetches the region config (ir, cn, ru, global) from its
-  repository (GitHub, then jsDelivr) and keeps it a day in data/filternet; a
-  stale cache, then its built-in global servers, are used when that fails.
+  hidden. FilterNet fetches the region config (ir, cn, ru, tr, af, id, br,
+  global) from its repository (GitHub, then jsDelivr) and keeps it a day in
+  data/filternet; a stale cache, then its built-in global servers, are used
+  when that fails. Region names such as `other`, `auto` or `world` mean
+  `global`, and an unknown region (HTTP 404) is remembered for a day as the
+  global config instead of being fetched again on every report.
 - The route test (TestRoute) takes the program a connection comes from
   (RouteTestRequest.process: a process name or path, or an Android package),
   so the rules by app match as for its real connection.
