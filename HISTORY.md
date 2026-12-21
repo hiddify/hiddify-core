@@ -224,6 +224,11 @@ New
 
 Fix
 ~~~
+- iOS and macOS: a TLS proxy that dials through a detour (the proxies of the
+  extra security or unblocker profile, a chain hop) gets Chrome's uTLS instead
+  of Apple's TLS, which needs a socket of its own. Every connection and test
+  through such a proxy failed with "apple TLS: requires fd-backed TCP
+  connection" (hiddify-app #2978).
 - Kill switch: stopping the VPN service itself (launchctl bootout, systemctl
   stop, the service manager, an update, shutdown, `admin_bgservice exit`, the
   AppImage's service ending with the app) now removes the firewall rule. Before,

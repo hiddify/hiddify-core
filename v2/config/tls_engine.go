@@ -16,6 +16,10 @@ import (
 //     TLS tricks, or the dialer's TLS fragment or finalmask, which all shape the ClientHello themselves;
 //   - otherwise uTLS with Chrome's fingerprint.
 //
+// Apple's TLS runs on the socket itself, so an outbound that dials through a detour (a chain hop, the proxies
+// the extra security hop takes from another profile) gets uTLS there: with the system's TLS every dial failed
+// with "apple TLS: requires fd-backed TCP connection" (hiddify-app #2978).
+//
 // VLESS with a Vision flow always gets uTLS: Vision reads the TLS records out of Go's or uTLS's connection
 // (sing-vmess/vless/vision.go, tlsRegistry), and the system's TLS connection has none to read, so every dial
 // failed with "vision: not a valid supported TLS connection".
@@ -68,7 +72,7 @@ func chooseTLSEngine(tls *option.OutboundTLSOptions, dialer option.DialerOptions
 		(tls.Reality != nil && tls.Reality.Enabled) || slices.Contains(tls.ALPN, "h3") {
 		return
 	}
-	if systemEngine != "" && systemTLSCan(tls, dialer) {
+	if systemEngine != "" && systemTLSCan(tls, dialer, systemEngine) {
 		tls.Engine = systemEngine
 		return
 	}
@@ -78,8 +82,13 @@ func chooseTLSEngine(tls *option.OutboundTLSOptions, dialer option.DialerOptions
 // systemTLSCan reports whether the system's TLS can make this connection: sing-box refuses these fields for it
 // (ValidateSystemTLSOptions), and the TLS tricks, the TLS fragment and finalmask change Go's or uTLS's
 // ClientHello, which the system's TLS does not give out.
-func systemTLSCan(tls *option.OutboundTLSOptions, dialer option.DialerOptions) bool {
+func systemTLSCan(tls *option.OutboundTLSOptions, dialer option.DialerOptions, systemEngine string) bool {
 	switch {
+	case systemEngine == C.TLSEngineApple && dialer.Detour != "":
+		// Apple's TLS runs on the socket itself (apple TLS: requires fd-backed TCP connection): through a
+		// detour (a chain hop, the proxies of the extra security profile) there is no socket, and every dial
+		// failed (hiddify-app #2978)
+		return false
 	case tls.DisableSNI, len(tls.CipherSuites) > 0, len(tls.CurvePreferences) > 0,
 		len(tls.ClientCertificate) > 0, tls.ClientCertificatePath != "", len(tls.ClientKey) > 0, tls.ClientKeyPath != "",
 		tls.Fragment != "", tls.KernelTx, tls.KernelRx, tls.Spoof != "", tls.SpoofMethod != "",
