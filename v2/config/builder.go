@@ -1220,8 +1220,9 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		})
 	}
 	// block-quic: after every rule that sends traffic direct, so only the QUIC bound for the proxy
-	// is rejected (the app's list rejects its own proxy rules' QUIC, see appRouteRules.add)
-	if hopt.RouteOptions.BlockQuic {
+	// is rejected (the app's list rejects its own proxy rules' QUIC, see appRouteRules.add); none
+	// when the rest goes direct (default-outbound)
+	if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == OutboundMainDetour {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
 	routeRules = withResolveDestination(routeRules, resolveAt, userRulesAt, hopt)
@@ -1233,7 +1234,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	routeRules = append(guard, routeRules...)
 	options.Route = &option.RouteOptions{
 		Rules:               routeRules,
-		Final:               OutboundMainDetour,
+		Final:               defaultOutbound(hopt),
 		IPv6Fallback:        ipv6ForClients(hopt.IPv6Mode), // see ipv6ForClients
 		AutoDetectInterface: (!C.IsAndroid && !C.IsIos) && (hopt.EnableTun || hopt.EnableTunService),
 		DefaultDomainResolver: &option.DomainResolveOptions{

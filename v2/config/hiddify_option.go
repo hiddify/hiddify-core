@@ -257,6 +257,12 @@ type RouteOptions struct {
 	// its connection then reaches the TUN with no owner, and would leave through the proxy
 	// (hiddify-app#2927). Not overridable: a subscription cannot switch it on or off.
 	UnownedTun string `json:"unowned-tun,omitempty"`
+	// DefaultOutbound is where the traffic no rule matches goes (route.final): "" or "proxy" for
+	// the main proxy, "direct" to send it out directly, so only the rules' traffic uses the proxy,
+	// e.g. a few apps by process name (hiddify-app#2979). Names are still resolved by the remote
+	// DNS: the system resolver asks for every app, so a DNS rule cannot tell the apps apart, and a
+	// poisoned direct answer would break the apps sent through the proxy. Not overridable.
+	DefaultOutbound string `json:"default-outbound,omitempty"`
 }
 
 type TLSTricks struct {

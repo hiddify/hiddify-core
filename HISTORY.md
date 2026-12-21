@@ -7,6 +7,9 @@ Changelog
 
 New
 ~~~
+- `default-outbound`: `direct` sends the traffic no routing rule matches out
+  directly, so only the rules' traffic (e.g. a few apps by process name) uses
+  the proxy; `proxy` (the default) keeps the old behaviour (hiddify-app#2979).
 - The proxies the extra security or unblocker hop takes from another profile
   are named `name § <hop>` (the app shows the name alone, not a repeated
   "Extra Security · Profile" prefix), and keep top manages them: the hop
