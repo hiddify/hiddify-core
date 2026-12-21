@@ -6,6 +6,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/hiddify/hiddify-core/v2/db"
 	"github.com/sagernet/sing-box/log"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -35,6 +36,14 @@ func logLevel(level LogLevel, msg string) {
 		logger.DebugContext(ownLine, msg)
 	}
 }
+
+// the settings store logs to the core's log: its own went to stdout, which mobile platforms discard
+func init() {
+	db.SetLogger(func(format string, args ...any) {
+		Log(LogLevel_WARNING, LogType_CORE, "database: ", fmt.Sprintf(format, args...))
+	})
+}
+
 func Log(level LogLevel, typ LogType, message ...any) {
 	if level < LogLevel(static.logLevel.Load()) {
 		return
