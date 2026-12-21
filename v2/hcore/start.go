@@ -278,7 +278,9 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 		prepareRouterHost()
 	}
 	engineApplying(options)
-	instance, err := NewService(serviceContext(ctx), *options, stopSignal(ctx))
+	interrupt, releaseInterrupt := startInterrupt(ctx)
+	defer releaseInterrupt()
+	instance, err := NewService(serviceContext(ctx), *options, interrupt)
 	watch.step("starting the service")
 	if err != nil && config.AutoRedirectFailed(options, err) {
 		if routerMode {
@@ -293,7 +295,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 				config.DropAutoRedirect(options)
 				saveCurrentConfig(ctx, currentBuildConfigPath, *options)
 				engineApplying(options)
-				instance, err = NewService(serviceContext(ctx), *options, stopSignal(ctx))
+				instance, err = NewService(serviceContext(ctx), *options, interrupt)
 				watch.step("starting the service without auto-redirect")
 			}
 		}
@@ -305,7 +307,12 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 			restoreRouterHost()
 		}
 		watch.done("left behind: " + err.Error())
-		return cancelledStart(fmt.Errorf("%w: %w", errStopped, err))
+		// what interrupted it: a stop, or the caller's context
+		reason := contextErr(ctx)
+		if reason == nil {
+			reason = errStopped
+		}
+		return cancelledStart(fmt.Errorf("%w: %w", reason, err))
 	}
 	if err != nil {
 		if routerMode {

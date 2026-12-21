@@ -230,6 +230,13 @@ New
 
 Fix
 ~~~
+- Windows, Linux and macOS VPN service: a stop no longer waits for a start
+  that hangs. The service held its lock for the whole start, and the app's
+  Stop, the service manager's stop and the kill switch's rule waited behind
+  it until the service was killed, with the computer offline. A stop now
+  makes every start called before it give up (`adminbg.StartContext`,
+  `adminbg.CancelStart`), the TUN bridge's start included, and the core's
+  start gives up when its context is done, as it does for a stop.
 - Android: the core is built with the Go compiler's optimisations again.
   `platform/ffi/ffi.json` (and the gomobile Makefile line before it) passed
   `-gcflags all=-N -l`, which turns off optimisation and inlining for every

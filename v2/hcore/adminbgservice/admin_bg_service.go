@@ -43,7 +43,13 @@ type hiddifyAdminBG struct {
 	running atomic.Bool
 	// killSwitch keeps the kill switch's firewall rule (see kill_switch.go); nil in tests
 	killSwitch *killSwitchGuard
+	// fullStarts counts the engine starts and restarts called and not yet returned: a Stop that
+	// cancels one is the user's stop, though no engine runs yet
+	fullStarts atomic.Int32
 }
+
+// applyEngine starts the full engine (adminbg.Apply); a variable for the tests.
+var applyEngine = adminbg.Apply
 
 // setRunning records whether an engine runs; mutex is held.
 func (s *hiddifyAdminBG) setRunning() {
@@ -51,6 +57,13 @@ func (s *hiddifyAdminBG) setRunning() {
 }
 
 func (s *hiddifyAdminBG) Start(ctx context.Context, in *AdminBgStartRequest) (response *AdminBgResponse, err error) {
+	// taken before the lock: a Stop called from now on makes this start give up, even one that
+	// waits for the lock behind another operation
+	cancel := adminbg.StartContext()
+	if in.GetConfigContent() != "" {
+		s.fullStarts.Add(1)
+		defer s.fullStarts.Add(-1)
+	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	defer func() {
@@ -60,27 +73,27 @@ func (s *hiddifyAdminBG) Start(ctx context.Context, in *AdminBgStartRequest) (re
 		}
 	}()
 	if in.GetConfigContent() != "" {
-		if err := s.startFullCore(in); err != nil {
+		if err := s.startFullCore(cancel, in); err != nil {
 			return s.withKillSwitch(&AdminBgResponse{Message: err.Error()}), err
 		}
 		return s.withKillSwitch(&AdminBgResponse{Message: "OK"}), nil
 	}
-	return s.startBridge(in)
+	return s.startBridge(cancel, in)
 }
 
-func (s *hiddifyAdminBG) startBridge(in *AdminBgStartRequest) (*AdminBgResponse, error) {
+func (s *hiddifyAdminBG) startBridge(cancel context.Context, in *AdminBgStartRequest) (*AdminBgResponse, error) {
 	s.closeRunning()
 	if in.ServerPort == 0 {
 		in.ServerPort = 12334
 	}
 	option := makeTunnelConfig(in)
-	box, err := hcore.NewService(libbox.BaseContext(nil), option, nil)
+	box, err := hcore.NewService(libbox.BaseContext(nil), option, cancel.Done())
 	if err != nil && config.AutoRedirectFailed(&option, err) {
 		// the system lacks nftables, iptables or the nfqueue module: the TUN works without
 		// auto_redirect, as it did before
 		log.Printf("admin_bgservice: auto-redirect is not available here, starting the TUN without it: %v", err)
 		option = makeTunnelConfig(in)
-		box, err = hcore.NewService(libbox.BaseContext(nil), option, nil)
+		box, err = hcore.NewService(libbox.BaseContext(nil), option, cancel.Done())
 	}
 	if err != nil {
 		return &AdminBgResponse{Message: err.Error()}, err
@@ -134,7 +147,7 @@ func fullCoreOptions(in *AdminBgStartRequest) (*adminbg.Options, error) {
 	}, nil
 }
 
-func (s *hiddifyAdminBG) startFullCore(in *AdminBgStartRequest) error {
+func (s *hiddifyAdminBG) startFullCore(cancel context.Context, in *AdminBgStartRequest) error {
 	s.closeRunning()
 	options, err := fullCoreOptions(in)
 	if err != nil {
@@ -142,7 +155,7 @@ func (s *hiddifyAdminBG) startFullCore(in *AdminBgStartRequest) error {
 	}
 	// before the engine opens its first connection, and kept if it fails to start
 	s.killSwitch.apply(options.SettingsJSON)
-	if err := adminbg.Apply(options, nil); err != nil {
+	if err := applyEngine(cancel, options, nil); err != nil {
 		return err
 	}
 	s.fullCore = true
@@ -156,6 +169,9 @@ func (s *hiddifyAdminBG) startFullCore(in *AdminBgStartRequest) error {
 // reload cannot apply (the TUN changed, for one). The app keeps its connection to the service, and
 // the engine stops again once the app is gone, as after a start.
 func (s *hiddifyAdminBG) Restart(ctx context.Context, in *AdminBgStartRequest) (response *AdminBgResponse, err error) {
+	cancel := adminbg.StartContext()
+	s.fullStarts.Add(1)
+	defer s.fullStarts.Add(-1)
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	defer func() {
@@ -169,7 +185,7 @@ func (s *hiddifyAdminBG) Restart(ctx context.Context, in *AdminBgStartRequest) (
 		return &AdminBgResponse{Message: err.Error()}, err
 	}
 	// startFullCore stops what runs first
-	if err := s.startFullCore(in); err != nil {
+	if err := s.startFullCore(cancel, in); err != nil {
 		return &AdminBgResponse{Message: err.Error()}, err
 	}
 	return &AdminBgResponse{Message: "OK"}, nil
@@ -179,6 +195,7 @@ func (s *hiddifyAdminBG) Restart(ctx context.Context, in *AdminBgStartRequest) (
 // engine, keeping the TUN and the connections: the same request as Start. When the change cannot
 // be hot reloaded the engine keeps running unchanged and the app starts it again.
 func (s *hiddifyAdminBG) Reload(ctx context.Context, in *AdminBgStartRequest) (response *AdminBgResponse, err error) {
+	cancel := adminbg.StartContext()
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	defer func() {
@@ -195,7 +212,7 @@ func (s *hiddifyAdminBG) Reload(ctx context.Context, in *AdminBgStartRequest) (r
 	if err == nil {
 		// the kill switch turned on or off with the other settings
 		s.killSwitch.apply(options.SettingsJSON)
-		err = adminbg.Reload(options, nil)
+		err = adminbg.Reload(cancel, options, nil)
 	}
 	if err != nil {
 		return &AdminBgResponse{Message: err.Error()}, err
@@ -377,11 +394,18 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 
 // Stop is the user's stop: the kill switch's firewall goes with the engine (see kill_switch.go).
 // Without an engine there is nothing the user stopped: the app cleans up after a start that failed,
-// and the rule stays.
+// and the rule stays. A start under way gives up first (adminbg.CancelStart): it holds mutex for as
+// long as it runs, and a start that hung held this stop, and the kill switch's rule, for good.
+// That start was the user's stop as well.
 func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
+	startCancelled := s.fullStarts.Load() > 0
+	adminbg.CancelStart()
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.box == nil && !s.fullCore {
+		if startCancelled {
+			s.killSwitch.userStopped()
+		}
 		return s.withKillSwitch(&AdminBgResponse{Message: "Not Started"}), nil
 	}
 	fullCore := s.fullCore
@@ -401,6 +425,7 @@ func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgRe
 // computer would stay offline with no Hiddify running (hiddify-app #2945). A crash does not come
 // here: the rule stays, and the service set up again keeps it (see kill_switch.go).
 func (s *hiddifyAdminBG) stopService() error {
+	adminbg.CancelStart()
 	s.mutex.Lock()
 	err := s.closeRunning()
 	s.mutex.Unlock()
