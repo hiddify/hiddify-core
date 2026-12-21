@@ -866,12 +866,12 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if rule, ok := unownedTunRule(hopt); ok {
 		routeRules = append(routeRules, rule)
 	}
-	// the tailnet goes to its endpoint ahead of the app's rules, LAN, region and the resolve rule,
-	// which would take the CGNAT range or look a MagicDNS name up elsewhere
+	// the tailnet goes to its endpoint ahead of the app's rules, LAN, region and the resolve rule
+	// (see withResolveDestination), which would take the CGNAT range or look a MagicDNS name up
+	// elsewhere
 	if tailnet != "" {
 		routeRules = append(routeRules, tailnetRouteRule(tailnet))
 	}
-	resolveAt := len(routeRules) // see withResolveDestination
 	routeRules = append(routeRules, option.Rule{
 		Type: C.RuleTypeDefault,
 
@@ -1227,7 +1227,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == OutboundMainDetour {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
-	routeRules = withResolveDestination(routeRules, resolveAt, userRulesAt, hopt)
+	routeRules = withResolveDestination(routeRules, userRulesAt, hopt)
 	// the LAN sharing guard first: a connection the user did not want shared is refused before anything
 	guard, err := lanSharingGuardRules(options.Inbounds, hopt)
 	if err != nil {

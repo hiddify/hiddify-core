@@ -230,6 +230,12 @@ New
 
 Fix
 ~~~
+- Resolve destination: the lookup comes right before the first rule that
+  routes by IP (the region's geoip, the LAN, an IP rule of the app's list),
+  not ahead of every rule. A connection a domain, port or process rule routes
+  before it dials by its domain at once; before, every new domain from the
+  local proxy waited for a DNS lookup (through the proxy, for a proxied one)
+  before it was dialed.
 - Windows, Linux and macOS VPN service: a stop no longer waits for a start
   that hangs. The service held its lock for the whole start, and the app's
   Stop, the service manager's stop and the kill switch's rule waited behind
