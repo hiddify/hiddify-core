@@ -230,6 +230,10 @@ New
 
 Fix
 ~~~
+- macOS VPN mode (tunnel service): the TUN's own prefix (`172.19.0.0/28`,
+  `fdfe:dcba:9876::/126`) is routed through the TUN, so the system DNS
+  address `172.19.0.2` no longer goes to another VPN's wider route (such as
+  a Cisco split tunnel's `172.16.0.0/12`) and times out (hiddify-app#2988).
 - Service check, Meta AI: meta.ai answers a hosting provider's address with
   HTTP 403 and a short browser check (a POST to `/__rd_verify_…`, then a
   reload), which the check read as "blocked". The check now passes it as a
