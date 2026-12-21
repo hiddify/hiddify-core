@@ -38,13 +38,24 @@ var hostHasIPv4 = func() bool {
 			if err != nil {
 				continue
 			}
-			ip := prefix.Addr().Unmap()
-			if ip.Is4() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && !tunIPv4Network.Contains(ip) {
+			if usableIPv4(prefix.Addr(), len(iface.HardwareAddr) == 0) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// usableIPv4 says whether ip, an address of an interface that is up, is a way out over IPv4. The
+// TUN's own address is not; the TUN is told apart by being a layer-3 interface (no hardware
+// address), not by its range alone: Docker gives containers addresses in 172.19.0.0/16 too, and a
+// container at 172.19.0.2 was taken for IPv6-only, so the core preferred an IPv6 it did not have.
+func usableIPv4(ip netip.Addr, layer3 bool) bool {
+	ip = ip.Unmap()
+	if !ip.Is4() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		return false
+	}
+	return !(layer3 && tunIPv4Network.Contains(ip))
 }
 
 // the IPv6 addresses of the public resolvers whose IPv4 addresses the options may name
