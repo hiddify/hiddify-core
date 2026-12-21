@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,8 +49,33 @@ type hiddifyAdminBG struct {
 	fullStarts atomic.Int32
 }
 
-// applyEngine starts the full engine (adminbg.Apply); a variable for the tests.
-var applyEngine = adminbg.Apply
+// applyEngine starts the full engine (adminbg.Apply) and stopEngine stops it (adminbg.StopEngine);
+// variables for the tests.
+var (
+	applyEngine = adminbg.Apply
+	stopEngine  = adminbg.StopEngine
+)
+
+// recoverOperation turns a panic of a start, restart or reload into its error, logs it with its
+// stack, and stops what the operation may have half built: the engine (even one adminbg started
+// but this service has not recorded yet), the TUN bridge, the watchdogs. Before, the error had no
+// stack and the service went on with s.box, s.fullCore and the engine out of step. The kill
+// switch's rule stays, as after any start that failed. mutex is held.
+func (s *hiddifyAdminBG) recoverOperation(name string, response **AdminBgResponse, err *error) {
+	recovered := recover()
+	if recovered == nil {
+		return
+	}
+	log.Printf("admin_bgservice: %s panicked: %v\n%s", name, recovered, debug.Stack())
+	if closeErr := s.closeRunning(); closeErr != nil {
+		log.Printf("admin_bgservice: closing after the panic: %v", closeErr)
+	}
+	if stopErr := stopEngine(); stopErr != nil {
+		log.Printf("admin_bgservice: stopping the engine after the panic: %v", stopErr)
+	}
+	*err = fmt.Errorf("%s: %v (a bug, see the service log)", name, recovered)
+	*response = s.withKillSwitch(&AdminBgResponse{Message: (*err).Error()})
+}
 
 // setRunning records whether an engine runs; mutex is held.
 func (s *hiddifyAdminBG) setRunning() {
@@ -66,12 +92,7 @@ func (s *hiddifyAdminBG) Start(ctx context.Context, in *AdminBgStartRequest) (re
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("start tunnel: %v", recovered)
-			response = &AdminBgResponse{Message: err.Error()}
-		}
-	}()
+	defer s.recoverOperation("start tunnel", &response, &err)
 	if in.GetConfigContent() != "" {
 		if err := s.startFullCore(cancel, in); err != nil {
 			return s.withKillSwitch(&AdminBgResponse{Message: err.Error()}), err
@@ -174,12 +195,7 @@ func (s *hiddifyAdminBG) Restart(ctx context.Context, in *AdminBgStartRequest) (
 	defer s.fullStarts.Add(-1)
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("restart tunnel: %v", recovered)
-			response = &AdminBgResponse{Message: err.Error()}
-		}
-	}()
+	defer s.recoverOperation("restart tunnel", &response, &err)
 	if in.GetConfigContent() == "" {
 		err := fmt.Errorf("missing tunnel configuration")
 		return &AdminBgResponse{Message: err.Error()}, err
@@ -198,12 +214,7 @@ func (s *hiddifyAdminBG) Reload(ctx context.Context, in *AdminBgStartRequest) (r
 	cancel := adminbg.StartContext()
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("reload tunnel: %v", recovered)
-			response = &AdminBgResponse{Message: err.Error()}
-		}
-	}()
+	defer s.recoverOperation("reload tunnel", &response, &err)
 	if !s.fullCore || in.GetConfigContent() == "" {
 		err := fmt.Errorf("no running engine to reload")
 		return &AdminBgResponse{Message: err.Error()}, err
@@ -303,7 +314,7 @@ func (s *hiddifyAdminBG) closeRunning() error {
 		// report "stopped" while the TUN was still tearing down, so a reconnect could
 		// race and leave a dead interface (Connected UI, IP unchanged).
 		started := time.Now()
-		err := adminbg.StopEngine()
+		err := stopEngine()
 		log.Printf("admin_bgservice: StopEngine took %s (err=%v)", time.Since(started), err)
 		s.fullCore = false
 		s.setRunning()
