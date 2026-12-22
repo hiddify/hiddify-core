@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"filippo.io/age"
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/hiddify/hiddify-core/v2/hcommon/constants"
@@ -124,8 +125,21 @@ func goroutineDump() string {
 // maxDiagnosticsReports is how many reports of each kind the zip holds, newest first.
 const maxDiagnosticsReports = 5
 
-// maxDiagnosticsLogSize is the longest tail of a log file the zip holds.
-const maxDiagnosticsLogSize = 2 << 20
+// What the zip holds of a log file (*.log): its last maxDiagnosticsLogLines lines, and of a crash
+// that began before them, its first crashStartLines lines too.
+const (
+	maxDiagnosticsLogLines = 4000
+	crashStartLines        = 200
+)
+
+// maxDiagnosticsFileSize is the longest tail of any file the zip holds. The whole zip stays
+// smaller than maxDiagnosticsSize, small enough to attach anywhere: exportDiagnostics halves the
+// tails, down to minDiagnosticsFileSize, until it is.
+const (
+	maxDiagnosticsFileSize = 2 << 20
+	minDiagnosticsFileSize = 32 << 10
+	maxDiagnosticsSize     = 10_000_000
+)
 
 func (s *CoreService) ListCrashReports(ctx context.Context, req *hcommon.Empty) (*CrashReportList, error) {
 	return &CrashReportList{Reports: listCrashReports(sWorkingPath)}, nil
@@ -238,27 +252,27 @@ func reportTime(name string) string {
 
 // writeGenericFiles copies what is read without a key into directory: the goroutine snapshots,
 // the core's crash reports and the caller's generic files.
-func writeGenericFiles(workingPath, directory string, appFiles map[string][]byte) {
-	copyNewestReports(filepath.Join(workingPath, "crash_reports"), filepath.Join(directory, "crash_reports"))
+func writeGenericFiles(workingPath, directory string, appFiles map[string][]byte, maxSize int64) {
+	copyNewestReports(filepath.Join(workingPath, "crash_reports"), filepath.Join(directory, "crash_reports"), maxSize)
 	// times and memory only: nothing private
-	copyNewestReports(filepath.Join(workingPath, uncleanExitsDirectory), filepath.Join(directory, uncleanExitsDirectory))
+	copyNewestReports(filepath.Join(workingPath, uncleanExitsDirectory), filepath.Join(directory, uncleanExitsDirectory), maxSize)
 	for _, mode := range []SetupMode{SetupMode_OLD, SetupMode_GRPC_NORMAL, SetupMode_GRPC_BACKGROUND, SetupMode_GRPC_NORMAL_INSECURE, SetupMode_GRPC_BACKGROUND_INSECURE} {
 		// the previous run's goroutines of every core that shares this working directory
-		copyLogTail(goroutinePreviousPath(workingPath, mode), filepath.Join(directory, "goroutines", filepath.Base(goroutinePreviousPath(workingPath, mode))))
+		copyLogTail(goroutinePreviousPath(workingPath, mode), filepath.Join(directory, "goroutines", filepath.Base(goroutinePreviousPath(workingPath, mode))), maxSize)
 	}
 	writeAppFiles(filepath.Join(directory, "app"), appFiles)
 }
 
 // writeSensitiveFiles copies what goes in the sensitive part of the zip into directory: the
 // OOM and power reports, the logs, the config and the caller's other files.
-func writeSensitiveFiles(workingPath, directory string, appFiles map[string][]byte) {
+func writeSensitiveFiles(workingPath, directory string, appFiles map[string][]byte, maxSize int64) {
 	for _, reports := range []string{"oom_reports", "power_reports"} {
-		copyNewestReports(filepath.Join(workingPath, reports), filepath.Join(directory, reports))
+		copyNewestReports(filepath.Join(workingPath, reports), filepath.Join(directory, reports), maxSize)
 	}
 	for _, name := range liveCrashFiles {
-		copyLogTail(filepath.Join(workingPath, name), filepath.Join(directory, "logs", strings.ReplaceAll(name, "/", "-")))
+		copyLogTail(filepath.Join(workingPath, name), filepath.Join(directory, "logs", strings.ReplaceAll(name, "/", "-")), maxSize)
 	}
-	copyLogTail(filepath.Join(workingPath, "data", "box.log"), filepath.Join(directory, "logs", "box.log"))
+	copyLogTail(filepath.Join(workingPath, "data", "box.log"), filepath.Join(directory, "logs", "box.log"), maxSize)
 	os.MkdirAll(directory, 0o755)
 	os.WriteFile(filepath.Join(directory, "network.json"), readableJSON(networkDiagnostics()), 0o644)
 	if content, err := os.ReadFile(filepath.Join(workingPath, "data", "current-config.json")); err == nil {
@@ -336,22 +350,46 @@ func exportDiagnostics(workingPath, tempPath string, req *ExportDiagnosticsReque
 	if err != nil {
 		return "", false, err
 	}
-	encrypt := recipient != nil && !req.Unencrypted
-
 	stamp := time.Now().UTC().Format("2006-01-02T15-04-05")
-	staging := filepath.Join(tempPath, "diagnostics-"+stamp)
+	destination := req.DestinationPath
+	if destination == "" {
+		// asked in the clear in a build that encrypts: the copy of the last report, to look inside
+		copyOfLast := req.Unencrypted && recipient != nil
+		destination = filepath.Join(tempPath, reportName(workingPath, stamp, req.Inline, copyOfLast))
+	}
+	if req.Unencrypted {
+		recipient = nil
+	}
+	for maxFileSize := int64(maxDiagnosticsFileSize); ; maxFileSize /= 2 {
+		if err := writeDiagnostics(workingPath, filepath.Join(tempPath, "diagnostics-"+stamp), destination, req, recipient, maxFileSize); err != nil {
+			return "", false, err
+		}
+		info, err := os.Stat(destination)
+		if err != nil {
+			return "", false, E.Cause(err, "read the diagnostics zip")
+		}
+		if info.Size() < maxDiagnosticsSize || maxFileSize <= minDiagnosticsFileSize {
+			return destination, recipient != nil, nil
+		}
+	}
+}
+
+// writeDiagnostics gathers the report in staging and zips it to destination, with at most
+// maxFileSize bytes of each file, its sensitive part encrypted to recipient unless that is nil.
+func writeDiagnostics(workingPath, staging, destination string, req *ExportDiagnosticsRequest, recipient age.Recipient, maxFileSize int64) error {
+	encrypt := recipient != nil
 	if err := os.MkdirAll(staging, 0o755); err != nil {
-		return "", false, E.Cause(err, "create the diagnostics directory")
+		return E.Cause(err, "create the diagnostics directory")
 	}
 	defer os.RemoveAll(staging)
 
-	writeGenericFiles(workingPath, staging, req.GenericFiles)
+	writeGenericFiles(workingPath, staging, req.GenericFiles, maxFileSize)
 	sensitive := filepath.Join(staging, sensitiveDirectory)
-	writeSensitiveFiles(workingPath, sensitive, req.ExtraFiles)
+	writeSensitiveFiles(workingPath, sensitive, req.ExtraFiles, maxFileSize)
 	sensitiveFiles := listFiles(sensitive)
 	if encrypt {
 		if err := encryptDirectory(sensitive, filepath.Join(staging, encryptedSensitive), recipient); err != nil {
-			return "", false, err
+			return err
 		}
 	}
 
@@ -372,16 +410,10 @@ func exportDiagnostics(workingPath, tempPath string, req *ExportDiagnosticsReque
 	os.WriteFile(filepath.Join(staging, "metadata.json"), readableJSON(metadata), 0o644)
 	os.WriteFile(filepath.Join(staging, "README.txt"), []byte(reportReadme(sensitiveFiles, encrypt)), 0o644)
 
-	destination := req.DestinationPath
-	if destination == "" {
-		// asked in the clear in a build that encrypts: the copy of the last report, to look inside
-		copyOfLast := req.Unencrypted && recipient != nil
-		destination = filepath.Join(tempPath, reportName(workingPath, stamp, req.Inline, copyOfLast))
-	}
 	if err := libbox.CreateZipArchive(staging, destination, false); err != nil {
-		return "", false, E.Cause(err, "zip the diagnostics")
+		return E.Cause(err, "zip the diagnostics")
 	}
-	return destination, encrypt, nil
+	return nil
 }
 
 // reportNumberFile keeps the number of the last report, in the working directory.
@@ -418,7 +450,7 @@ func reportNumber(workingPath string, next bool) int {
 }
 
 // copyNewestReports copies the newest maxDiagnosticsReports report directories of source.
-func copyNewestReports(source, destination string) {
+func copyNewestReports(source, destination string, maxSize int64) {
 	entries, err := os.ReadDir(source)
 	if err != nil {
 		return
@@ -434,11 +466,11 @@ func copyNewestReports(source, destination string) {
 		names = names[len(names)-maxDiagnosticsReports:]
 	}
 	for _, name := range names {
-		copyDirectory(filepath.Join(source, name), filepath.Join(destination, name))
+		copyDirectory(filepath.Join(source, name), filepath.Join(destination, name), maxSize)
 	}
 }
 
-func copyDirectory(source, destination string) {
+func copyDirectory(source, destination string, maxSize int64) {
 	filepath.WalkDir(source, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -449,13 +481,16 @@ func copyDirectory(source, destination string) {
 			os.MkdirAll(target, 0o755)
 			return nil
 		}
-		copyLogTail(path, target)
+		copyLogTail(path, target, maxSize)
 		return nil
 	})
 }
 
-// copyLogTail copies the last maxDiagnosticsLogSize bytes of source, when it has any.
-func copyLogTail(source, destination string) {
+// copyLogTail copies the end of source, when it has any: the last maxSize bytes, and of a log
+// (*.log) at most its last maxDiagnosticsLogLines lines. A Go crash prints what happened first and
+// every goroutine after it, so when the crash begins in the part left out, its first lines are
+// kept as well.
+func copyLogTail(source, destination string, maxSize int64) {
 	file, err := os.Open(source)
 	if err != nil {
 		return
@@ -465,8 +500,20 @@ func copyLogTail(source, destination string) {
 	if err != nil || info.Size() == 0 {
 		return
 	}
-	if info.Size() > maxDiagnosticsLogSize {
-		file.Seek(info.Size()-maxDiagnosticsLogSize, io.SeekStart)
+	start := max(info.Size()-maxSize, 0)
+	tail, err := io.ReadAll(io.NewSectionReader(file, start, info.Size()-start))
+	if err != nil {
+		return
+	}
+	isLog := strings.HasSuffix(source, ".log")
+	if isLog {
+		cut := 0
+		if start > 0 { // begin at a whole line
+			cut = bytes.IndexByte(tail, '\n') + 1
+		}
+		cut = max(cut, lastLinesStart(tail, maxDiagnosticsLogLines))
+		tail = tail[cut:]
+		start += int64(cut)
 	}
 	os.MkdirAll(filepath.Dir(destination), 0o755)
 	target, err := os.Create(destination)
@@ -474,8 +521,36 @@ func copyLogTail(source, destination string) {
 		return
 	}
 	defer target.Close()
-	if info.Size() > maxDiagnosticsLogSize {
-		fmt.Fprintf(target, "... the last %d bytes of %d ...\n", maxDiagnosticsLogSize, info.Size())
+	if start > 0 {
+		if isLog && filepath.Base(source) != "box.log" { // the core's log is not where a crash is written
+			target.Write(crashStart(io.NewSectionReader(file, 0, min(start, maxDiagnosticsFileSize))))
+		}
+		fmt.Fprintf(target, "... the last %d bytes of %d ...\n", len(tail), info.Size())
 	}
-	io.Copy(target, file)
+	target.Write(tail)
+}
+
+// lastLinesStart is where the last count lines of content begin.
+func lastLinesStart(content []byte, count int) int {
+	end := len(bytes.TrimSuffix(content, []byte("\n")))
+	for ; count > 0; count-- {
+		if end = bytes.LastIndexByte(content[:end], '\n'); end < 0 {
+			return 0
+		}
+	}
+	return end + 1
+}
+
+// crashStart is the first crashStartLines lines (minDiagnosticsFileSize bytes at most) of the first
+// crash in reader, nil without one.
+func crashStart(reader io.Reader) []byte {
+	content, _ := io.ReadAll(reader)
+	found := crashMarker.FindIndex(content)
+	if found == nil {
+		return nil
+	}
+	content = content[found[0]:]
+	content = content[:min(len(content), minDiagnosticsFileSize)]
+	lines := bytes.SplitAfterN(content, []byte("\n"), crashStartLines+1)
+	return append(bytes.Join(lines[:min(len(lines), crashStartLines)], nil), '\n')
 }

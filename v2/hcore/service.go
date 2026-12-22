@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/hiddify/hiddify-core/v2/config"
+
 	box "github.com/sagernet/sing-box"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -54,6 +56,16 @@ func NewService(ctx context.Context, options option.Options, stop <-chan struct{
 	var abandoned atomic.Bool
 	result := make(chan outcome, 1)
 	go func() {
+		// the start runs here, not in the operation's goroutine, whose recover (runOperation) a panic
+		// here never reached: since the start moved here (ad9e4290), a panic in the config check or
+		// in the box's start ended the whole process instead of failing the start with its stack.
+		// It is the start's error again, and what it built is closed.
+		defer config.DeferPanicToError("start/service", func(err error) {
+			if instance := created.Load(); instance != nil {
+				closeService(instance)
+			}
+			result <- outcome{nil, err}
+		})
 		instance, err := buildService(ctx, options, &created, &abandoned)
 		result <- outcome{instance, err}
 	}()
