@@ -5,6 +5,12 @@ Changelog
 (unreleased)
 ------------
 
+Changed
+~~~~~~~
+- The app key pair is new. Configs and links encrypted for the old public key do not
+  open any more: providers encrypt them again, with the key of this version
+  (`HiddifyCli config pubkey`).
+
 Fixed
 ~~~~~
 - An encrypted profile no longer gives its plain config to `HiddifyCli parse` and
