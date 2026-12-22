@@ -395,6 +395,8 @@ github.com/hiddify/hmrd_multi_resolver_dns v0.0.0-20261205151447-0309b48ddac1 h1
 github.com/hiddify/hmrd_multi_resolver_dns v0.0.0-20261205151447-0309b48ddac1/go.mod h1:7u9Ece+I3gvMFzcpqhROWaykNUyoE21g/fYQMBasAWY=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261222001200-e8d22aefae0f h1:Jln/JE1FeC/nfim0+vJ8OenfUfmBFhlVrsrjHqpdUGU=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261222001200-e8d22aefae0f/go.mod h1:gMD7bl8+uxnzCt1h995/7Wfj1edb4EiiTNNvEROZTxg=
+github.com/hiddify/sing-ffi v0.0.0-20261222172324-da7be56a7140 h1:9eI4icukQgDr9Nh6pBCl9B/9Im+n+m5cNTwn9pQuC+k=
+github.com/hiddify/sing-ffi v0.0.0-20261222172324-da7be56a7140/go.mod h1:fhBiLCGSXW7ikVYjLVF1q7PaSdN4NSkoReh8dlwyYEY=
 github.com/hiddify/vaydns v0.0.0-20260401180616-890dc987a6a9 h1:KXnaABX8hHmkcL0jbL769hEIGI5+z/DajCrlO+Bkzcc=
 github.com/hiddify/vaydns v0.0.0-20260401180616-890dc987a6a9/go.mod h1:+8kEfQsZJn7/4aIppVekrSuqhrKjGBIgnacTJkdAlS8=
 github.com/hiddify/warp-plus v0.0.0-20240717223357-4f3122e0d11d h1:vRGKh9ou+/vQGfVYa8MczhbIVjHxlP52OWwrDWO77RA=
