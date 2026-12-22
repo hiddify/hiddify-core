@@ -230,6 +230,17 @@ New
 
 Fix
 ~~~
+- Connecting and staying connected (hiddify-sing-box): a silent first DNS server
+  no longer holds every lookup for its whole timeout, silent proxies at the front
+  of a long list no longer hold the search for one that works, and the start tests
+  every proxy once, not twice. An open connection is closed only when its own
+  server stops working: not by one missed ping, and no longer once, 30 seconds
+  after start, because another server is faster. [hiddify]
+- Crashes (hiddify-sing-box): a hot reload that changed the test URLs, UDP to an
+  address family the MASQUE device has no address of, and a race in QUIC's path
+  switch each ended the core. Stopping with MASQUE over HTTP/2 up no longer takes
+  21 seconds (hiddify-app#2926), and UDP through a detour gets its read deadline
+  (hiddify-app#2951). [hiddify]
 - Resolve destination: the lookup comes right before the first rule that
   routes by IP (the region's geoip, the LAN, an IP rule of the app's list),
   not ahead of every rule. A connection a domain, port or process rule routes
