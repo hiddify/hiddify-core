@@ -34,6 +34,17 @@ jobs:
       upload-artifact: ${{ github.event_name == 'push' && !startsWith(github.ref_name, 'fix/') }}
       
 
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make test
+
   # The OpenWrt packaging stays buildable and consistent without a release: the .ipk and the feed
   # index from a stand-in binary, and the SDK package's tags against the Makefile's WRT_TAGS.
   openwrt-packaging:

@@ -166,6 +166,11 @@ webui:
 	rm -rf bin/webui
 	mv Yacd-meta-gh-pages bin/webui
 
+# The tests, without naive: cronet is a native library that a test run does not have.
+.PHONY: test
+test:
+	go test -tags "$(COMMON_TAGS)" -ldflags=-checklinkname=0 ./v2/... github.com/hiddify/ray2sing/...
+
 .PHONY: build
 # Generates rsrc_windows_amd64.syso next to the Windows main packages. Go links
 # .syso files automatically (only for GOOS=windows GOARCH=amd64 thanks to the suffix).
