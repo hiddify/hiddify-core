@@ -150,7 +150,7 @@ func restoreEgressForwarding() {
 	failed := restoreForwarding(egressForwarding.off, func(level LogLevel, message string) {
 		Log(level, LogType_CORE, message)
 	})
-	egressForwarding.off = nil
+	egressForwarding.off = failed // the next stop tries again, and the marker of the next switch keeps them
 	writeForwardingMarker(failed)
 }
 
