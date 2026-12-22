@@ -87,10 +87,11 @@ func parseConfigContent(ctx context.Context, content []byte, debug bool, configO
 	}
 	if links, ok := xrayJSONShareLinks(structured); ok {
 		fmt.Printf("Convert using xray json\n")
-		v2ray, err := ray2sing.Ray2SingboxOptions(ctx, links, configOpt.UseXrayCoreWhenPossible)
+		v2ray, skipped, err := ray2sing.Ray2SingboxOptionsReport(ctx, links, configOpt.UseXrayCoreWhenPossible)
 		if err != nil {
 			return nil, fmt.Errorf("[XrayJsonParser] %w", err)
 		}
+		tellSkippedLinks(ctx, skipped)
 		return patchConfigOptions(ctx, v2ray, "XrayJsonParser", configOpt)
 	}
 	if options, err := parseShareLinks(ctx, content, configOpt); err == nil {
@@ -113,11 +114,12 @@ func parseShareLinks(ctx context.Context, content []byte, configOpt *HiddifyOpti
 		return nil, fmt.Errorf("unable to determine config format: %w", ErrHTMLContent)
 	}
 	content = expandSubscriptionLinks(ctx, content)
-	v2ray, err := ray2sing.Ray2SingboxOptions(ctx, string(content), configOpt.UseXrayCoreWhenPossible)
+	v2ray, skipped, err := ray2sing.Ray2SingboxOptionsReport(ctx, string(content), configOpt.UseXrayCoreWhenPossible)
 	if err != nil {
 		// what the links were and why none was read (ray2sing.NoOutboundsError), with no part of a link
 		return nil, fmt.Errorf("unable to determine config format: %w", err)
 	}
+	tellSkippedLinks(ctx, skipped)
 	return patchConfigOptions(ctx, v2ray, "V2rayParser", configOpt)
 }
 
