@@ -395,6 +395,8 @@ github.com/hiddify/hmrd_multi_resolver_dns v0.0.0-20261205151447-0309b48ddac1 h1
 github.com/hiddify/hmrd_multi_resolver_dns v0.0.0-20261205151447-0309b48ddac1/go.mod h1:7u9Ece+I3gvMFzcpqhROWaykNUyoE21g/fYQMBasAWY=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261222001200-e8d22aefae0f h1:Jln/JE1FeC/nfim0+vJ8OenfUfmBFhlVrsrjHqpdUGU=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261222001200-e8d22aefae0f/go.mod h1:gMD7bl8+uxnzCt1h995/7Wfj1edb4EiiTNNvEROZTxg=
+github.com/hiddify/sing-ffi v0.0.0-20261222172324-da7be56a7140 h1:9eI4icukQgDr9Nh6pBCl9B/9Im+n+m5cNTwn9pQuC+k=
+github.com/hiddify/sing-ffi v0.0.0-20261222172324-da7be56a7140/go.mod h1:fhBiLCGSXW7ikVYjLVF1q7PaSdN4NSkoReh8dlwyYEY=
 github.com/hiddify/vaydns v0.0.0-20260401180616-890dc987a6a9 h1:KXnaABX8hHmkcL0jbL769hEIGI5+z/DajCrlO+Bkzcc=
 github.com/hiddify/vaydns v0.0.0-20260401180616-890dc987a6a9/go.mod h1:+8kEfQsZJn7/4aIppVekrSuqhrKjGBIgnacTJkdAlS8=
 github.com/hiddify/warp-plus v0.0.0-20240717223357-4f3122e0d11d h1:vRGKh9ou+/vQGfVYa8MczhbIVjHxlP52OWwrDWO77RA=
@@ -809,8 +811,6 @@ github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1 h1:ZzcpfoMH6J
 github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1/go.mod h1:VRKLnj0ObEsN228h+zuzf91p+6sjtYE8SBaLPVsBy5o=
 github.com/sagernet/sing-cloudflared v0.1.4-0.20261215151234-52a3a5dde868 h1:G20n8jPbe7OLidQ/QNKQk0BcrgCmqfg7a3DL7vtNsaY=
 github.com/sagernet/sing-cloudflared v0.1.4-0.20261215151234-52a3a5dde868/go.mod h1:XEqEDYRCAYLaoPjZ1ifVWJg5iWAJHL2gOAXe/PM28Cg=
-github.com/sagernet/sing-ffi v0.1.0-beta.5 h1:ABJ/4LeTaIZgRBvHessRF35imp05gacsw8HYACexZ0A=
-github.com/sagernet/sing-ffi v0.1.0-beta.5/go.mod h1:fhBiLCGSXW7ikVYjLVF1q7PaSdN4NSkoReh8dlwyYEY=
 github.com/sagernet/sing-ikev2 v0.0.0-20261217042009-10b5bf01520b h1:/JEUAi8zNvrwNOB6/cnQotKfrmk8t/Uj63TK9dyp4KQ=
 github.com/sagernet/sing-ikev2 v0.0.0-20261217042009-10b5bf01520b/go.mod h1:kHl0bBqg0L/IWwA8eNZPFfsz0pc9jB9i8tdecH53aYE=
 github.com/sagernet/sing-openconnect v0.1.1-0.20261219010209-a3fcf367a93b h1:YXTNb2HIGQYesgkayARddEioyiR3cdlSIO++peeR9xI=

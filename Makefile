@@ -148,9 +148,12 @@ android: prepare kotlinc
 	mkdir -p $(BINDIR)
 	PATH="$$PATH:$(KOTLINC_HOME)/bin" $(FFI_BUILD) --platform android
 
+# Before Go 1.28, Go uses no AES and SHA-2 instructions on iOS; our sing-ffi turns them on (go.mod). It
+# can not when go downloaded its toolchain by itself, so the last line checks the library.
 ios: prepare
 	mkdir -p $(BINDIR)
-	$(FFI_BUILD) --platform ios
+	$(FFI_BUILD) --platform ios && \
+	{ grep -rqF 'internal/cpu.sysctlEnabled' $(BINDIR)/HiddifyCore || { echo "the iOS library has no hardware AES: install the Go version of go.mod" >&2; exit 1; }; }
 
 headers:
 	go build -buildmode=c-archive -o $(BINDIR)/ ./platform/desktop2
