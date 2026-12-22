@@ -106,7 +106,7 @@ type HiddifyOptions struct {
 	Warp2     WarpOptions       `json:"warp2,omitempty"`
 	Mux       MuxOptions        `json:"mux,omitempty" overridable:"true"`
 	TLSTricks TLSTricks         `json:"tls-tricks,omitempty"`
-	EnableNTP bool              `json:"enable-ntp,omitempty"`
+	EnableNTP bool              `json:"enable-ntp"` // on by default: no omitempty, so false survives a round trip
 	// UseSystemTLSEngine lets a TLS client without a fingerprint use the system's TLS (Apple, Windows) when it
 	// passed its check on this device; else it gets Chrome's uTLS. On unless false.
 	UseSystemTLSEngine *bool `json:"use-system-tls-engine,omitempty"`

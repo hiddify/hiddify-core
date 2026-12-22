@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"context"
+	"os"
 	"sync"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -31,11 +32,38 @@ func SetAppVersion(version, marketingVersion string) {
 	appVersion, appMarketingVersion = version, marketingVersion
 }
 
+// inNetworkExtension says whether this core runs in an iOS network extension. Being on iOS does
+// not say so: the app's own process runs a core too, and in the iOS Simulator the connection's
+// core runs there as well. The extension's platform interface knows.
+func inNetworkExtension(ios bool, platform libbox.PlatformInterface) bool {
+	return ios && platform != nil && platform.UnderNetworkExtension()
+}
+
+// inIOSSimulator says whether this is an iOS Simulator process. It runs no network extension, so
+// the connection's core runs in the app's own process there, held to the extension's limits.
+func inIOSSimulator(ios bool) bool {
+	return ios && os.Getenv("SIMULATOR_DEVICE_NAME") != ""
+}
+
+// extensionLimits says whether the core runs under the iOS network extension's limits: in the
+// extension, and in the simulator that stands in for it.
+func extensionLimits(ios bool, platform libbox.PlatformInterface) bool {
+	return inNetworkExtension(ios, platform) || inIOSSimulator(ios)
+}
+
+// memoryLimitEnabled says whether a start holds the Go heap to the memory limit: always in an iOS
+// network extension, and in the simulator, whatever the app asks; never in another iOS process,
+// which has no such limit to stay under; elsewhere unless the app disabled it.
+func memoryLimitEnabled(ios, extension, disabled bool) bool {
+	return extension || (!ios && !disabled)
+}
+
 // oomKillerEnabled says whether the core runs the OOM killer: in an iOS network extension, as
-// sing-box for Apple does, always. Its limit is the extension's 50 MB (libbox picks it when none
-// is given), and it acts on it: KillerDisabled stays false. A variable for the tests.
+// sing-box for Apple does, always, and in the simulator. Its limit is the extension's 50 MB
+// (libbox picks it when none is given), and it acts on it: KillerDisabled stays false. A variable
+// for the tests.
 var oomKillerEnabled = func() bool {
-	return C.IsIos
+	return extensionLimits(C.IsIos, static.globalPlatformInterface)
 }
 
 var oomRecorder struct {
@@ -50,6 +78,10 @@ var oomRecorder struct {
 func startOOMRecorder() {
 	if !oomKillerEnabled() {
 		return
+	}
+	if inIOSSimulator(C.IsIos) {
+		// the process's footprint is the whole app's there: the core's share is what Go holds
+		oomkiller.CountGoMemoryOnly()
 	}
 	oomRecorder.Lock()
 	defer oomRecorder.Unlock()

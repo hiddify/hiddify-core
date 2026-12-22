@@ -38,3 +38,46 @@ func TestCloseDropsOOMDraft(t *testing.T) {
 		}
 	}
 }
+
+type networkExtensionPlatform struct {
+	libbox.PlatformInterface
+	extension bool
+}
+
+func (p networkExtensionPlatform) UnderNetworkExtension() bool { return p.extension }
+
+// The simulator stands in for the extension: the same limits, though it has no extension.
+func TestMemoryLimitsInIOSSimulator(t *testing.T) {
+	t.Setenv("SIMULATOR_DEVICE_NAME", "iPhone")
+	if !extensionLimits(true, nil) {
+		t.Error("the simulator is not held to the extension's limits")
+	}
+	if extensionLimits(false, nil) {
+		t.Error("another system is held to them for the variable alone")
+	}
+	t.Setenv("SIMULATOR_DEVICE_NAME", "")
+	if extensionLimits(true, nil) {
+		t.Error("the app's own process on a device is held to them")
+	}
+}
+
+// Only the iOS network extension has the OOM killer and the memory limit: not the app's own
+// process, which runs the connection too in the iOS Simulator.
+func TestMemoryLimitsOnlyInIOSNetworkExtension(t *testing.T) {
+	extension := networkExtensionPlatform{extension: true}
+	if !inNetworkExtension(true, extension) {
+		t.Error("the iOS network extension is not seen as one")
+	}
+	if inNetworkExtension(true, nil) || inNetworkExtension(true, networkExtensionPlatform{}) || inNetworkExtension(false, extension) {
+		t.Error("a process that is no iOS network extension is seen as one")
+	}
+	if !memoryLimitEnabled(true, true, true) {
+		t.Error("the extension lets the app disable its limit")
+	}
+	if memoryLimitEnabled(true, false, false) {
+		t.Error("the app's own process on iOS is limited")
+	}
+	if !memoryLimitEnabled(false, false, false) || memoryLimitEnabled(false, false, true) {
+		t.Error("elsewhere the app's setting is not followed")
+	}
+}

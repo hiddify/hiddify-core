@@ -1,6 +1,7 @@
 package hcore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -18,14 +19,13 @@ func (s *CoreService) HotReload(ctx context.Context, in *StartRequest) (*CoreInf
 }
 
 // HotReload applies the request's config to the running core without restarting it, or starts
-// the core when it is stopped. When the config cannot be hot reloaded (a TUN inbound or a
+// the core when it is stopped. A request that builds the config the core already runs changes
+// nothing, its state included. When the config cannot be hot reloaded (a TUN inbound or a
 // setting outside outbounds/inbounds/DNS/route changed), HOT_RELOAD_FAILED is returned and the
 // core keeps running unchanged: restart it to apply the config.
 func HotReload(ctx context.Context, in *StartRequest) (*CoreInfoResponse, error) {
 	queue.Lock()
 	ctx = withStopSignalLocked(ctx)
-	// HOT_RELOADING shows at once (like STOPPING), not only once the queue reaches the reload
-	setCoreStatusIf(append([]CoreStates{CoreStates_HOT_RELOADING}, running...), CoreStates_HOT_RELOADING, MessageType_EMPTY, "")
 	result := enqueueLocked(operationStart, "hotreload", func() (coreResponse *CoreInfoResponse, err error) {
 		defer config.DeferPanicToError("hotreload", func(recovered_err error) {
 			coreResponse, err = hotReloadError(MessageType_UNEXPECTED_ERROR, recovered_err)
@@ -45,8 +45,6 @@ func hotReloadLocked(ctx context.Context, in *StartRequest) (*CoreInfoResponse, 
 	case CoreStates_STOPPED:
 		return startServiceLocked(ctx, in)
 	case CoreStates_WAITING, CoreStates_STARTED, CoreStates_NO_AVAILABLE_PROXIES, CoreStates_HOT_RELOADING:
-		// HOT_RELOADING may already be set when the call was accepted (shown at once)
-		SetCoreStatus(CoreStates_HOT_RELOADING, MessageType_EMPTY, "")
 		response, err := hotReloadService(ctx, in)
 		if err != nil {
 			// config unchanged: restore whatever the current pings say
@@ -78,15 +76,15 @@ func hotReloadService(ctx context.Context, in *StartRequest) (*CoreInfoResponse,
 	if static.startedService.Load() == nil {
 		return hotReloadError(MessageType_HOT_RELOAD_FAILED, errors.New("no running service to hot reload"))
 	}
-	SetCoreStatus(CoreStates_HOT_RELOADING, MessageType_EMPTY, "")
 	if messageType, err := reloadRunning(ctx, in); err != nil {
 		return hotReloadError(messageType, err)
 	}
-	return &CoreInfoResponse{CoreState: CoreStates_HOT_RELOADING, MessageType: MessageType_EMPTY}, nil
+	return &CoreInfoResponse{CoreState: currentCoreState(), MessageType: MessageType_EMPTY}, nil
 }
 
-// reloadRunning applies the request's config to the running core, leaving its state as it is; on
-// failure the core keeps running unchanged. static.lock must be held.
+// reloadRunning applies the request's config to the running core. The state becomes HOT_RELOADING
+// only once there is a change to apply; on failure the core keeps running unchanged.
+// static.lock must be held.
 func reloadRunning(ctx context.Context, in *StartRequest) (MessageType, error) {
 	options, delegatedProxy, err := buildRunningConfig(ctx, in)
 	if err != nil {
@@ -95,6 +93,14 @@ func reloadRunning(ctx context.Context, in *StartRequest) (MessageType, error) {
 	// extensions may change the config at start; apply them the same way
 	if err := service_manager.OnMainServicePreStart(options); err != nil {
 		return MessageType_ERROR_EXTENSION, err
+	}
+	key := runningConfigKey(ctx, options, delegatedProxy)
+	if key != nil && bytes.Equal(key, appliedConfig) {
+		// the request may still name another profile or path
+		static.previousStartRequest = in
+		saveLastStartRequest(in)
+		Log(LogLevel_INFO, LogType_CORE, "hot reload: the config did not change")
+		return MessageType_EMPTY, nil
 	}
 	if err := libbox.CheckConfigOptions(options); err != nil {
 		return MessageType_ERROR_BUILDING_CONFIG, err
@@ -113,12 +119,16 @@ func reloadRunning(ctx context.Context, in *StartRequest) (MessageType, error) {
 	if err := contextErr(ctx); err != nil {
 		return MessageType_HOT_RELOAD_FAILED, fmt.Errorf("hot reload cancelled: %w", err)
 	}
+	setCoreStatusIf(running, CoreStates_HOT_RELOADING, MessageType_EMPTY, "")
 	engineApplying(options)
+	// a reload that fails part way leaves neither config whole
+	appliedConfig = nil
 	result, err := static.startedService.Load().HotReload(serviceContext(ctx), options)
 	engineApplied(err == nil)
 	if err != nil {
 		return MessageType_HOT_RELOAD_FAILED, err
 	}
+	appliedConfig = key
 	recordDelegatedSystemProxy(delegatedProxy)
 	rememberProxyDetails(options)
 	static.previousStartRequest = in

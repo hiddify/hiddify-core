@@ -7,6 +7,7 @@ import (
 	"time"
 
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/service/oomkiller"
 	"github.com/sagernet/sing/common/memory"
 )
 
@@ -15,7 +16,8 @@ import (
 // iOS ends a network extension that uses more than 50 MB, and the log is all that is left to say
 // what grew. So once a minute, while the process's footprint (what iOS counts) is above
 // memoryLogFrom, the core logs it with what the Go runtime holds. Below it, a minute costs one
-// system call. Reading the counters of runtime/metrics does not stop the program.
+// system call. Reading the counters of runtime/metrics does not stop the program. In the iOS
+// Simulator the "footprint" is what the Go runtime holds (oomkiller.CountGoMemoryOnly).
 const (
 	memoryLogFrom  = 40 << 20
 	memoryLogEvery = time.Minute
@@ -32,7 +34,7 @@ func startMemoryLog() {
 		go func() {
 			samples := memoryLogSamples()
 			for range time.Tick(memoryLogEvery) {
-				if footprint := memory.Total(); footprint >= memoryLogFrom {
+				if footprint := oomkiller.MemoryUsage(); footprint >= memoryLogFrom {
 					Log(LogLevel_WARNING, LogType_CORE, memoryLogLine(footprint, samples))
 				}
 			}

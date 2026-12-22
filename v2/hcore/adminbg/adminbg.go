@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -43,6 +44,11 @@ type Options struct {
 	// a platform interface instead, so macOS can install its packet-tunnel settings.
 	NativeTun bool
 }
+
+// ExtensionControl, when set, adds services to the control server of Start and returns the
+// methods it must allow for them. The macOS packet tunnel's binding sets it to the reload of
+// adminbgservice, which this package cannot import.
+var ExtensionControl func(server grpc.ServiceRegistrar, running Options, platform libbox.PlatformInterface) []string
 
 var lifecycle sync.Mutex
 var server *grpc.Server
@@ -326,8 +332,17 @@ func Start(options *Options, platform libbox.PlatformInterface) (err error) {
 	if err = applyLocked(cancel, options, platform); err != nil {
 		return err
 	}
-	control := grpc.NewServer(ServerOptions(options.Secret, AllowCoreMethod)...)
+	var extension []string
+	control := grpc.NewServer(ServerOptions(options.Secret, func(method string) error {
+		if slices.Contains(extension, method) {
+			return nil
+		}
+		return AllowCoreMethod(method)
+	})...)
 	RegisterControl(control)
+	if ExtensionControl != nil {
+		extension = ExtensionControl(control, *options, platform)
+	}
 	server = control
 	go control.Serve(listener)
 	return nil

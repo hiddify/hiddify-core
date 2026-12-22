@@ -5,12 +5,23 @@ Changelog
 (unreleased)
 ------------
 
+Fixed
+~~~~~
+- A hot reload that builds the config the core already runs changes nothing:
+  no `HOT_RELOADING` status, and no new WARP address behind a detour
+  (hiddify-app#3010).
+- The macOS Network Extension's control port serves `HiddifyAdminBG.Reload`, so
+  a changed profile no longer restarts its tunnel. The app must save the new
+  config in the VPN profile after it.
+
 New
 ~~~
-- `network-bonding`: the TCP connections to the proxies are spread over all the
-  networks of the device (Wi-Fi, mobile data, Ethernet) at once, and a network
-  that does not reach a server is left out (hiddify-sing-box
-  `default_network_strategy: spread`). Off by default.
+- The service check asks Discord too: whether its API answers through the proxy
+  (voice calls, over UDP, are not checked) (#269).
+- A wrong device clock is corrected from a time server (`enable-ntp`, on by
+  default): after the start, so an unreachable server does not hold it up. The
+  correction is remembered for the next start. Shadowsocks 2022 and VMess
+  servers refuse a clock that is off (hiddify-app#3013).
 - `default-outbound`: `direct` sends the traffic no routing rule matches out
   directly, so only the rules' traffic (e.g. a few apps by process name) uses
   the proxy; `proxy` (the default) keeps the old behaviour (hiddify-app#2979).
@@ -234,9 +245,54 @@ New
 
 Fix
 ~~~
+- ShadowTLS outbounds that only carry another proxy (Shadowsocks over ShadowTLS,
+  also from Clash's `shadow-tls` plugin) are hidden: they were listed as proxies
+  of their own, always failed their test, and `balance`, `lowest` and keep top
+  used them (seen in hiddify-app#3013).
 - iOS: a stopped tunnel that had seen memory pressure was reported as "ran out
   of memory" at the next start: `Close` now removes the OOM recorder's draft
   (hiddify-app#3008).
+- Stopping or hot reloading Psiphon with a server that no longer answers does not
+  block for up to 30 seconds (psiphon-tunnel-core, hiddify-app#3004). [hiddify]
+- The core's log no longer grows without end: every run writes its own
+  `data/box.log`, the last three before it are kept zipped next to it, and all
+  of them together stay under 10 MB (hiddify-sing-box `output_max_size`).
+  Crash, OOM and power reports take up to 10 MB each kind. [hiddify]
+- A diagnostics report holds the last 2 MB of each log, the logs of the earlier
+  runs among them, and the whole zip stays under 10 MB. [hiddify]
+- Connecting and staying connected (hiddify-sing-box): a silent first DNS server
+  no longer holds every lookup for its whole timeout, silent proxies at the front
+  of a long list no longer hold the search for one that works, and the start tests
+  every proxy once, not twice. An open connection is closed only when its own
+  server stops working: not by one missed ping, and no longer once, 30 seconds
+  after start, because another server is faster. [hiddify]
+- A server that answers pings but opens no site is left within seconds, also when
+  it was so from the start or resolves no name, and stays out until it carries a
+  site; without a signal no server is blamed (hiddify-sing-box failure check).
+  [hiddify]
+- Crashes (hiddify-sing-box): a hot reload that changed the test URLs, UDP to an
+  address family the MASQUE device has no address of, and a race in QUIC's path
+  switch each ended the core. Stopping with MASQUE over HTTP/2 up no longer takes
+  21 seconds (hiddify-app#2926), and UDP through a detour gets its read deadline
+  (hiddify-app#2951). [hiddify]
+- Resolve destination: the lookup comes right before the first rule that
+  routes by IP (the region's geoip, the LAN, an IP rule of the app's list),
+  not ahead of every rule. A connection a domain, port or process rule routes
+  before it dials by its domain at once; before, every new domain from the
+  local proxy waited for a DNS lookup (through the proxy, for a proxied one)
+  before it was dialed.
+- Windows, Linux and macOS VPN service: a stop no longer waits for a start
+  that hangs. The service held its lock for the whole start, and the app's
+  Stop, the service manager's stop and the kill switch's rule waited behind
+  it until the service was killed, with the computer offline. A stop now
+  makes every start called before it give up (`adminbg.StartContext`,
+  `adminbg.CancelStart`), the TUN bridge's start included, and the core's
+  start gives up when its context is done, as it does for a stop.
+- Android: the core is built with the Go compiler's optimisations again.
+  `platform/ffi/ffi.json` (and the gomobile Makefile line before it) passed
+  `-gcflags all=-N -l`, which turns off optimisation and inlining for every
+  package; with `-ldflags -s -w` it did not even keep debug symbols. Every
+  packet, config build and URL test ran unoptimised code on Android only.
 - macOS VPN mode (tunnel service): the TUN's own prefix (`172.19.0.0/28`,
   `fdfe:dcba:9876::/126`) is routed through the TUN, so the system DNS
   address `172.19.0.2` no longer goes to another VPN's wider route (such as
