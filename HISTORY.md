@@ -7,6 +7,8 @@ Changelog
 
 Fixed
 ~~~~~
+- The app private key is embedded scrambled: a text search of the core library
+  (`strings`) no longer finds it.
 - MasterDNS through the smart pool is many times faster on a resolver with latency:
   `duplicate` had no effect. The core now builds the pool library of
   `hiddify-sing-box/replace`, not an older published one.

@@ -19,7 +19,9 @@ This is separate from [encodify](encodify.md): different keys, different format.
   `-X github.com/sagernet/sing-box/hiddify/secret.privateKey=...`. A build without it can encrypt
   but cannot run encrypted configs. The same key opens the Psiphon config embedded in the build
   (secret `PSIPHON_CONFIG`, sealed for the public key at build time); the key pair lives in
-  hiddify-sing-box `hiddify/secret`.
+  hiddify-sing-box `hiddify/secret`. The Makefile embeds it scrambled (`cmd/internal/scramblekey`),
+  so searching the binary for text does not find it. That is no protection from someone who reads this
+  code: the key is in every official build. Never print the scrambled form either.
 - Optional decryption password: a wrap of the content key under argon2id (t=2, 19 MiB), 64 more
   bytes (a 97-byte header). Only this password turns the config back into plain text. Without it nothing can.
 

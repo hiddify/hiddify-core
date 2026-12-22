@@ -59,7 +59,17 @@ WINDOWS_ADD_TAGS=with_purego
 -include .env
 EMBED_LDFLAGS=
 ifneq ($(strip $(HIDDIFY_PRIVATE_KEY)),)
-EMBED_LDFLAGS+=-X github.com/sagernet/sing-box/hiddify/secret.privateKey=$(strip $(HIDDIFY_PRIVATE_KEY))
+# embedded scrambled, so searching the binary for text does not give the key
+PRIVATE_KEY_SCRAMBLED:=$(shell HIDDIFY_PRIVATE_KEY='$(strip $(HIDDIFY_PRIVATE_KEY))' go run ./cmd/internal/scramblekey)
+ifeq ($(PRIVATE_KEY_SCRAMBLED),)
+$(error failed to scramble HIDDIFY_PRIVATE_KEY)
+endif
+# GitHub hides the secret in its public logs, not this form of it, which make prints with the build
+# command and anyone can undo: have it hidden too
+ifneq ($(GITHUB_ACTIONS),)
+$(info ::add-mask::$(PRIVATE_KEY_SCRAMBLED))
+endif
+EMBED_LDFLAGS+=-X github.com/sagernet/sing-box/hiddify/secret.privateKey=$(PRIVATE_KEY_SCRAMBLED)
 ifneq ($(strip $(PSIPHON_CONFIG)),)
 # passed on the command line: make 3.81 gives $(shell) no variable set in a makefile (.env)
 PSIPHON_CONFIG_ENCRYPTED:=$(shell HIDDIFY_PRIVATE_KEY='$(strip $(HIDDIFY_PRIVATE_KEY))' PSIPHON_CONFIG='$(strip $(PSIPHON_CONFIG))' go run ./cmd/internal/encryptconfig)
