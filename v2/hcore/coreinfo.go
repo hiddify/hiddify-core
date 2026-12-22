@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
+	"github.com/sagernet/sing-box/hiddify/redact"
 	"google.golang.org/grpc"
 )
 
@@ -41,6 +42,7 @@ func setCoreStatusIf(from []CoreStates, state CoreStates, msgType MessageType, m
 }
 
 func setCoreStatusLocked(state CoreStates, msgType MessageType, message string) *CoreInfoResponse {
+	message = redact.String(message)
 	msg := fmt.Sprintf("%s: %s %s", state.String(), msgType.String(), message)
 	if msgType == MessageType_EMPTY {
 		msg = fmt.Sprintf("%s: %s", state.String(), message)

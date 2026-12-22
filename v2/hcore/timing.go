@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"time"
+
+	"github.com/sagernet/sing-box/hiddify/redact"
 )
 
 // stopwatch logs how long each step of an operation (start, stop, ...) takes, to find what makes
@@ -45,6 +47,7 @@ func reportTiming(message string) {
 
 // logTiming logs what is no step of an operation: a note on one that takes long, a file written.
 func logTiming(message string) {
+	message = redact.String(message) // it goes to stderr too
 	log.Printf("[timing] %s", message)
 	fmt.Fprintf(os.Stderr, "%s [timing] %s\n", time.Now().Format("15:04:05.000"), message)
 	Log(LogLevel_INFO, LogType_CORE, "[timing] ", message)

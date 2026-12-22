@@ -38,7 +38,12 @@ func ReadSingOptions(ctx context.Context, opt *ReadOptions) (*option.Options, er
 	err = options.UnmarshalJSONContext(ctx, content)
 	return &options, err
 }
+
+// BuildConfigJson is BuildConfig as text; an encrypted profile is refused (ErrProtected).
 func BuildConfigJson(ctx context.Context, configOpt *HiddifyOptions, input *ReadOptions) ([]byte, error) {
+	if err := refuseProtected(ctx, input, configOpt); err != nil {
+		return nil, err
+	}
 	options, err := BuildConfig(ctx, configOpt, input)
 	if err != nil {
 		return nil, err
@@ -50,8 +55,12 @@ func BuildConfigJson(ctx context.Context, configOpt *HiddifyOptions, input *Read
 	return options.MarshalJSONContext(ctx)
 
 }
-func ParseBuildConfigBytes(ctx context.Context, hopts *HiddifyOptions, input *ReadOptions) ([]byte, error) {
 
+// ParseBuildConfigBytes is ParseBuildConfig as text; an encrypted profile is refused (ErrProtected).
+func ParseBuildConfigBytes(ctx context.Context, hopts *HiddifyOptions, input *ReadOptions) ([]byte, error) {
+	if err := refuseProtected(ctx, input, hopts); err != nil {
+		return nil, err
+	}
 	options, err := ParseBuildConfig(ctx, hopts, input)
 	if err != nil {
 		return nil, err

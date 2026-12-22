@@ -10,6 +10,7 @@ import (
 	"github.com/hiddify/hiddify-core/v2/config"
 	service_manager "github.com/hiddify/hiddify-core/v2/service_manager"
 	"github.com/sagernet/sing-box/experimental/libbox"
+	"github.com/sagernet/sing-box/hiddify/redact"
 )
 
 // HotReload waits for the outcome, unlike Start and Stop: on HOT_RELOAD_FAILED the caller has to
@@ -85,17 +86,29 @@ func hotReloadService(ctx context.Context, in *StartRequest) (*CoreInfoResponse,
 // reloadRunning applies the request's config to the running core. The state becomes HOT_RELOADING
 // only once there is a change to apply; on failure the core keeps running unchanged.
 // static.lock must be held.
-func reloadRunning(ctx context.Context, in *StartRequest) (MessageType, error) {
+func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err error) {
+	// building a config hides its values instead of those of the one that runs, which goes on until the
+	// new one is applied, and for good when it is not: both are hidden meanwhile
+	hidden := redact.Current()
+	defer func() {
+		if err != nil {
+			err = redact.Error(err)
+			redact.Set(hidden)
+		}
+	}()
 	options, delegatedProxy, err := buildRunningConfig(ctx, in)
 	if err != nil {
 		return MessageType_ERROR_BUILDING_CONFIG, err
 	}
+	newHidden := redact.Current()
+	redact.Set(redact.Join(hidden, newHidden))
 	// extensions may change the config at start; apply them the same way
 	if err := service_manager.OnMainServicePreStart(options); err != nil {
 		return MessageType_ERROR_EXTENSION, err
 	}
 	key := runningConfigKey(ctx, options, delegatedProxy)
 	if key != nil && bytes.Equal(key, appliedConfig) {
+		redact.Set(newHidden)
 		// the request may still name another profile or path
 		static.previousStartRequest = in
 		saveLastStartRequest(in)
@@ -123,11 +136,13 @@ func reloadRunning(ctx context.Context, in *StartRequest) (MessageType, error) {
 	engineApplying(options)
 	// a reload that fails part way leaves neither config whole
 	appliedConfig = nil
+	hidden = redact.Current()
 	result, err := static.startedService.Load().HotReload(serviceContext(ctx), options)
 	engineApplied(err == nil)
 	if err != nil {
 		return MessageType_HOT_RELOAD_FAILED, err
 	}
+	redact.Set(newHidden)
 	appliedConfig = key
 	recordDelegatedSystemProxy(delegatedProxy)
 	rememberProxyDetails(options)
@@ -144,6 +159,7 @@ var errTunChanged = errors.New("tun inbound has changed, hot reload can not be a
 
 // hotReloadError reports a failed hot reload; the core keeps running unchanged.
 func hotReloadError(messageType MessageType, err error) (*CoreInfoResponse, error) {
+	err = redact.Error(err)
 	level := LogLevel_ERROR
 	if errors.Is(err, errTunChanged) {
 		level = LogLevel_INFO

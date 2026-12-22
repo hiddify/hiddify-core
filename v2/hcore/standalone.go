@@ -32,12 +32,7 @@ func RunStandalone(ctx context.Context, hiddifySettingPath string, configPath st
 	// the start sees the settings the config was built with: router mode, for one
 	static.HiddifyOptions = current.HiddifyHiddifyOptions
 
-	_, err = StartService(ctx, &StartRequest{
-		ConfigContent:          current.Config,
-		EnableOldCommandServer: false,
-		DelayStart:             false,
-		EnableRawConfig:        true,
-	})
+	_, err = startStandalone(ctx, current)
 	if err != nil {
 		fmt.Printf("Error in start service %v", err)
 		return err
@@ -56,7 +51,9 @@ func RunStandalone(ctx context.Context, hiddifySettingPath string, configPath st
 }
 
 type ConfigResult struct {
-	Config                string
+	Config string
+	// Protected: Config was built from an encrypted profile, so it is never saved or logged.
+	Protected             bool
 	RefreshInterval       int
 	HiddifyHiddifyOptions *config.HiddifyOptions
 }
@@ -95,6 +92,7 @@ func readAndBuildConfig(ctx context.Context, hiddifySettingPath string, configPa
 	}
 
 	result.HiddifyHiddifyOptions = hiddifyconfig
+	result.Protected = config.Protected(ctx, []byte(result.Config)) || config.ChainProfileProtected(ctx, hiddifyconfig)
 	result.Config, err = buildStandaloneConfig(ctx, &config.ReadOptions{Content: result.Config}, result.HiddifyHiddifyOptions)
 	if err != nil {
 		return result, err
@@ -265,6 +263,9 @@ func switchStandalone(ctx context.Context, current, new ConfigResult) (_ ConfigR
 
 // startStandalone starts a built config; a variable for the tests.
 var startStandalone = func(ctx context.Context, it ConfigResult) (*CoreInfoResponse, error) {
+	if it.Protected {
+		ctx = withProtectedSource(ctx)
+	}
 	return StartService(ctx, &StartRequest{
 		ConfigContent:          it.Config,
 		DelayStart:             false,

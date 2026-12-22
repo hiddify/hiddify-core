@@ -17,6 +17,7 @@ import (
 	"time"
 
 	utls "github.com/refraction-networking/utls"
+	"github.com/sagernet/sing-box/hiddify/redact"
 	"golang.org/x/crypto/x509roots/fallback/bundle"
 	"golang.org/x/net/http/httpguts"
 	"golang.org/x/net/http2"
@@ -256,7 +257,7 @@ func fetchURLFailure(ctx context.Context, err error) (*FetchUrlResponse, error) 
 	if errors.As(err, &urlErr) {
 		err = urlErr.Err
 	}
-	return &FetchUrlResponse{Error: classifyFetchURLError(ctx, err), ErrorDetail: err.Error()}, nil
+	return &FetchUrlResponse{Error: classifyFetchURLError(ctx, err), ErrorDetail: redact.String(err.Error())}, nil
 }
 
 func classifyFetchURLError(ctx context.Context, err error) FetchUrlError {

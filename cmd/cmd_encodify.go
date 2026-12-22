@@ -92,7 +92,8 @@ var commandEncodifyDecode = &cobra.Command{
 			}
 			exitOn(err)
 			fmt.Fprintln(os.Stderr, "opened with its opening password")
-			content = opened
+			content, err = confenc.HideLink(opened)
+			exitOn(err)
 		}
 		exitOn(writeOutput(content))
 	},
@@ -216,7 +217,7 @@ var commandConfigDecrypt = &cobra.Command{
 		if confencPassword == "" {
 			exitOn(errors.New("--password is required: an encrypted config is only revealed with its decryption password"))
 		}
-		o, err := confenc.Open(in, confencPassword)
+		o, err := confenc.Reveal(in, confencPassword)
 		exitOn(err)
 		if o.Protection == confenc.None {
 			exitOn(errors.New("the config is not encrypted"))

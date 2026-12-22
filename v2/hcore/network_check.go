@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
+	"github.com/sagernet/sing-box/hiddify/redact"
 )
 
 // networkCheckTargetTimeout bounds each server a check tries; the checks run side by side, so the
@@ -169,11 +170,11 @@ func targetStatus(err error) (NetworkCheckStatus, string) {
 	case err == nil:
 		return NetworkCheckStatus_NETWORK_CHECK_STATUS_OK, ""
 	case errors.As(err, &wrong):
-		return NetworkCheckStatus_NETWORK_CHECK_STATUS_PARTIAL, err.Error()
+		return NetworkCheckStatus_NETWORK_CHECK_STATUS_PARTIAL, redact.String(err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		return NetworkCheckStatus_NETWORK_CHECK_STATUS_FAILED, "no answer in time"
 	}
-	return NetworkCheckStatus_NETWORK_CHECK_STATUS_FAILED, err.Error()
+	return NetworkCheckStatus_NETWORK_CHECK_STATUS_FAILED, redact.String(err.Error())
 }
 
 // combinedStatus is OK when every target answered as it should, FAILED when none answered, and

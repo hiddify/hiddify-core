@@ -40,6 +40,9 @@ func buildRunningConfig(ctx context.Context, in *StartRequest) (*option.Options,
 func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, error) {
 	options, err := buildConfigToRunUnprotected(ctx, in)
 	if err != nil {
+		if isProtectedContent(ctx, in) {
+			err = protectedConfigError(ctx, in, err)
+		}
 		return nil, err
 	}
 	// an encrypted profile behind the chain hop is protected as an encrypted main profile is

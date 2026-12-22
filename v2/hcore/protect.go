@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
-	"sort"
 	"strings"
-	"sync/atomic"
 
 	"github.com/hiddify/hiddify-core/v2/confenc"
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/encodify"
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
+	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/option"
 )
 
@@ -19,55 +18,65 @@ import (
 // not saved as current-config.json, not dumped in debug, not kept in the
 // last start request, the sing-box log file is off, and its server
 // addresses, names and secrets are hidden in the log lines the app gets.
-// errEncryptedConfig refuses to hand out the plain config of an encrypted profile.
-var errEncryptedConfig = errors.New("this profile is encrypted: its config cannot be shown")
+//
+// What is hidden is kept in hiddify/redact of sing-box, which hides it in the ways out of its own too.
 
-var (
-	protectedRun      atomic.Bool
-	protectedRedactor atomic.Pointer[strings.Replacer]
-)
+// protectedRun reports whether the running profile is encrypted.
+func protectedRun() bool { return redact.Active() }
+
+type protectedSourceKey struct{}
+
+// withProtectedSource marks a start whose request holds an already built, so plain, config of an
+// encrypted profile (the standalone mode): it is protected as that profile is.
+func withProtectedSource(ctx context.Context) context.Context {
+	return context.WithValue(ctx, protectedSourceKey{}, true)
+}
 
 // isProtectedContent reports whether a start request's profile is encrypted.
 func isProtectedContent(ctx context.Context, in *StartRequest) bool {
+	if marked, _ := ctx.Value(protectedSourceKey{}).(bool); marked {
+		return true
+	}
 	content, err := config.ReadContent(ctx, &config.ReadOptions{Content: in.ConfigContent, Path: in.ConfigPath})
-	return err == nil && confenc.Detect(content) != confenc.None
+	return err == nil && config.Protected(ctx, content)
 }
 
 // protectRun records whether the config about to run is protected, and
 // prepares it: no log file, and the redactor for log lines.
 func protectRun(ctx context.Context, protected bool, options *option.Options) {
-	protectedRun.Store(protected)
 	if !protected {
-		protectedRedactor.Store(nil)
+		redact.Set(nil)
 		return
 	}
 	if options.Log != nil {
 		options.Log.Output = os.DevNull
 	}
+	if options.Experimental != nil && options.Experimental.CacheFile != nil {
+		options.Experimental.CacheFile.StoreDNS = false // the servers' names and addresses
+	}
 	proxies := option.Options{Outbounds: options.Outbounds, Endpoints: options.Endpoints}
 	content, _ := proxies.MarshalJSONContext(ctx)
-	secrets := confenc.SecretStrings(content)
-	// longest first, so a host is hidden before a part of it
-	sort.Slice(secrets, func(i, j int) bool { return len(secrets[i]) > len(secrets[j]) })
-	pairs := make([]string, 0, 2*len(secrets))
-	for _, s := range secrets {
-		pairs = append(pairs, s, "***")
-	}
-	protectedRedactor.Store(strings.NewReplacer(pairs...))
+	redact.Set(redact.New(confenc.SecretStrings(content)))
 }
 
-// redactProtected hides the running encrypted profile's secrets in a log line.
-func redactProtected(message string) string {
-	if r := protectedRedactor.Load(); r != nil {
-		return r.Replace(message)
+// protectedConfigError is why an encrypted profile could not be read or built, without the values the
+// reason may quote.
+func protectedConfigError(ctx context.Context, in *StartRequest, err error) error {
+	content, readErr := config.ReadContent(ctx, &config.ReadOptions{Content: in.ConfigContent, Path: in.ConfigPath})
+	if readErr != nil {
+		return err
 	}
-	return message
+	opened, openErr := config.Unprotect(ctx, content)
+	if openErr != nil {
+		return err // it was not opened: there is nothing to tell
+	}
+	return redact.New(confenc.SecretStrings(opened.Content)).Error(err)
 }
 
 // saveCurrentConfig writes data/current-config.json, unless the running
 // profile is encrypted: then any older copy is removed.
 func saveCurrentConfig(ctx context.Context, path string, options option.Options) {
-	if protectedRun.Load() {
+	if protectedRun() {
 		os.Remove(path)
 		return
 	}
@@ -77,7 +86,7 @@ func saveCurrentConfig(ctx context.Context, path string, options option.Options)
 // lastStartContent is what the last start request keeps of the config:
 // an encrypted content as it is, never the plain config of an encrypted profile.
 func lastStartContent(in *StartRequest) string {
-	if protectedRun.Load() && confenc.Detect([]byte(in.ConfigContent)) == confenc.None {
+	if protectedRun() && confenc.Detect([]byte(in.ConfigContent)) == confenc.None {
 		return ""
 	}
 	return in.ConfigContent
@@ -103,7 +112,7 @@ func parseProtected(ctx context.Context, in *ParseRequest, path string) (*ParseR
 		return failed(err)
 	}
 	if in.Unlock && u.Protection != confenc.None {
-		opened, err := confenc.Open(u.Stored, in.Password)
+		opened, err := confenc.Reveal(u.Stored, in.Password)
 		if err != nil {
 			return failed(err)
 		}
@@ -112,6 +121,9 @@ func parseProtected(ctx context.Context, in *ParseRequest, path string) (*ParseR
 	ctx, skipped := config.WithSkippedLinks(ctx)
 	normalized, err := config.ParseConfigBytes(ctx, &config.ReadOptions{Content: string(u.Content)}, true, static.HiddifyOptions, false)
 	if err != nil {
+		if u.Protection != confenc.None {
+			err = redact.New(confenc.SecretStrings(u.Content)).Error(err)
+		}
 		return failed(err)
 	}
 	stored, returned := normalized, normalized
@@ -180,16 +192,11 @@ func (s *CoreService) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequ
 			full := confenc.FullPrefix + rest
 			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_DECODED, Content: []byte(full)}, nil
 		}
-		resp.Content, resp.Locked = opened, true
-		if isSubscriptionLink(opened) {
-			// the link was shared encrypted: it stays encrypted (for this app's key), so the app adds
-			// it as an encrypted subscription and never shows it
-			sealed, err := confenc.EncryptFull(opened, confenc.Options{})
-			if err != nil {
-				return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_NOT_ENCODED}, nil
-			}
-			resp.Content = []byte(sealed)
+		// a link stays encrypted, so the app adds it as an encrypted subscription and never shows it
+		if resp.Content, err = confenc.HideLink(opened); err != nil {
+			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_NOT_ENCODED}, nil
 		}
+		resp.Locked = true
 	}
 	return resp, nil
 }
@@ -246,13 +253,8 @@ func (s *CoreService) ConfigInspect(ctx context.Context, in *ConfigInspectReques
 		resp.Error = err.Error()
 		return resp, nil
 	}
-	resp.IsLink = prot == confenc.Full && isSubscriptionLink(opened.Content)
+	resp.IsLink = prot == confenc.Full && confenc.IsSubscriptionLink(opened.Content)
 	return resp, nil
-}
-
-func isSubscriptionLink(b []byte) bool {
-	s := strings.TrimSpace(string(b))
-	return !strings.ContainsAny(s, " \n") && (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://"))
 }
 
 // subscriptionTarget opens a subscription link encrypted with the app key
@@ -265,7 +267,7 @@ func subscriptionTarget(link string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !isSubscriptionLink(opened.Content) {
+	if !confenc.IsSubscriptionLink(opened.Content) {
 		return "", errors.New("the encrypted content is not a subscription link")
 	}
 	return strings.TrimSpace(string(opened.Content)), nil

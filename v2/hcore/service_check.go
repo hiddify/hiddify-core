@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/sagernet/sing-box/hiddify/redact"
 	E "github.com/sagernet/sing/common/exceptions"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -331,7 +332,7 @@ func (c *serviceClient) get(ctx context.Context, link string, follow bool, heade
 			err = urlErr.Err
 		}
 		step.DurationMs = time.Since(start).Milliseconds()
-		step.Error = err.Error()
+		step.Error = redact.String(err.Error())
 		return nil, err
 	}
 	response, err := client.Do(request)
@@ -387,7 +388,7 @@ func (c *serviceClient) post(ctx context.Context, link string) error {
 }
 
 func failed(err error) serviceVerdict {
-	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_FAILED, detail: err.Error()}
+	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_FAILED, detail: redact.String(err.Error())}
 }
 
 // pageTitle is the title of an HTML page.

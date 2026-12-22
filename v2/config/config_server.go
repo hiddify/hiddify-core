@@ -25,15 +25,11 @@ func (s *server) ParseConfig(ctx context.Context, in *ParseConfigRequest) (resp 
 		err = nil
 	})
 	ctx = libbox.BaseContext(nil)
-	config, err := ParseConfig(ctx, &ReadOptions{Path: in.Path}, in.Debug, nil, false)
+	configStr, err := ParseConfigBytes(ctx, &ReadOptions{Path: in.Path}, in.Debug, nil, false)
 	if err != nil {
 		return &ParseConfigResponse{Error: String(err.Error())}, nil
 	}
-	configStr, err := config.MarshalJSONContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	err = os.WriteFile(in.Path, []byte(configStr), 0o644)
+	err = os.WriteFile(in.Path, configStr, 0o644)
 	if err != nil {
 		return nil, err
 	}

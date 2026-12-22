@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sagernet/sing-box/common/dialer"
+	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/option"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -306,7 +307,7 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 			if ctx.Err() != nil || errors.As(err, &stop) {
 				return nil, err
 			}
-			response = &FetchUrlResponse{Error: FetchUrlError_FETCH_URL_ERROR_OTHER, ErrorDetail: err.Error()}
+			response = &FetchUrlResponse{Error: FetchUrlError_FETCH_URL_ERROR_OTHER, ErrorDetail: redact.String(err.Error())}
 		}
 		// the connection answers for the connection only: when the download gets no answer through
 		// it (the connection is stopping, or its proxy is down), the device's own ways follow; a

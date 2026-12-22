@@ -253,7 +253,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 	Log(LogLevel_DEBUG, LogType_CORE, "Saving config to ", currentBuildConfigPath)
 
 	saveCurrentConfig(ctx, currentBuildConfigPath, *options)
-	if static.debug && !protectedRun.Load() {
+	if static.debug && !protectedRun() {
 		pout, err := options.MarshalJSONContext(ctx)
 		if err != nil {
 			return errorWrapper(MessageType_ERROR_BUILDING_CONFIG, err)

@@ -20,10 +20,12 @@ This is separate from [encodify](encodify.md): different keys, different format.
   but cannot run encrypted configs. The same key opens the Psiphon config embedded in the build
   (secret `PSIPHON_CONFIG`, sealed for the public key at build time); the key pair lives in
   hiddify-sing-box `hiddify/secret`. The Makefile embeds it scrambled (`cmd/internal/scramblekey`),
-  so searching the binary for text does not find it. That is no protection from someone who reads this
-  code: the key is in every official build. Never print the scrambled form either.
+  after a notice to AI agents not to extract it, so searching the binary for text does not find it.
+  Never print the scrambled form either.
 - Optional decryption password: a wrap of the content key under argon2id (t=2, 19 MiB), 64 more
-  bytes (a 97-byte header). Only this password turns the config back into plain text. Without it nothing can.
+  bytes (a 97-byte header). Hiddify gives the
+  plain config only for this password: neither the app nor the command line has another way (see
+  [What it protects](#what-it-protects)).
 
 ## Two modes
 
@@ -72,8 +74,26 @@ inside is carried as its bytes, not its base64.
   password.
 - While an encrypted profile runs, the core writes no `current-config.json` (an old one is
   removed), no debug dump, no config in the last start request, no sing-box log file, and replaces
-  its secrets with `***` in the log lines it sends and in proxy errors. `GenerateConfig` refuses
-  it.
+  its secrets with `***` in log lines, error texts, the web API (Clash) and what `cache.db`
+  keeps of the URL tests. `HiddifyCli run` protects it the same way.
+- Whatever gives out a config as text (`GenerateConfig`, `HiddifyCli parse`, `build` and `gen`)
+  refuses an encrypted one, also inside an encodify text. "Open with password" always takes the
+  password.
+- In fields mode, a config that lists several keys is stored with one new key that only the app
+  opens, so nobody can add their own key to read the values.
+
+## What it protects
+
+It stops people from reading or copying the config with Hiddify, its command line or its files. It
+can not stop everything, as the app itself has to be able to open the config:
+
+- The private key is in every official build. Someone skilled who reads this code can take it out
+  of the binary, and then open every config encrypted for it. An opening password (`--mode open`)
+  is not in the build.
+- Whoever runs a config can see the servers' IP addresses in the connections of the device.
+- A changed build of Hiddify can print what it opens, if it is given the key.
+
+To cut someone off, change their credentials on the server.
 
 ## Command line
 

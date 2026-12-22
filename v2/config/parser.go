@@ -43,8 +43,11 @@ func ParseConfig(ctx context.Context, opt *ReadOptions, debug bool, configOpt *H
 	return parseConfigContent(ctx, content, debug, nil, false)
 }
 
+// ParseConfigBytes is ParseConfig as text; an encrypted config is refused (ErrProtected).
 func ParseConfigBytes(ctx context.Context, opt *ReadOptions, debug bool, configOpt *HiddifyOptions, fullConfig bool) ([]byte, error) {
-
+	if err := refuseProtected(ctx, opt, nil); err != nil {
+		return nil, err
+	}
 	options, err := ParseConfig(ctx, opt, debug, configOpt, fullConfig)
 	if err != nil {
 		return nil, err

@@ -12,6 +12,7 @@ import (
 	sbox "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/monitoring"
+	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/hiddify/sunset"
 	G "github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing-box/protocol/group/balancer"
@@ -231,7 +232,7 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 		}
 		out.Ipinfo = ipInfoMessage(url_test_history.IpInfo, url_test_history.IpInfoFromCache)
 		// where its server is, its entry, beside its exit (hiddify-app #2837)
-		out.ServerIpinfo = serverIpInfoMessage(url_test_history.ServerIpInfo, url_test_history.ServerIpInfoFromCache, protectedRun.Load())
+		out.ServerIpinfo = serverIpInfoMessage(url_test_history.ServerIpInfo, url_test_history.ServerIpInfoFromCache, protectedRun())
 	}
 	// not ready, so not tested: why it is not ready says more than an earlier test did
 	if err := adapter.StatusError(detour); err != nil {
@@ -242,7 +243,7 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	if deps := detour.Dependencies(); len(deps) == 1 {
 		out.Detour = deps[0]
 	}
-	out.Error = redactProtected(out.Error) // an encrypted profile's servers are not told in errors
+	out.Error = redact.String(out.Error) // an encrypted profile's servers are not told in errors
 	key := speedKey(h.speedTestTagOf(detour))
 	out.UploadSpeed, out.UploadTesting, out.UploadQueued, out.UploadSpeedCached = speedInfo(upload, key)
 	out.DownloadSpeed, out.DownloadTesting, out.DownloadQueued, out.DownloadSpeedCached = speedInfo(download, key)

@@ -15,6 +15,35 @@ import (
 // that was not given (or was wrong).
 var ErrNeedPassword = errors.New("the content is locked: enter its password")
 
+// ErrProtected refuses to hand out the plain config of an encrypted profile.
+var ErrProtected = errors.New("this profile is encrypted: its config cannot be shown")
+
+// Protected reports whether content is an encrypted config, also inside an encodify text.
+func Protected(ctx context.Context, content []byte) bool {
+	u, err := decodeStored(ctx, content)
+	return err == nil && confenc.Detect(u.Stored) != confenc.None
+}
+
+// refuseProtected is the gate of every function that gives out a config as text: an encrypted
+// profile runs, but what it hides is never written or returned. A chain hop from an encrypted
+// profile puts its secrets in the built config, so that is refused too (opt; nil when nothing is
+// built).
+func refuseProtected(ctx context.Context, input *ReadOptions, opt *HiddifyOptions) error {
+	if input.Options == nil {
+		content, err := ReadContent(ctx, input)
+		if err != nil {
+			return err
+		}
+		if Protected(ctx, content) {
+			return ErrProtected
+		}
+	}
+	if opt != nil && ChainProfileProtected(ctx, opt) {
+		return ErrProtected
+	}
+	return nil
+}
+
 type secretsKey struct{}
 
 // Secrets open an encodify text: the HWID first, then a password.
@@ -48,6 +77,20 @@ type Unprotected struct {
 // password of ctx) and opens config encryption with the app key. Content
 // that is neither comes back as it is.
 func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
+	u, err := decodeStored(ctx, content)
+	if err != nil || confenc.Detect(u.Stored) == confenc.None {
+		return u, err
+	}
+	opened, err := confenc.Open(u.Stored, "")
+	if err != nil {
+		return nil, err
+	}
+	u.Content, u.Protection, u.Opened = opened.Content, opened.Protection, opened
+	return u, nil
+}
+
+// decodeStored is the first half of Unprotect: encodify is decoded, config encryption stays.
+func decodeStored(ctx context.Context, content []byte) (*Unprotected, error) {
 	u := &Unprotected{Stored: content, Content: content}
 	if looksEncodified(content) {
 		s := secretsOf(ctx)
@@ -63,14 +106,6 @@ func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 			}
 		}
 	}
-	if confenc.Detect(u.Stored) == confenc.None {
-		return u, nil
-	}
-	opened, err := confenc.Open(u.Stored, "")
-	if err != nil {
-		return nil, err
-	}
-	u.Content, u.Protection, u.Opened = opened.Content, opened.Protection, opened
 	return u, nil
 }
 

@@ -7,6 +7,12 @@ Changelog
 
 Fixed
 ~~~~~
+- An encrypted profile no longer gives its plain config to `HiddifyCli parse` and
+  `build`, to an unlock without a password, or to a user who adds a key of their own
+  to a config with encrypted fields. `HiddifyCli run` no longer saves it in
+  `current-config.json`.
+- The servers of a running encrypted profile are hidden in the web API's logs and
+  proxies, in `cache.db`, in errors, and after a hot reload that failed.
 - The app private key is embedded scrambled: a text search of the core library
   (`strings`) no longer finds it.
 - MasterDNS through the smart pool is many times faster on a resolver with latency:

@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"github.com/hiddify/hiddify-core/v2/config"
+	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/log"
 )
 
@@ -9,6 +10,7 @@ import (
 // as UNEXPECTED_ERROR (StopAndAlert), then as state, and a listener took the first, so every
 // failed start read as an unexpected error, whatever its kind.
 func errorWrapper(state MessageType, err error) (*CoreInfoResponse, error) {
+	err = redact.Error(err)
 	Log(LogLevel_FATAL, LogType_CORE, err.Error())
 	return StopAndAlert(state, err.Error()), err
 }

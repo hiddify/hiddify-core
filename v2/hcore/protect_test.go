@@ -1,0 +1,143 @@
+package hcore
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/hiddify/hiddify-core/v2/confenc"
+	"github.com/hiddify/hiddify-core/v2/config"
+	"github.com/sagernet/sing-box/experimental/libbox"
+	"github.com/sagernet/sing-box/hiddify/redact"
+	"github.com/stretchr/testify/require"
+)
+
+const hiddenProfile = `{"outbounds":[{"type":"socks","tag":"a","server":"hidden.example","server_port":1080}]}`
+
+func encryptedProfiles(t *testing.T, password string) map[string]string {
+	t.Helper()
+	private, public, err := confenc.GenerateKeyPair()
+	require.NoError(t, err)
+	t.Cleanup(confenc.SetPrivateKeyForTest(private, public))
+	full, err := confenc.EncryptFull([]byte(hiddenProfile), confenc.Options{Password: password})
+	require.NoError(t, err)
+	fields, err := confenc.EncryptFields([]byte(hiddenProfile), confenc.Options{Password: password})
+	require.NoError(t, err)
+	return map[string]string{"full": full, "fields": string(fields)}
+}
+
+// Unlock with no password opened the profile with the app key, and gave out and saved its plain config.
+func TestUnlockTakesTheProvidersPassword(t *testing.T) {
+	previous := static.HiddifyOptions
+	t.Cleanup(func() { static.HiddifyOptions = previous })
+	static.HiddifyOptions = config.DefaultHiddifyOptions()
+	ctx := libbox.BaseContext(nil)
+	for _, provider := range []string{"", "provider"} {
+		for name, profile := range encryptedProfiles(t, provider) {
+			path := filepath.Join(t.TempDir(), "profile.json")
+			for _, password := range []string{"", "wrong"} {
+				response, err := Parse(ctx, &ParseRequest{Content: profile, ConfigPath: path, Unlock: true, Password: password})
+				require.ErrorIs(t, err, confenc.ErrWrongPassword, name)
+				require.True(t, response.NeedPassword, name)
+				require.Empty(t, response.Content, name)
+				require.NoFileExists(t, path, name)
+			}
+			response, err := Parse(ctx, &ParseRequest{Content: profile, ConfigPath: path})
+			require.NoError(t, err, name)
+			require.NotContains(t, response.Content, "hidden.example", name)
+			stored, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.NotContains(t, string(stored), "hidden.example", name)
+
+			if provider == "" {
+				continue
+			}
+			response, err = Parse(ctx, &ParseRequest{Content: profile, Unlock: true, Password: provider})
+			require.NoError(t, err, name)
+			require.Contains(t, response.Content, "hidden.example", name)
+		}
+	}
+}
+
+// The standalone mode (`HiddifyCli run`) starts an already built config, which was taken for a plain
+// profile: current-config.json and the last start request held it.
+func TestStandaloneKeepsAnEncryptedProfileProtected(t *testing.T) {
+	previous := static.HiddifyOptions
+	t.Cleanup(func() {
+		static.HiddifyOptions = previous
+		redact.Set(nil)
+	})
+	ctx := libbox.BaseContext(nil)
+	profiles := encryptedProfiles(t, "")
+	profiles["plain"] = hiddenProfile
+	for name, profile := range profiles {
+		dir := t.TempDir()
+		source := filepath.Join(dir, "profile")
+		require.NoError(t, os.WriteFile(source, []byte(profile), 0o600))
+		built, err := readAndBuildConfig(ctx, "", source, nil)
+		require.NoError(t, err, name)
+		require.Equal(t, name != "plain", built.Protected, name)
+
+		static.HiddifyOptions = built.HiddifyHiddifyOptions
+		request := &StartRequest{ConfigContent: built.Config, EnableRawConfig: true}
+		start := ctx
+		if built.Protected {
+			start = withProtectedSource(ctx)
+		}
+		options, err := buildConfigToRun(start, request)
+		require.NoError(t, err, name)
+		saved := filepath.Join(dir, "current-config.json")
+		require.NoError(t, os.WriteFile(saved, []byte("older"), 0o600))
+		saveCurrentConfig(ctx, saved, *options)
+		if name == "plain" {
+			require.FileExists(t, saved)
+			require.NotEmpty(t, lastStartContent(request))
+			continue
+		}
+		require.NoFileExists(t, saved, name)
+		require.Empty(t, lastStartContent(request), name)
+		require.Equal(t, "dial ***", redact.String("dial hidden.example"), name)
+		_, err = BuildConfigJson(start, request)
+		require.ErrorIs(t, err, config.ErrProtected, name)
+	}
+}
+
+// A hot reload to a plain profile that failed stopped hiding the values of the encrypted one, which
+// went on running.
+func TestAFailedHotReloadKeepsTheRunningProfileHidden(t *testing.T) {
+	t.Cleanup(func() { redact.Set(nil) })
+	profiles := encryptedProfiles(t, "")
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "data"), 0o755))
+	require.NoError(t, Setup(&SetupRequest{BasePath: dir, WorkingDir: dir, TempDir: dir, Mode: SetupMode_OLD}, nil))
+	_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: hotReloadSettings(t, freeTCPPort(t), "warn")}, false)
+	require.NoError(t, err)
+	t.Cleanup(func() { Stop() })
+	_, err = StartService(static.BaseContext, &StartRequest{ConfigContent: profiles["fields"]})
+	require.NoError(t, err)
+	require.Equal(t, "***", redact.String("hidden.example"))
+
+	plain := &StartRequest{ConfigContent: profile(socks("proxy-a", 1080))}
+	cancelled, cancel := context.WithCancel(static.BaseContext)
+	cancel()
+	static.lock.Lock()
+	_, err = reloadRunning(cancelled, plain)
+	static.lock.Unlock()
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, "***", redact.String("hidden.example"))
+
+	_, err = Stop()
+	require.NoError(t, err)
+	_, err = StartService(static.BaseContext, plain)
+	require.NoError(t, err)
+	require.False(t, redact.Active(), "the plain profile runs now")
+}
+
+func TestAnErrorOfAnEncryptedProfileHidesItsValues(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	profile := encryptedProfiles(t, "")["full"]
+	err := protectedConfigError(ctx, &StartRequest{ConfigContent: profile}, errors.New("bad server hidden.example"))
+	require.EqualError(t, err, "bad server ***")
+}

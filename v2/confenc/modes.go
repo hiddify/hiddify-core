@@ -65,6 +65,22 @@ func OpenEnvelope(content []byte, secrets ...string) ([]byte, int, error) {
 	return nil, -1, err
 }
 
+// IsSubscriptionLink reports whether content is one http(s) link.
+func IsSubscriptionLink(content []byte) bool {
+	s := strings.TrimSpace(string(content))
+	return !strings.ContainsAny(s, " \n") && (strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://"))
+}
+
+// HideLink is what may be shown of an opened envelope: a subscription link that was shared
+// encrypted stays so, encrypted for the app key; anything else comes back as it is.
+func HideLink(opened []byte) ([]byte, error) {
+	if !IsSubscriptionLink(opened) {
+		return opened, nil
+	}
+	sealed, err := EncryptFull(opened, Options{})
+	return []byte(sealed), err
+}
+
 // fullLine returns the "henc://" line of content. Comment lines (for
 // example "#profile-title: ...") may stand before it.
 func fullLine(content []byte) (string, bool) {
@@ -384,14 +400,33 @@ func Open(content []byte, password string) (*Opened, error) {
 	return &Opened{Content: content, Protection: None}, nil
 }
 
-// Reseal encrypts a normalized sing-box JSON config again with the keys the
+// Reveal turns an encrypted config back into a plain one for the user, which takes its decryption
+// password: the app key, which Open uses when there is none, only runs it.
+func Reveal(content []byte, password string) (*Opened, error) {
+	if password == "" {
+		return nil, ErrWrongPassword
+	}
+	return Open(content, password)
+}
+
+// Reseal encrypts a normalized sing-box JSON config again with the key the
 // config arrived with: the sensitive fields plus every field name that
 // arrived encrypted. Only for Fields protection.
+//
+// A config that lists several keys gets a new one, that only the app opens: a user can add a key of
+// their own to the list, and values sealed with it would be theirs to read.
 func (o *Opened) Reseal(normalized []byte) ([]byte, error) {
 	if o.fields == nil || len(o.fields.keys) == 0 {
 		return nil, errors.New("confenc: nothing to reseal")
 	}
-	return encryptFieldsWithKey(normalized, o.fields.keys[0], o.fields.headers, o.fields.names)
+	if len(o.fields.headers) == 1 {
+		return encryptFieldsWithKey(normalized, o.fields.keys[0], o.fields.headers, o.fields.names)
+	}
+	k, err := secret.NewKey("", "")
+	if err != nil {
+		return nil, err
+	}
+	return encryptFieldsWithKey(normalized, k.Content(), []string{k.Header()}, o.fields.names)
 }
 
 // HasPasswordSlot reports whether protected content can be revealed with a password.

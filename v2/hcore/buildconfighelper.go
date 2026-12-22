@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/hiddify/hiddify-core/v2/confenc"
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/db"
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
@@ -16,6 +15,9 @@ import (
 
 func BuildConfigJson(ctx context.Context, in *StartRequest) (string, error) {
 	Log(LogLevel_DEBUG, LogType_CORE, "Stating Service ")
+	if isProtectedContent(ctx, in) || config.ChainProfileProtected(ctx, static.HiddifyOptions) {
+		return "", config.ErrProtected
+	}
 
 	parsedContent, err := BuildConfig(ctx, in)
 	if err != nil {
@@ -126,14 +128,6 @@ func GenerateConfig(ctx context.Context, in *GenerateConfigRequest) (response *G
 	})
 	if static.HiddifyOptions == nil {
 		static.HiddifyOptions = config.DefaultHiddifyOptions()
-	}
-	if content, err := config.ReadContent(ctx, &config.ReadOptions{Path: in.Path}); err == nil && confenc.Detect(content) != confenc.None {
-		// an encrypted profile runs, but its built config, which holds every secret, is never handed out
-		return nil, errEncryptedConfig
-	}
-	if config.ChainProfileProtected(ctx, static.HiddifyOptions) {
-		// the chain hop takes its proxies from an encrypted profile: the built config holds them
-		return nil, errEncryptedConfig
 	}
 	config, err := config.ParseBuildConfigBytes(ctx, static.HiddifyOptions, &config.ReadOptions{Path: in.Path})
 	if err != nil {

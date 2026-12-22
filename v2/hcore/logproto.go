@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hiddify/hiddify-core/v2/db"
+	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/log"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -69,7 +70,7 @@ func publishLog(level LogLevel, typ LogType, message string) {
 		Level:   level,
 		Type:    typ,
 		Time:    timestamppb.New(time.Now()),
-		Message: redactProtected(message),
+		Message: redact.String(message),
 	})
 }
 
