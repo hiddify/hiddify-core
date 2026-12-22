@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	sync "sync"
 	"time"
@@ -15,6 +16,8 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	sdns "github.com/sagernet/sing-box/dns"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common"
+	"github.com/sagernet/sing/common/byteformats"
 	"github.com/sagernet/sing/common/json/badoption"
 )
 
@@ -491,13 +494,25 @@ func setProcs(options *option.Options) {
 	}
 }
 
+// maxLogSize is the most the core's log files take on the device together: sing-box gives every run
+// a file of its own and keeps the last keptLogs of them zipped, for a diagnostics report.
+const (
+	maxLogSize = 10_000_000
+	keptLogs   = 3
+)
+
 func setLog(options *option.Options, opt *HiddifyOptions) {
+	maxSize := new(byteformats.MemoryBytes)
+	common.Must(maxSize.UnmarshalJSON([]byte(strconv.Itoa(maxLogSize))))
 	options.Log = &option.LogOptions{
 		Level:        opt.LogLevel,
 		Output:       opt.LogFile,
 		Disabled:     false,
 		Timestamp:    false,
 		DisableColor: true,
+
+		OutputMaxSize: maxSize,
+		OutputKeep:    keptLogs,
 	}
 }
 

@@ -13,8 +13,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age"
+	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/byteformats"
 	"github.com/stretchr/testify/require"
 )
 
@@ -223,45 +227,58 @@ func TestReportNamesCountUpAndTheCopyKeepsItsNumber(t *testing.T) {
 	require.Equal(t, "hiddify-003.zip", reportName(working, "stamp", false, false))
 }
 
-func numberedLines(count int) string {
-	var b strings.Builder
-	for i := 1; i <= count; i++ {
-		fmt.Fprintf(&b, "line %d\n", i)
-	}
-	return b.String()
-}
-
-func TestReportHoldsTheLastLinesOfALog(t *testing.T) {
+func TestReportHoldsTheEndOfALogAndTheBeginningOfACrash(t *testing.T) {
 	directory := t.TempDir()
-	copied := func(name, content string, maxSize int64) string {
+	copied := func(name, content string) string {
 		source, destination := filepath.Join(directory, name), filepath.Join(directory, "out", name)
 		writeTestFile(t, source, content)
-		copyLogTail(source, destination, maxSize)
+		copyFile(source, destination, 10)
 		result, err := os.ReadFile(destination)
 		require.NoError(t, err)
 		return string(result)
 	}
-	last := strings.TrimPrefix(numberedLines(5000), numberedLines(1000))
+	require.Equal(t, "0123456789", copied("box.log", "0123456789"))
+	require.Equal(t, "... the last 10 bytes of 13 ...\n3456789end", copied("box.log", "0123456789end"))
+	for _, name := range []string{"crash_reports/2026-10-30T10-00-00/go.log", "data/stderrGRPC_NORMAL.log", "stderr.log"} {
+		require.Equal(t, "panic: boo\n... the first 10 bytes of 16 ...\n", copied(name, "panic: boom\nmore"), name)
+	}
+}
 
-	require.Equal(t, numberedLines(4000), copied("box.log", numberedLines(4000), maxDiagnosticsFileSize), "a short log is whole")
-	header, rest, _ := strings.Cut(copied("box.log", numberedLines(5000), maxDiagnosticsFileSize), "\n")
-	require.Contains(t, header, "... the last ")
-	require.Equal(t, last, rest)
-	_, rest, _ = strings.Cut(copied("box.log", strings.TrimSuffix(numberedLines(5000), "\n"), maxDiagnosticsFileSize), "\n")
-	require.Equal(t, strings.TrimSuffix(last, "\n"), rest, "the last line is not written whole yet")
+// The core rotates its log (config.setLog): the run that crashed is in a zip once the next starts.
+func TestReportHoldsTheLogsOfEarlierRuns(t *testing.T) {
+	working, temp := t.TempDir(), t.TempDir()
+	path := filepath.Join(working, "data", "box.log")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	options := option.LogOptions{Output: path, OutputMaxSize: new(byteformats.MemoryBytes)}
+	require.NoError(t, options.OutputMaxSize.UnmarshalJSON([]byte(`"10MB"`)))
+	for run := range 3 {
+		factory, err := log.New(log.Options{Context: t.Context(), Options: options})
+		require.NoError(t, err)
+		require.NoError(t, factory.Start())
+		factory.Logger().Info("run ", run, " reached 5.6.7.8")
+		require.NoError(t, factory.Close())
+	}
+	require.Eventually(t, func() bool {
+		zips, _ := filepath.Glob(filepath.Join(working, "data", "box-*.zip"))
+		return len(zips) == 2
+	}, 5*time.Second, 10*time.Millisecond)
 
-	// cut by size, it begins at a whole line
-	_, rest, _ = strings.Cut(copied("box.log", numberedLines(5000), 25), "\n")
-	require.Equal(t, "line 4999\nline 5000\n", rest)
-
-	// the cause of a crash is at its beginning, before thousands of lines of goroutines
-	crash := copied("go.log", "a warning\npanic: boom\n\ngoroutine 1 [running]:\n"+numberedLines(5000), maxDiagnosticsFileSize)
-	require.True(t, strings.HasPrefix(crash, "panic: boom\n\ngoroutine 1 [running]:\nline 1\n"), crash[:80])
-	require.True(t, strings.HasSuffix(crash, last))
-	require.Less(t, strings.Count(crash, "\n"), maxDiagnosticsLogLines+crashStartLines+3)
-
-	// not a log: a memory profile cut at a line would not open
-	require.Equal(t, numberedLines(5000), copied("heap.pb", numberedLines(5000), maxDiagnosticsFileSize))
+	report, _, err := exportDiagnostics(working, temp, &ExportDiagnosticsRequest{})
+	require.NoError(t, err)
+	content, err := os.ReadFile(report)
+	require.NoError(t, err)
+	var runs []string
+	files := zipFiles(t, content)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if strings.HasPrefix(name, "sensitive/logs/box") {
+			runs = append(runs, string(files[name]))
+			require.NotContains(t, string(files[name]), "5.6.7.8", "scrubbed like every log")
+		}
+	}
+	require.Len(t, runs, 3)
+	require.Contains(t, runs[0], "run 0")
+	require.Contains(t, runs[1], "run 1")
+	require.Contains(t, runs[2], "run 2", "box.log, the last run")
 }
 
 func TestReportStaysUnderItsSize(t *testing.T) {
@@ -286,4 +303,10 @@ func TestReportStaysUnderItsSize(t *testing.T) {
 	require.Equal(t, "hiddify-001.zip", filepath.Base(path), "one report takes one number")
 	entries, _ := os.ReadDir(temp)
 	require.Len(t, entries, 1)
+
+	path, _, err = exportDiagnostics(working, temp, &ExportDiagnosticsRequest{Inline: true})
+	require.NoError(t, err)
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.Less(t, info.Size(), int64(maxInlineDiagnosticsSize), "it goes inside another report")
 }
