@@ -1,7 +1,9 @@
 package config
 
 import (
+	"fmt"
 	"net/netip"
+	"sync"
 
 	"github.com/bepass-org/warp-plus/warp"
 	C "github.com/sagernet/sing-box/constant"
@@ -29,6 +31,25 @@ const (
 	wireGuardIPv6Overhead = 80 // IPv6 40, UDP 8, WireGuard 32
 	networkMTU            = 1500
 )
+
+// warpPicks holds the addresses picked for this process, by what each is for.
+var warpPicks sync.Map
+
+// pickWarpEndpoint is a random WARP address that stays the same for key while the process runs:
+// building the same settings again must give the same config, or a hot reload of an unchanged
+// profile rebuilds the tunnel.
+func pickWarpEndpoint(key string, v4, v6 bool) (netip.AddrPort, error) {
+	key = fmt.Sprint(key, v4, v6)
+	if picked, ok := warpPicks.Load(key); ok {
+		return picked.(netip.AddrPort), nil
+	}
+	endpoint, err := warp.RandomWarpEndpoint(v4, v6)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	picked, _ := warpPicks.LoadOrStore(key, endpoint)
+	return picked.(netip.AddrPort), nil
+}
 
 // wireGuardOverhead is what WireGuard adds to each packet sent to address.
 func wireGuardOverhead(address string) uint32 {
@@ -137,7 +158,7 @@ func warpBehindDetour(outbounds []option.Outbound, endpoints []option.Endpoint) 
 		if len(options.FallbackAddress) == 0 {
 			// an IPv4-only profile (auto4) falls back to another IPv4 address
 			ipv4Only := options.WARPConfig != nil && len(options.WARPConfig.Peers) > 0 && options.WARPConfig.Peers[0].Endpoint.V6 == ""
-			if fallback, err := warp.RandomWarpEndpoint(ipv4Only, !ipv4Only); err == nil {
+			if fallback, err := pickWarpEndpoint("fallback "+endpoint.Tag, ipv4Only, !ipv4Only); err == nil {
 				options.FallbackAddress = badoption.Listable[netip.Addr]{fallback.Addr()}
 			}
 		}
@@ -162,7 +183,7 @@ func fitWireGuardInWireGuard(endpoints []option.Endpoint) {
 		if (first != nil && first.warp) || IsChainExtraSecurityTag(exit.tag) {
 			for _, address := range exit.address {
 				if addr, err := netip.ParseAddr(*address); err == nil && isWarpIPv6(addr.Unmap()) {
-					if endpoint, err := warp.RandomWarpEndpoint(true, false); err == nil {
+					if endpoint, err := pickWarpEndpoint("exit "+exit.tag, true, false); err == nil {
 						*address = endpoint.Addr().String()
 						if exit.fallback != nil && len(exit.address) == 1 {
 							*exit.fallback = append(*exit.fallback, addr.Unmap())

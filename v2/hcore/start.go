@@ -244,6 +244,8 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 	if err := contextErr(ctx); err != nil {
 		return cancelledStart(err)
 	}
+	// what was asked for, before the engine or the auto-redirect fallback changes it
+	key := runningConfigKey(ctx, options, delegatedProxy)
 	currentBuildConfigPath := filepath.Join(sWorkingPath, "data/current-config.json")
 	Log(LogLevel_DEBUG, LogType_CORE, "Saving config to ", currentBuildConfigPath)
 
@@ -326,6 +328,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 		return cancelledStart(err)
 	}
 	static.startedService.Store(instance)
+	appliedConfig = key
 	beat() // the heartbeat of this run starts with it (heartbeat.go)
 	engineApplied(true)
 	rememberProxyDetails(options)

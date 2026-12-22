@@ -5,6 +5,15 @@ Changelog
 (unreleased)
 ------------
 
+Fixed
+~~~~~
+- A hot reload that builds the config the core already runs changes nothing:
+  no `HOT_RELOADING` status, and no new WARP address behind a detour
+  (hiddify-app#3010).
+- The macOS Network Extension's control port serves `HiddifyAdminBG.Reload`, so
+  a changed profile no longer restarts its tunnel. The app must save the new
+  config in the VPN profile after it.
+
 New
 ~~~
 - `default-outbound`: `direct` sends the traffic no routing rule matches out
