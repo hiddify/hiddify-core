@@ -101,7 +101,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	}
 	staticIPs := make(map[string][]string)
 	// staticIPs["api.cloudflareclient.com"] = []string{"104.16.192.82", "2606:4700::6810:1854", getRandomWarpIP()}
-	// setNTP(&options)
+	setNTP(&options, hopts)
 	if err := setOutbounds(ctx, &options, input, hopts, &staticIPs); err != nil {
 		return nil, err
 	}
@@ -140,14 +140,20 @@ func dialDetour(tag string) string {
 	return tag
 }
 
-func setNTP(options *option.Options) {
+// setNTP corrects a wrong device clock, which Shadowsocks 2022 and VMess servers refuse.
+// In the background: an unreachable time server held up every start by 30 seconds. The
+// core dials the servers directly, and keeps the correction in the cache file for the next start.
+func setNTP(options *option.Options, hopt *HiddifyOptions) {
+	if !hopt.EnableNTP {
+		return
+	}
 	options.NTP = &option.NTPOptions{
 		Enabled:       true,
+		Background:    true,
 		ServerOptions: option.ServerOptions{ServerPort: 123, Server: "time.apple.com"},
-		Interval:      badoption.Duration(12 * time.Hour),
-		DialerOptions: option.DialerOptions{
-			Detour: dialDetour(OutboundDirectTag),
-		},
+		// the address of time.cloudflare.com needs no DNS
+		FallbackServers: []string{"time.cloudflare.com", "162.159.200.1", "ntp.aliyun.com"},
+		Interval:        badoption.Duration(12 * time.Hour),
 	}
 }
 
@@ -971,56 +977,6 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	// 	}
 	// 	dnsRules = append(dnsRules, dnsRule)
 	// }
-	forceDirectRoute := make([]string, 0)
-	if options.NTP != nil && options.NTP.Enabled {
-		forceDirectRoute = append(forceDirectRoute, options.NTP.Server)
-	}
-
-	// parsedURL, err := url.Parse(opt.ConnectionTestUrl)
-	// if err == nil {
-	// 	dnsRules = append(dnsRules, option.DefaultDNSRule{
-	// 		Domain:       []string{parsedURL.Host},
-	// 		Server:       DNSRemoteTag,
-	// 		RewriteTTL:   &dnsCPttl,
-	// 		DisableCache: false,
-	// 	})
-	// }
-
-	if len(forceDirectRoute) > 0 {
-
-		dnsRules = append(dnsRules, option.DefaultDNSRule{
-			RawDefaultDNSRule: option.RawDefaultDNSRule{
-				Domain: forceDirectRoute,
-			},
-			DNSRuleAction: option.DNSRuleAction{
-				Action: C.RuleActionTypeRoute,
-				RouteOptions: option.DNSRouteActionOptions{
-					Server: DNSMultiDirectTag,
-					AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
-						Strategy:       clientDNSStrategy(hopt.DirectDnsDomainStrategy, hopt.IPv6Mode),
-						IPv6ByOutbound: ipv6ByOutbound(hopt, OutboundDirectTag),
-						RewriteTTL:     &DEFAULT_DNS_TTL,
-						DisableCache:   false,
-						BypassIfFailed: false,
-					},
-				},
-			},
-		})
-		routeRules = append(routeRules, option.Rule{
-			Type: C.RuleTypeDefault,
-			DefaultOptions: option.DefaultRule{
-				RawDefaultRule: option.RawDefaultRule{
-					Domain: forceDirectRoute,
-				},
-				RuleAction: option.RuleAction{
-					Action: C.RuleActionTypeRoute,
-					RouteOptions: option.RouteActionOptions{
-						Outbound: OutboundDirectTag,
-					},
-				},
-			},
-		})
-	}
 	rejectRCode := (option.DNSRCode(sdns.RcodeRefused))
 	rejectDnsAction := option.DNSRuleAction{
 		Action: C.RuleActionTypePredefined,

@@ -7,6 +7,10 @@ Changelog
 
 New
 ~~~
+- A wrong device clock is corrected from a time server (`enable-ntp`, on by
+  default): after the start, so an unreachable server does not hold it up. The
+  correction is remembered for the next start. Shadowsocks 2022 and VMess
+  servers refuse a clock that is off (hiddify-app#3013).
 - `default-outbound`: `direct` sends the traffic no routing rule matches out
   directly, so only the rules' traffic (e.g. a few apps by process name) uses
   the proxy; `proxy` (the default) keeps the old behaviour (hiddify-app#2979).
@@ -230,6 +234,10 @@ New
 
 Fix
 ~~~
+- ShadowTLS outbounds that only carry another proxy (Shadowsocks over ShadowTLS,
+  also from Clash's `shadow-tls` plugin) are hidden: they were listed as proxies
+  of their own, always failed their test, and `balance`, `lowest` and keep top
+  used them (seen in hiddify-app#3013).
 - iOS: a stopped tunnel that had seen memory pressure was reported as "ran out
   of memory" at the next start: `Close` now removes the OOM recorder's draft
   (hiddify-app#3008).
