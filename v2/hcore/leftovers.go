@@ -18,7 +18,8 @@ import (
 // A core that is killed (SIGKILL, a crash, a power cut) cannot undo what it changed in the host:
 //   - the system proxy it set keeps pointing at a closed port;
 //   - on Linux, the policy rules and the nftables table of its TUN (auto_route, auto_redirect) keep
-//     sending the host's traffic to a TUN and a listener that are gone.
+//     sending the host's traffic to a TUN and a listener that are gone;
+//   - on Windows, IPv4 forwarding the user let it turn off stays off (egress_forwarding.go).
 //
 // Either way the host has no network until the core starts again. So while such a change is on, a
 // marker in the core's working dir records it, and a core that starts in the same dir and finds a
@@ -174,6 +175,7 @@ func cleanupLeftovers() {
 // CleanupLeftovers undoes what a core killed earlier in workingDir left in the host. A service
 // calls it as it starts, before any core runs: its engine starts only when the app connects.
 func CleanupLeftovers(workingDir string, logf func(level LogLevel, message string)) {
+	cleanupForwarding(workingDir, logf)
 	if path := leftoverPath(workingDir, "tun.on"); path != "" {
 		if content, err := os.ReadFile(path); err == nil {
 			var tuns []tunLeftover

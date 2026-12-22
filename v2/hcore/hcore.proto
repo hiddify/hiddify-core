@@ -48,6 +48,10 @@ enum MessageType {
   // HotReload could not apply the config (e.g. the TUN inbound changed); the running core is
   // unchanged, restart it to apply the config
   HOT_RELOAD_FAILED = 15;
+  // With NO_AVAILABLE_PROXIES, on Windows in VPN mode: IPv4 forwarding is on for the network adapter
+  // the core's connections leave by (its name is the message), so Windows sends them back into the
+  // VPN. DisableEgressForwarding turns it off.
+  EGRESS_FORWARDING_ON = 16;
 }
 
 message CoreInfoResponse {

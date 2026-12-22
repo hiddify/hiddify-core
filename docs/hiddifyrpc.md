@@ -2283,6 +2283,7 @@ Why a download got no answer from the server, for the app to tell the user what 
 | ERROR_READING_CONFIG | 13 |  |
 | ERROR_EXTENSION | 14 |  |
 | HOT_RELOAD_FAILED | 15 | HotReload could not apply the config (e.g. the TUN inbound changed); the running core is unchanged, restart it to apply the config |
+| EGRESS_FORWARDING_ON | 16 | With NO_AVAILABLE_PROXIES, on Windows in VPN mode: IPv4 forwarding is on for the network adapter the core&#39;s connections leave by (its name is the message), so Windows sends them back into the VPN. DisableEgressForwarding turns it off. |
 
 
 
@@ -2483,6 +2484,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | AppControlReply | [AppControlResponse](#hcore-AppControlResponse) | [.hcommon.Empty](#hcommon-Empty) |  |
 | AppControl | [AppControlRequest](#hcore-AppControlRequest) | [AppControlResponse](#hcore-AppControlResponse) |  |
 | GetCoreVersion | [.hcommon.Empty](#hcommon-Empty) | [CoreVersionResponse](#hcore-CoreVersionResponse) | The version and the commit this core was built from, for the app&#39;s About page and reports. |
+| DisableEgressForwarding | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Turns IPv4 forwarding off on the adapter EGRESS_FORWARDING_ON named, until the core stops, then tests the proxies again. It ends a mobile hotspot or a shared connection on that adapter, so the app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is a response with code FAILED, not a gRPC error. |
 
  
 

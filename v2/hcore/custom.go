@@ -29,6 +29,7 @@ func StopAndAlert(msgType MessageType, message string) *CoreInfoResponse {
 	// router mode's forwarding goes back, as after a stop: a start that failed or panicked after
 	// prepareRouterHost left the host forwarding with no router running (a no-op when unchanged)
 	restoreRouterHost()
+	restoreEgressForwarding()
 	response := SetCoreStatus(CoreStates_STOPPED, msgType, message)
 	tellCoreStopped(msgType, message)
 	return response

@@ -25,15 +25,15 @@ func SetCoreStatus(state CoreStates, msgType MessageType, message string) *CoreI
 	return setCoreStatusLocked(state, msgType, message)
 }
 
-// setCoreStatusIf changes the state only while it is one of from and is not state already, and
-// reports whether it did.
+// setCoreStatusIf changes the state only while it is one of from and is not state already, for
+// the same reason, and reports whether it did.
 func setCoreStatusIf(from []CoreStates, state CoreStates, msgType MessageType, message string) (*CoreInfoResponse, bool) {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 	if !slices.Contains(from, currentCoreState()) {
 		return nil, false
 	}
-	if currentCoreState() == state && msgType == MessageType_EMPTY {
+	if last := currentCoreInfo(); last.CoreState == state && last.MessageType == msgType && last.Message == message {
 		// nothing changed: listeners are told of changes only
 		return nil, false
 	}

@@ -27,6 +27,11 @@ Fixed
 
 New
 ~~~
+- Windows VPN mode: when no proxy answers and IPv4 forwarding is on for the
+  adapter the core's connections leave by, `NO_AVAILABLE_PROXIES` says so
+  (`EGRESS_FORWARDING_ON`, with the adapter's name). `DisableEgressForwarding`
+  turns it off until the core stops; a killed core's is put back at the next
+  start (hiddify-app#3015).
 - The service check asks Discord too: whether its API answers through the proxy
   (voice calls, over UDP, are not checked) (#269).
 - A wrong device clock is corrected from a time server (`enable-ntp`, on by

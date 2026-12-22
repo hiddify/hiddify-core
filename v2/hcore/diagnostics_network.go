@@ -100,7 +100,8 @@ func (w *egressRoutingWatch) check(iface *control.Interface) {
 // watchEgressRouting starts the watch for a running box whose TUN takes the default route, the
 // only case where the switches matter: without it the core's dials have no tunnel to loop into.
 func watchEgressRouting(running *box.Box, options *option.Options) {
-	if running == nil || !routesThroughTun(options) {
+	egressThroughTun.Store(routesThroughTun(options))
+	if running == nil || !egressThroughTun.Load() {
 		return
 	}
 	monitor := running.Network().InterfaceMonitor()

@@ -20,54 +20,55 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Core_Start_FullMethodName                 = "/hcore.Core/Start"
-	Core_CoreInfoListener_FullMethodName      = "/hcore.Core/CoreInfoListener"
-	Core_OutboundsInfo_FullMethodName         = "/hcore.Core/OutboundsInfo"
-	Core_MainOutboundsInfo_FullMethodName     = "/hcore.Core/MainOutboundsInfo"
-	Core_GetSystemInfo_FullMethodName         = "/hcore.Core/GetSystemInfo"
-	Core_GetSystemInfoStream_FullMethodName   = "/hcore.Core/GetSystemInfoStream"
-	Core_Setup_FullMethodName                 = "/hcore.Core/Setup"
-	Core_Parse_FullMethodName                 = "/hcore.Core/Parse"
-	Core_ChangeHiddifySettings_FullMethodName = "/hcore.Core/ChangeHiddifySettings"
-	Core_StartService_FullMethodName          = "/hcore.Core/StartService"
-	Core_Stop_FullMethodName                  = "/hcore.Core/Stop"
-	Core_Restart_FullMethodName               = "/hcore.Core/Restart"
-	Core_HotReload_FullMethodName             = "/hcore.Core/HotReload"
-	Core_SelectOutbound_FullMethodName        = "/hcore.Core/SelectOutbound"
-	Core_UrlTest_FullMethodName               = "/hcore.Core/UrlTest"
-	Core_UrlTestActive_FullMethodName         = "/hcore.Core/UrlTestActive"
-	Core_UploadTest_FullMethodName            = "/hcore.Core/UploadTest"
-	Core_DownloadTest_FullMethodName          = "/hcore.Core/DownloadTest"
-	Core_ClearSpeedTests_FullMethodName       = "/hcore.Core/ClearSpeedTests"
-	Core_GenerateWarpConfig_FullMethodName    = "/hcore.Core/GenerateWarpConfig"
-	Core_GetSystemProxyStatus_FullMethodName  = "/hcore.Core/GetSystemProxyStatus"
-	Core_SetSystemProxyEnabled_FullMethodName = "/hcore.Core/SetSystemProxyEnabled"
-	Core_LogListener_FullMethodName           = "/hcore.Core/LogListener"
-	Core_Close_FullMethodName                 = "/hcore.Core/Close"
-	Core_GetLANIP_FullMethodName              = "/hcore.Core/GetLANIP"
-	Core_IsAdmin_FullMethodName               = "/hcore.Core/IsAdmin"
-	Core_NeedAdminBgService_FullMethodName    = "/hcore.Core/NeedAdminBgService"
-	Core_EnsureAdminBgService_FullMethodName  = "/hcore.Core/EnsureAdminBgService"
-	Core_ListCrashReports_FullMethodName      = "/hcore.Core/ListCrashReports"
-	Core_ExportDiagnostics_FullMethodName     = "/hcore.Core/ExportDiagnostics"
-	Core_FetchUrl_FullMethodName              = "/hcore.Core/FetchUrl"
-	Core_DownloadFile_FullMethodName          = "/hcore.Core/DownloadFile"
-	Core_StartDeepSearch_FullMethodName       = "/hcore.Core/StartDeepSearch"
-	Core_CheckServices_FullMethodName         = "/hcore.Core/CheckServices"
-	Core_EncodifyEncode_FullMethodName        = "/hcore.Core/EncodifyEncode"
-	Core_EncodifyDecode_FullMethodName        = "/hcore.Core/EncodifyDecode"
-	Core_ConfigEncrypt_FullMethodName         = "/hcore.Core/ConfigEncrypt"
-	Core_ConfigInspect_FullMethodName         = "/hcore.Core/ConfigInspect"
-	Core_ClearUsedMarks_FullMethodName        = "/hcore.Core/ClearUsedMarks"
-	Core_NetworkCheck_FullMethodName          = "/hcore.Core/NetworkCheck"
-	Core_FilternetReport_FullMethodName       = "/hcore.Core/FilternetReport"
-	Core_ConnectionsListener_FullMethodName   = "/hcore.Core/ConnectionsListener"
-	Core_CloseConnection_FullMethodName       = "/hcore.Core/CloseConnection"
-	Core_TestRoute_FullMethodName             = "/hcore.Core/TestRoute"
-	Core_AppControlListener_FullMethodName    = "/hcore.Core/AppControlListener"
-	Core_AppControlReply_FullMethodName       = "/hcore.Core/AppControlReply"
-	Core_AppControl_FullMethodName            = "/hcore.Core/AppControl"
-	Core_GetCoreVersion_FullMethodName        = "/hcore.Core/GetCoreVersion"
+	Core_Start_FullMethodName                   = "/hcore.Core/Start"
+	Core_CoreInfoListener_FullMethodName        = "/hcore.Core/CoreInfoListener"
+	Core_OutboundsInfo_FullMethodName           = "/hcore.Core/OutboundsInfo"
+	Core_MainOutboundsInfo_FullMethodName       = "/hcore.Core/MainOutboundsInfo"
+	Core_GetSystemInfo_FullMethodName           = "/hcore.Core/GetSystemInfo"
+	Core_GetSystemInfoStream_FullMethodName     = "/hcore.Core/GetSystemInfoStream"
+	Core_Setup_FullMethodName                   = "/hcore.Core/Setup"
+	Core_Parse_FullMethodName                   = "/hcore.Core/Parse"
+	Core_ChangeHiddifySettings_FullMethodName   = "/hcore.Core/ChangeHiddifySettings"
+	Core_StartService_FullMethodName            = "/hcore.Core/StartService"
+	Core_Stop_FullMethodName                    = "/hcore.Core/Stop"
+	Core_Restart_FullMethodName                 = "/hcore.Core/Restart"
+	Core_HotReload_FullMethodName               = "/hcore.Core/HotReload"
+	Core_SelectOutbound_FullMethodName          = "/hcore.Core/SelectOutbound"
+	Core_UrlTest_FullMethodName                 = "/hcore.Core/UrlTest"
+	Core_UrlTestActive_FullMethodName           = "/hcore.Core/UrlTestActive"
+	Core_UploadTest_FullMethodName              = "/hcore.Core/UploadTest"
+	Core_DownloadTest_FullMethodName            = "/hcore.Core/DownloadTest"
+	Core_ClearSpeedTests_FullMethodName         = "/hcore.Core/ClearSpeedTests"
+	Core_GenerateWarpConfig_FullMethodName      = "/hcore.Core/GenerateWarpConfig"
+	Core_GetSystemProxyStatus_FullMethodName    = "/hcore.Core/GetSystemProxyStatus"
+	Core_SetSystemProxyEnabled_FullMethodName   = "/hcore.Core/SetSystemProxyEnabled"
+	Core_LogListener_FullMethodName             = "/hcore.Core/LogListener"
+	Core_Close_FullMethodName                   = "/hcore.Core/Close"
+	Core_GetLANIP_FullMethodName                = "/hcore.Core/GetLANIP"
+	Core_IsAdmin_FullMethodName                 = "/hcore.Core/IsAdmin"
+	Core_NeedAdminBgService_FullMethodName      = "/hcore.Core/NeedAdminBgService"
+	Core_EnsureAdminBgService_FullMethodName    = "/hcore.Core/EnsureAdminBgService"
+	Core_ListCrashReports_FullMethodName        = "/hcore.Core/ListCrashReports"
+	Core_ExportDiagnostics_FullMethodName       = "/hcore.Core/ExportDiagnostics"
+	Core_FetchUrl_FullMethodName                = "/hcore.Core/FetchUrl"
+	Core_DownloadFile_FullMethodName            = "/hcore.Core/DownloadFile"
+	Core_StartDeepSearch_FullMethodName         = "/hcore.Core/StartDeepSearch"
+	Core_CheckServices_FullMethodName           = "/hcore.Core/CheckServices"
+	Core_EncodifyEncode_FullMethodName          = "/hcore.Core/EncodifyEncode"
+	Core_EncodifyDecode_FullMethodName          = "/hcore.Core/EncodifyDecode"
+	Core_ConfigEncrypt_FullMethodName           = "/hcore.Core/ConfigEncrypt"
+	Core_ConfigInspect_FullMethodName           = "/hcore.Core/ConfigInspect"
+	Core_ClearUsedMarks_FullMethodName          = "/hcore.Core/ClearUsedMarks"
+	Core_NetworkCheck_FullMethodName            = "/hcore.Core/NetworkCheck"
+	Core_FilternetReport_FullMethodName         = "/hcore.Core/FilternetReport"
+	Core_ConnectionsListener_FullMethodName     = "/hcore.Core/ConnectionsListener"
+	Core_CloseConnection_FullMethodName         = "/hcore.Core/CloseConnection"
+	Core_TestRoute_FullMethodName               = "/hcore.Core/TestRoute"
+	Core_AppControlListener_FullMethodName      = "/hcore.Core/AppControlListener"
+	Core_AppControlReply_FullMethodName         = "/hcore.Core/AppControlReply"
+	Core_AppControl_FullMethodName              = "/hcore.Core/AppControl"
+	Core_GetCoreVersion_FullMethodName          = "/hcore.Core/GetCoreVersion"
+	Core_DisableEgressForwarding_FullMethodName = "/hcore.Core/DisableEgressForwarding"
 )
 
 // CoreClient is the client API for Core service.
@@ -189,6 +190,11 @@ type CoreClient interface {
 	AppControl(ctx context.Context, in *AppControlRequest, opts ...grpc.CallOption) (*AppControlResponse, error)
 	// The version and the commit this core was built from, for the app's About page and reports.
 	GetCoreVersion(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*CoreVersionResponse, error)
+	// Turns IPv4 forwarding off on the adapter EGRESS_FORWARDING_ON named, until the core stops, then
+	// tests the proxies again. It ends a mobile hotspot or a shared connection on that adapter, so the
+	// app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is
+	// a response with code FAILED, not a gRPC error.
+	DisableEgressForwarding(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error)
 }
 
 type coreClient struct {
@@ -787,6 +793,16 @@ func (c *coreClient) GetCoreVersion(ctx context.Context, in *hcommon.Empty, opts
 	return out, nil
 }
 
+func (c *coreClient) DisableEgressForwarding(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(hcommon.Response)
+	err := c.cc.Invoke(ctx, Core_DisableEgressForwarding_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -906,6 +922,11 @@ type CoreServer interface {
 	AppControl(context.Context, *AppControlRequest) (*AppControlResponse, error)
 	// The version and the commit this core was built from, for the app's About page and reports.
 	GetCoreVersion(context.Context, *hcommon.Empty) (*CoreVersionResponse, error)
+	// Turns IPv4 forwarding off on the adapter EGRESS_FORWARDING_ON named, until the core stops, then
+	// tests the proxies again. It ends a mobile hotspot or a shared connection on that adapter, so the
+	// app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is
+	// a response with code FAILED, not a gRPC error.
+	DisableEgressForwarding(context.Context, *hcommon.Empty) (*hcommon.Response, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -1059,6 +1080,9 @@ func (UnimplementedCoreServer) AppControl(context.Context, *AppControlRequest) (
 }
 func (UnimplementedCoreServer) GetCoreVersion(context.Context, *hcommon.Empty) (*CoreVersionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetCoreVersion not implemented")
+}
+func (UnimplementedCoreServer) DisableEgressForwarding(context.Context, *hcommon.Empty) (*hcommon.Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DisableEgressForwarding not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1861,6 +1885,24 @@ func _Core_GetCoreVersion_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_DisableEgressForwarding_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(hcommon.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).DisableEgressForwarding(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_DisableEgressForwarding_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).DisableEgressForwarding(ctx, req.(*hcommon.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2011,6 +2053,10 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCoreVersion",
 			Handler:    _Core_GetCoreVersion_Handler,
+		},
+		{
+			MethodName: "DisableEgressForwarding",
+			Handler:    _Core_DisableEgressForwarding_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

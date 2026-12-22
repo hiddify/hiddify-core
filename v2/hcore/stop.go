@@ -64,6 +64,7 @@ func stopLocked() (*CoreInfoResponse, error) {
 	watch.step("closing the service")
 	// router mode's forwarding goes back to what it was, once nothing routes through the TUN
 	restoreRouterHost()
+	restoreEgressForwarding()
 	if err != nil {
 		// The service is closed all the same, but what its box set in the host may not be undone:
 		// a system proxy it failed to disable kept pointing at its closed port, and the marker went

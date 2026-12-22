@@ -122,6 +122,11 @@ service Core {
   rpc AppControl (AppControlRequest) returns (AppControlResponse);
   // The version and the commit this core was built from, for the app's About page and reports.
   rpc GetCoreVersion (hcommon.Empty) returns (CoreVersionResponse);
+  // Turns IPv4 forwarding off on the adapter EGRESS_FORWARDING_ON named, until the core stops, then
+  // tests the proxies again. It ends a mobile hotspot or a shared connection on that adapter, so the
+  // app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is
+  // a response with code FAILED, not a gRPC error.
+  rpc DisableEgressForwarding (hcommon.Empty) returns (hcommon.Response);
 }
 
 

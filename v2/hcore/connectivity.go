@@ -97,7 +97,8 @@ func (h *HiddifyInstance) updateConnectivity(ctx context.Context) (CoreStates, b
 		return 0, false
 	}
 	state := keepTopConnectivity(h, probeConnectivity(h))
-	setCoreStatusIf(running, state, MessageType_EMPTY, "")
+	reason, message := connectivityReason(h, state)
+	setCoreStatusIf(running, state, reason, message)
 	return state, true
 }
 
