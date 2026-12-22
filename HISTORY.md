@@ -7,6 +7,10 @@ Changelog
 
 New
 ~~~
+- `network-bonding`: the TCP connections to the proxies are spread over all the
+  networks of the device (Wi-Fi, mobile data, Ethernet) at once, and a network
+  that does not reach a server is left out (hiddify-sing-box
+  `default_network_strategy: spread`). Off by default.
 - `default-outbound`: `direct` sends the traffic no routing rule matches out
   directly, so only the rules' traffic (e.g. a few apps by process name) uses
   the proxy; `proxy` (the default) keeps the old behaviour (hiddify-app#2979).

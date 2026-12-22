@@ -263,6 +263,10 @@ type RouteOptions struct {
 	// DNS: the system resolver asks for every app, so a DNS rule cannot tell the apps apart, and a
 	// poisoned direct answer would break the apps sent through the proxy. Not overridable.
 	DefaultOutbound string `json:"default-outbound,omitempty"`
+	// NetworkBonding uses all the networks of the device at once: each TCP connection to a proxy
+	// takes one of them, and one that fails is left out (see setNetworkBonding). Off by default, and
+	// not overridable: it spends mobile data while Wi-Fi is on, which only the user may choose.
+	NetworkBonding bool `json:"network-bonding,omitempty"`
 }
 
 type TLSTricks struct {

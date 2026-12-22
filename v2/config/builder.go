@@ -1210,6 +1210,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		// },
 	}
 	setKillSwitchMark(options, hopt)
+	setNetworkBonding(options, hopt)
 	// if opt.EnableDNSRouting {
 	if hopt.EnableFakeDNS {
 		// inbounds := []string{InboundTUNTag}
