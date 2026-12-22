@@ -276,7 +276,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 		return cancelledStart(err)
 	}
 	watch.step("preparing the platform and the delay")
-	libbox.SetMemoryLimit(C.IsIos || !in.DisableMemoryLimit)
+	libbox.SetMemoryLimit(memoryLimitEnabled(C.IsIos, extensionLimits(C.IsIos, static.globalPlatformInterface), in.DisableMemoryLimit))
 	startMemoryLog()
 	routerMode := static.HiddifyOptions.RouterMode
 	if routerMode {
