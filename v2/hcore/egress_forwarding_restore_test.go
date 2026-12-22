@@ -10,7 +10,7 @@ import (
 
 // An adapter whose forwarding could not be turned back on was forgotten once another one's was
 // turned off: its line of the marker was written over.
-func TestForwardingThatCouldNotBeRestoredIsKept(t *testing.T) {
+func TestForwardingNotRestoredIsKeptWhenAnotherIsTurnedOff(t *testing.T) {
 	path, read, set := sWorkingPath, readForwarding, setForwarding
 	t.Cleanup(func() { sWorkingPath, readForwarding, setForwarding, egressForwarding.off = path, read, set, nil })
 	sWorkingPath = t.TempDir()
