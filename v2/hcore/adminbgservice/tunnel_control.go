@@ -31,6 +31,7 @@ func RegisterTunnelControl(server grpc.ServiceRegistrar, running adminbg.Options
 // Reload hot reloads the extension's engine as the root service's Reload does. It fails, leaving
 // the engine as it is, when the app has to start the connection again.
 func (t *tunnelControl) Reload(ctx context.Context, in *AdminBgStartRequest) (response *AdminBgResponse, err error) {
+	cancel := adminbg.StartContext() // before the mutex: a stop called from now on ends this reload
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	defer func() {
@@ -44,7 +45,7 @@ func (t *tunnelControl) Reload(ctx context.Context, in *AdminBgStartRequest) (re
 		err = writeResources(filepath.Join(options.WorkingPath, "resources"), in.GetResources())
 	}
 	if err == nil {
-		err = adminbg.Reload(&options, t.platform)
+		err = adminbg.Reload(cancel, &options, t.platform)
 	}
 	if err != nil {
 		return &AdminBgResponse{Message: err.Error()}, err
