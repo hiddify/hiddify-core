@@ -232,9 +232,12 @@ Fix
 ~~~
 - Stopping or hot reloading Psiphon with a server that no longer answers does not
   block for up to 30 seconds (psiphon-tunnel-core, hiddify-app#3004). [hiddify]
-- A diagnostics report holds the last 4000 lines of each log (and the first lines
-  of a crash that began before them), and the whole zip stays under 10 MB.
-  [hiddify]
+- The core's log no longer grows without end: every run writes its own
+  `data/box.log`, the last three before it are kept zipped next to it, and all
+  of them together stay under 10 MB (hiddify-sing-box `output_max_size`).
+  Crash, OOM and power reports take up to 10 MB each kind. [hiddify]
+- A diagnostics report holds the last 2 MB of each log, the logs of the earlier
+  runs among them, and the whole zip stays under 10 MB. [hiddify]
 - Connecting and staying connected (hiddify-sing-box): a silent first DNS server
   no longer holds every lookup for its whole timeout, silent proxies at the front
   of a long list no longer hold the search for one that works, and the start tests
