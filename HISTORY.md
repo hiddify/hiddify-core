@@ -236,6 +236,9 @@ Fix
   every proxy once, not twice. An open connection is closed only when its own
   server stops working: not by one missed ping, and no longer once, 30 seconds
   after start, because another server is faster. [hiddify]
+- A server that answers pings but opens no site is left within seconds, also when
+  it was so from the start, and stays out until it carries a site
+  (hiddify-sing-box failure check). [hiddify]
 - Crashes (hiddify-sing-box): a hot reload that changed the test URLs, UDP to an
   address family the MASQUE device has no address of, and a race in QUIC's path
   switch each ended the core. Stopping with MASQUE over HTTP/2 up no longer takes
