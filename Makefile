@@ -148,9 +148,15 @@ android: prepare kotlinc
 	mkdir -p $(BINDIR)
 	PATH="$$PATH:$(KOTLINC_HOME)/bin" $(FFI_BUILD) --platform android
 
+# Go does not look for the AES, GHASH and SHA-2 instructions on iOS and runs them in software. The
+# overlay replaces that one file of Go by one that asks the device (cmd/internal/iosoverlay). The
+# last line fails the build if the library was made without it.
+IOS_OVERLAY=$(abspath .build/ios-overlay)
 ios: prepare
 	mkdir -p $(BINDIR)
-	$(FFI_BUILD) --platform ios
+	go run ./cmd/internal/iosoverlay $(IOS_OVERLAY) && \
+	GOFLAGS="$$(go env GOFLAGS) '-overlay=$(IOS_OVERLAY)/overlay.json'" $(FFI_BUILD) --platform ios && \
+	{ grep -rqF 'internal/cpu.iosHasFeature' $(BINDIR)/HiddifyCore || { echo "the iOS library was built without $(IOS_OVERLAY)" >&2; exit 1; }; }
 
 headers:
 	go build -buildmode=c-archive -o $(BINDIR)/ ./platform/desktop2

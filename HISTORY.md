@@ -23,6 +23,9 @@ Fixed
 - A hot reload that builds the config the core already runs changes nothing:
   no `HOT_RELOADING` status, and no new WARP address behind a detour
   (hiddify-app#3010).
+- iOS uses the AES, GHASH and SHA-2 instructions of the device, so AES-GCM no
+  longer runs in software. Go does not look for them on iOS; the build now adds
+  that check. A device without them keeps the software code.
 - The macOS Network Extension's control port serves `HiddifyAdminBG.Reload`, so
   a changed profile no longer restarts its tunnel. The app must save the new
   config in the VPN profile after it.
