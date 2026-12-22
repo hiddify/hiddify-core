@@ -92,6 +92,9 @@ func cancelledStart(err error) (*CoreInfoResponse, error) {
 	return SetCoreStatus(CoreStates_STOPPED, MessageType_INSTANCE_NOT_STARTED, "start cancelled"), err
 }
 
+// newService is NewService; a variable for the tests.
+var newService = NewService
+
 // currentProfileName is the name of the profile the core was last started with. It is what
 // SystemInfo.current_profile reports; kept in memory so status readers never hit the database
 // and never show a stale name after a profile switch.
@@ -278,9 +281,11 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 		prepareRouterHost()
 	}
 	engineApplying(options)
-	instance, err := NewService(serviceContext(ctx), *options, stopSignal(ctx))
+	interrupt, releaseInterrupt := startInterrupt(ctx)
+	defer releaseInterrupt()
+	instance, err := newService(serviceContext(ctx), *options, interrupt)
 	watch.step("starting the service")
-	if err != nil && config.AutoRedirectFailed(options, err) {
+	if err != nil && contextErr(ctx) == nil && config.AutoRedirectFailed(options, err) {
 		if routerMode {
 			// no router without auto_redirect: the plain TUN breaks the network behind it
 			err = config.RouterModeError(err)
@@ -293,7 +298,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 				config.DropAutoRedirect(options)
 				saveCurrentConfig(ctx, currentBuildConfigPath, *options)
 				engineApplying(options)
-				instance, err = NewService(serviceContext(ctx), *options, stopSignal(ctx))
+				instance, err = newService(serviceContext(ctx), *options, interrupt)
 				watch.step("starting the service without auto-redirect")
 			}
 		}
@@ -305,7 +310,34 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 			restoreRouterHost()
 		}
 		watch.done("left behind: " + err.Error())
-		return cancelledStart(fmt.Errorf("%w: %w", errStopped, err))
+		// what interrupted it: a stop, or the caller's context
+		reason := contextErr(ctx)
+		if reason == nil {
+			reason = errStopped
+		}
+		return cancelledStart(fmt.Errorf("%w: %w", reason, err))
+	}
+	if reason := contextErr(ctx); reason != nil {
+		// interrupted while the service was starting (a stop, or the caller's context): a start
+		// given up, whatever the service answered. sing-box answers an interrupted start with nil
+		// (a service that is not started) or with the error the interrupt caused (context
+		// canceled); that error is no failure of the start to alert about.
+		if instance != nil {
+			if closeErr := closeService(instance); closeErr != nil {
+				Log(LogLevel_ERROR, LogType_CORE, "closing cancelled service: ", closeErr.Error())
+			} else {
+				engineClosed()
+			}
+		} else {
+			engineClosed() // NewService closed what it started
+		}
+		restoreRouterHost()
+		if err != nil {
+			watch.done("cancelled: " + err.Error())
+		} else {
+			watch.done("cancelled")
+		}
+		return cancelledStart(reason)
 	}
 	if err != nil {
 		if routerMode {
@@ -314,16 +346,6 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 		engineClosed() // NewService closed what it started
 		watch.done("failed: " + err.Error())
 		return errorWrapper(MessageType_START_SERVICE, err)
-	}
-	if err := contextErr(ctx); err != nil {
-		// cancelled while the service was starting: stop it again
-		if closeErr := closeService(instance); closeErr != nil {
-			Log(LogLevel_ERROR, LogType_CORE, "closing cancelled service: ", closeErr.Error())
-		} else {
-			engineClosed()
-		}
-		restoreRouterHost()
-		return cancelledStart(err)
 	}
 	static.startedService.Store(instance)
 	beat() // the heartbeat of this run starts with it (heartbeat.go)

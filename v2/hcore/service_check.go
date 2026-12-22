@@ -11,6 +11,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -175,8 +176,12 @@ func checkService(ctx context.Context, probe serviceProbe, transport http.RoundT
 	jar, _ := newServiceJar()
 	client := &serviceClient{transport: transport, jar: jar, run: run}
 	defer func() {
+		// a probe that panics is a bug in the probe (a page it did not expect): it must not take the
+		// VPN down with it, and it must not pass for an unknown answer either. Its stack goes to
+		// the log as an error, and the result says it is a bug of the check.
 		if r := recover(); r != nil {
-			verdict = serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, detail: fmt.Sprint("check failed: ", r)}
+			Log(LogLevel_ERROR, LogType_CORE, fmt.Sprintf("service check %s panicked: %v\n%s", probe.id, r, debug.Stack()))
+			verdict = serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, detail: fmt.Sprint("the check has a bug (it panicked, see the log): ", r)}
 		}
 		verdict.steps = client.takeSteps()
 	}()

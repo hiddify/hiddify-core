@@ -48,6 +48,50 @@ var lifecycle sync.Mutex
 var server *grpc.Server
 var engineRunning bool
 
+// stops makes the starts called before a stop give up: a start takes the context current when it
+// is called (StartContext), and CancelStart cancels that context and puts a new one in its place,
+// as hcore's queue does for its operations. A start holds lifecycle (and the root service's own
+// lock) for as long as the engine starts, and a stop needs them: without this a start that hung
+// held the stop, the service manager's stop and the kill switch's rule for good.
+var stops struct {
+	sync.Mutex
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+// StartContext is done once a stop is called after it: the context a start called now gives up
+// with.
+func StartContext() context.Context {
+	stops.Lock()
+	defer stops.Unlock()
+	if stops.ctx == nil {
+		stops.ctx, stops.cancel = context.WithCancel(context.Background())
+	}
+	return stops.ctx
+}
+
+// CancelStart makes every start and reload called before it give up (see StartContext). A stop
+// calls it before it waits for lifecycle.
+func CancelStart() {
+	stops.Lock()
+	defer stops.Unlock()
+	if stops.cancel != nil {
+		stops.cancel()
+	}
+	stops.ctx, stops.cancel = context.WithCancel(context.Background())
+}
+
+// engineContext is the platform's base context for a start or reload, given up once cancel is
+// done; release it when the start returns (the engine's own context outlives it, see hcore).
+func engineContext(cancel context.Context, platform libbox.PlatformInterface) (context.Context, func()) {
+	ctx, cancelEngine := context.WithCancel(libbox.BaseContext(platform))
+	stopAfter := context.AfterFunc(cancel, cancelEngine)
+	return ctx, func() {
+		stopAfter()
+		cancelEngine()
+	}
+}
+
 func Authenticate(ctx context.Context, secret string) error {
 	md, _ := metadata.FromIncomingContext(ctx)
 	values := md.Get(SecretHeader)
@@ -139,14 +183,15 @@ func validate(options *Options, platform libbox.PlatformInterface) error {
 	return nil
 }
 
-// Apply starts the engine with hardened VPN settings. It does not open a control server.
-func Apply(options *Options, platform libbox.PlatformInterface) error {
+// Apply starts the engine with hardened VPN settings. It does not open a control server. The start
+// gives up once cancel is done (pass StartContext()).
+func Apply(cancel context.Context, options *Options, platform libbox.PlatformInterface) error {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
-	return applyLocked(options, platform)
+	return applyLocked(cancel, options, platform)
 }
 
-func applyLocked(options *Options, platform libbox.PlatformInterface) error {
+func applyLocked(cancel context.Context, options *Options, platform libbox.PlatformInterface) error {
 	if err := validate(options, platform); err != nil {
 		return err
 	}
@@ -166,7 +211,9 @@ func applyLocked(options *Options, platform libbox.PlatformInterface) error {
 	// StartService waits for the queue: it returns only when the background core
 	// has finished starting (WAITING or STARTED) or failed. Callers such as
 	// `HiddifyCli tunnel connect` must not report success before that.
-	res, err := hcore.StartService(libbox.BaseContext(platform), &hcore.StartRequest{
+	ctx, release := engineContext(cancel, platform)
+	defer release()
+	res, err := hcore.StartService(ctx, &hcore.StartRequest{
 		ConfigContent: options.ConfigContent, ConfigName: options.ConfigName,
 		DisableMemoryLimit: options.DisableMemoryLimit,
 	})
@@ -220,7 +267,7 @@ func applySettings(options *Options) error {
 // and the same hardening as a start, then the core's hot reload, which keeps the TUN and the
 // connections. It fails, leaving the engine running unchanged, when the change cannot be hot
 // reloaded (the TUN changed, for one); the caller then starts the engine again.
-func Reload(options *Options, platform libbox.PlatformInterface) error {
+func Reload(cancel context.Context, options *Options, platform libbox.PlatformInterface) error {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
 	if err := validate(options, platform); err != nil {
@@ -232,7 +279,9 @@ func Reload(options *Options, platform libbox.PlatformInterface) error {
 	if err := applySettings(options); err != nil {
 		return err
 	}
-	res, err := hcore.HotReload(libbox.BaseContext(platform), &hcore.StartRequest{
+	ctx, release := engineContext(cancel, platform)
+	defer release()
+	res, err := hcore.HotReload(ctx, &hcore.StartRequest{
 		ConfigContent: options.ConfigContent, ConfigName: options.ConfigName,
 		DisableMemoryLimit: options.DisableMemoryLimit,
 	})
@@ -252,6 +301,7 @@ func Reload(options *Options, platform libbox.PlatformInterface) error {
 // Start applies the configuration and serves the authenticated control API on options.Port.
 // Used by the Network Extension; the root admin_bgservice calls Apply and shares its own server.
 func Start(options *Options, platform libbox.PlatformInterface) (err error) {
+	cancel := StartContext()
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
 	if options.Port < 1024 || options.Port > 65535 {
@@ -273,7 +323,7 @@ func Start(options *Options, platform libbox.PlatformInterface) (err error) {
 			}
 		}
 	}()
-	if err = applyLocked(options, platform); err != nil {
+	if err = applyLocked(cancel, options, platform); err != nil {
 		return err
 	}
 	control := grpc.NewServer(ServerOptions(options.Secret, AllowCoreMethod)...)
@@ -283,7 +333,8 @@ func Start(options *Options, platform libbox.PlatformInterface) (err error) {
 	return nil
 }
 
-// StopEngine stops the core without closing a control server owned by the caller.
+// StopEngine stops the core without closing a control server owned by the caller. It does not
+// cancel a start (a restart calls it before its own start): the caller's stop calls CancelStart.
 func StopEngine() error {
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
@@ -297,7 +348,9 @@ func StopEngine() error {
 	return err
 }
 
+// Stop stops the engine and the control server; a start under way gives up first.
 func Stop() error {
+	CancelStart()
 	lifecycle.Lock()
 	defer lifecycle.Unlock()
 	if server != nil {

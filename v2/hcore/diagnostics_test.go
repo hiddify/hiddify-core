@@ -4,8 +4,10 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"slices"
@@ -219,4 +221,69 @@ func TestReportNamesCountUpAndTheCopyKeepsItsNumber(t *testing.T) {
 	// the background core's zip goes inside a report and takes no number
 	require.Equal(t, "hiddify-stamp.zip", reportName(working, "stamp", true, false))
 	require.Equal(t, "hiddify-003.zip", reportName(working, "stamp", false, false))
+}
+
+func numberedLines(count int) string {
+	var b strings.Builder
+	for i := 1; i <= count; i++ {
+		fmt.Fprintf(&b, "line %d\n", i)
+	}
+	return b.String()
+}
+
+func TestReportHoldsTheLastLinesOfALog(t *testing.T) {
+	directory := t.TempDir()
+	copied := func(name, content string, maxSize int64) string {
+		source, destination := filepath.Join(directory, name), filepath.Join(directory, "out", name)
+		writeTestFile(t, source, content)
+		copyLogTail(source, destination, maxSize)
+		result, err := os.ReadFile(destination)
+		require.NoError(t, err)
+		return string(result)
+	}
+	last := strings.TrimPrefix(numberedLines(5000), numberedLines(1000))
+
+	require.Equal(t, numberedLines(4000), copied("box.log", numberedLines(4000), maxDiagnosticsFileSize), "a short log is whole")
+	header, rest, _ := strings.Cut(copied("box.log", numberedLines(5000), maxDiagnosticsFileSize), "\n")
+	require.Contains(t, header, "... the last ")
+	require.Equal(t, last, rest)
+	_, rest, _ = strings.Cut(copied("box.log", strings.TrimSuffix(numberedLines(5000), "\n"), maxDiagnosticsFileSize), "\n")
+	require.Equal(t, strings.TrimSuffix(last, "\n"), rest, "the last line is not written whole yet")
+
+	// cut by size, it begins at a whole line
+	_, rest, _ = strings.Cut(copied("box.log", numberedLines(5000), 25), "\n")
+	require.Equal(t, "line 4999\nline 5000\n", rest)
+
+	// the cause of a crash is at its beginning, before thousands of lines of goroutines
+	crash := copied("go.log", "a warning\npanic: boom\n\ngoroutine 1 [running]:\n"+numberedLines(5000), maxDiagnosticsFileSize)
+	require.True(t, strings.HasPrefix(crash, "panic: boom\n\ngoroutine 1 [running]:\nline 1\n"), crash[:80])
+	require.True(t, strings.HasSuffix(crash, last))
+	require.Less(t, strings.Count(crash, "\n"), maxDiagnosticsLogLines+crashStartLines+3)
+
+	// not a log: a memory profile cut at a line would not open
+	require.Equal(t, numberedLines(5000), copied("heap.pb", numberedLines(5000), maxDiagnosticsFileSize))
+}
+
+func TestReportStaysUnderItsSize(t *testing.T) {
+	working, temp := t.TempDir(), t.TempDir()
+	// profiles do not compress: at the largest tail these alone are 20 MB
+	noise := make([]byte, maxDiagnosticsFileSize)
+	random := rand.New(rand.NewSource(1))
+	for i := range 5 {
+		for _, name := range []string{"heap.pb", "allocs.pb"} {
+			random.Read(noise)
+			writeTestFile(t, filepath.Join(working, "oom_reports", fmt.Sprintf("2026-10-0%dT10-00-00", i+1), name), string(noise))
+		}
+	}
+	path, _, err := exportDiagnostics(working, temp, &ExportDiagnosticsRequest{ExtraFiles: map[string][]byte{"app-logs.txt": []byte("a line\n")}})
+	require.NoError(t, err)
+	report, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Less(t, len(report), maxDiagnosticsSize)
+	files := zipFiles(t, report)
+	require.Contains(t, files, "sensitive/oom_reports/2026-10-05T10-00-00/heap.pb")
+	require.Contains(t, files, "sensitive/app/app-logs.txt")
+	require.Equal(t, "hiddify-001.zip", filepath.Base(path), "one report takes one number")
+	entries, _ := os.ReadDir(temp)
+	require.Len(t, entries, 1)
 }

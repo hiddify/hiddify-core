@@ -8,6 +8,8 @@ import (
 	"log"
 	"os"
 	"reflect"
+	"runtime/debug"
+	"sync/atomic"
 	"time"
 
 	"github.com/syndtr/goleveldb/leveldb"
@@ -17,8 +19,31 @@ import (
 	tmdb "github.com/tendermint/tm-db"
 )
 
-// getDB initializes the database with retry logic. If it fails after 100 attempts, it returns nil.
-func getDB(name string, readOnly bool) (tmdb.DB, error) {
+// logger writes the store's messages: the standard logger until the core sets its own
+// (SetLogger). The standard logger writes to stdout, which Android and iOS discard.
+var logger atomic.Pointer[func(format string, args ...any)]
+
+// SetLogger sends the store's messages to logf (the core's log).
+func SetLogger(logf func(format string, args ...any)) {
+	logger.Store(&logf)
+}
+
+func logf(format string, args ...any) {
+	if f := logger.Load(); f != nil {
+		(*f)(format, args...)
+		return
+	}
+	log.Printf(format, args...)
+}
+
+// openStore opens a store (tmdb.NewGoLevelDBWithOpts); a variable for the tests.
+var openStore = tmdb.NewGoLevelDBWithOpts
+
+// getDB initializes the database with retry logic. If it fails after 100 attempts, it returns nil
+// and the last error. A panic in the store (goleveldb panics on some damaged files) is returned as
+// an error with its stack, and logged: it was a nil store with a nil error, and every caller
+// reported "failed to open database X, error: <nil>" with the cause only on stdout.
+func getDB(name string, readOnly bool) (db tmdb.DB, err error) {
 	// Check if the database file exists; if not, set to readOnly
 	dbPath := "data/" + name + ".db"
 	if _, err := os.Stat(dbPath); os.IsNotExist(err) {
@@ -27,17 +52,17 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 	const retryAttempts = 100
 	const retryDelay = 50 * time.Millisecond
 
-	var db tmdb.DB
-	var err error
 	defer func() {
 		if r := recover(); r != nil {
-			log.Printf("Recovered from panic: %v", r)
+			db = nil
+			err = fmt.Errorf("open the database %s: panic: %v\n%s", name, r, debug.Stack())
+			logf("%v", err)
 		}
 	}()
 	repaired := false
 	for i := 0; i < retryAttempts; i++ {
 		// Set readOnly to true for the first 80 attempts
-		db, err = tmdb.NewGoLevelDBWithOpts(name, "./data", storeOptions(readOnly && i < 80))
+		db, err = openStore(name, "./data", storeOptions(readOnly && i < 80))
 		if err == nil {
 			return db, nil
 		}
@@ -47,11 +72,11 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 		if !repaired && lerrors.IsCorrupted(err) {
 			repaired = true
 			if rerr := repairDB(dbPath); rerr != nil {
-				log.Printf("Failed to repair the database %s: %v", name, rerr)
+				logf("Failed to repair the database %s: %v", name, rerr)
 			}
 			continue
 		}
-		log.Printf("Failed attempt %d to initialize the database: %v", i, err)
+		logf("Failed attempt %d to initialize the database: %v", i, err)
 		time.Sleep(retryDelay)
 	}
 	return nil, err
@@ -87,7 +112,7 @@ func closeAfterWrite(db tmdb.DB, name string) {
 	if store, ok := db.(*tmdb.GoLevelDB); ok {
 		// the items are written in the journal already: a failed compaction loses none of them
 		if err := store.DB().CompactRange(util.Range{}); err != nil {
-			log.Printf("Failed to compact the database %s: %v", name, err)
+			logf("Failed to compact the database %s: %v", name, err)
 		}
 	}
 	db.Close()
@@ -112,7 +137,7 @@ func repairDB(path string) error {
 	if rerr := os.Rename(path, aside); rerr != nil {
 		return fmt.Errorf("%w; move it aside: %w", err, rerr)
 	}
-	log.Printf("Moved the database %s aside to %s, it could not be repaired: %v", path, aside, err)
+	logf("Moved the database %s aside to %s, it could not be repaired: %v", path, aside, err)
 	return nil
 }
 

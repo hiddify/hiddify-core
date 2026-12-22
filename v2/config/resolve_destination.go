@@ -8,25 +8,34 @@ import (
 	"github.com/sagernet/sing-box/option"
 )
 
-// withResolveDestination puts the rule of the "Resolve destination" setting (on by default) at
-// index at of rules, when one of the rules from userRulesAt on routes by the destination's IP: the
+// withResolveDestination puts the rule of the "Resolve destination" setting (on by default) right
+// before the first of the rules from userRulesAt on that routes by the destination's IP: the
 // region's geoip, the LAN, or the app's routing rules with an IP range or a geoip rule-set. A
-// connection that arrives with a domain (from the local proxy, or named by the sniffer) is then
-// looked up first, so those IP rules match it too. Without such a rule the lookup would change
-// no route and only cost a query, so there is none. Through the TUN a connection arrives with an
-// IP, already matched by the IP rules, and the rule does nothing to it.
+// connection that arrives with a domain (from the local proxy, or named by the sniffer) and gets
+// that far is then looked up, so that rule and the IP rules after it match it too. The rules before
+// it match by name, port, process...: a connection one of them routes is never looked up, and
+// dials by its domain as without the setting. Before, the rule came ahead of every rule, so every
+// new domain waited for a lookup (through the proxy, for a proxied one) even where a domain rule
+// decided its route. Without an IP rule the lookup would change no route and only cost a query,
+// so there is none. Through the TUN a connection arrives with an IP, already matched by the IP
+// rules, and the rule does nothing to it. The fixed rules before userRulesAt (the app's own
+// addresses, the remote DNS servers) match by name too, so they need no lookup.
 //
 // Every outbound then dials the addresses found, a proxy included: sing-box hands it the IP, not
 // the name (the TLS server name stays the domain). The lookup names no server, so the DNS rules
 // pick it, the same as the app's own query: a proxied domain is looked up through the remote DNS
 // over the proxy, and nothing leaks to the direct DNS. A failed lookup is logged and the
 // connection goes on by its domain, as without the setting (hiddify-sing-box route.go).
-func withResolveDestination(rules []option.Rule, at, userRulesAt int, hopt *HiddifyOptions) []option.Rule {
+func withResolveDestination(rules []option.Rule, userRulesAt int, hopt *HiddifyOptions) []option.Rule {
 	rule, ok := resolveDestinationRule(hopt)
-	if !ok || !slices.ContainsFunc(rules[userRulesAt:], routesByIP) {
+	if !ok {
 		return rules
 	}
-	return slices.Insert(rules, at, rule)
+	first := slices.IndexFunc(rules[userRulesAt:], routesByIP)
+	if first < 0 {
+		return rules
+	}
+	return slices.Insert(rules, userRulesAt+first, rule)
 }
 
 // resolveDestinationRule is the resolve rule, unless the setting is off or Fake DNS is on: the
