@@ -7,6 +7,17 @@ Changelog
 
 Fixed
 ~~~~~
+- Links of a subscription that were left out of the profile are read: mKCP
+  (`type=kcp`, its `headerType` and `seed` as finalmask), `type=splithttp` and
+  `h2`, an empty XHTTP `extra`, and a name with a raw `%` (hiddify-app#3016).
+- Links that are not quite URLs are read too: with a bullet, label, quotes or
+  invisible marks around them, several on a line, a password with `#`, `/`, `?`
+  or `%`, `vmess://uuid@host` and the Shadowrocket form, values in capitals,
+  unknown fingerprints (as `chrome`), `xtls-rprx-vision-udp443`, and the mKCP
+  mask names of Xray 26.3.
+- `Parse` tells the links it could not read next to others it could:
+  `ParseResponse.skipped_links` and `skipped_reason`. The app must regenerate
+  its stubs and show them; before, such links were missing without a word.
 - A hot reload that builds the config the core already runs changes nothing:
   no `HOT_RELOADING` status, and no new WARP address behind a detour
   (hiddify-app#3010).

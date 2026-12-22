@@ -244,6 +244,10 @@ message ParseResponse {
   bool has_password = 5;
   // the content is locked (an encodify password, or a wrong decryption password for unlock)
   bool need_password = 6;
+  // how many links of the content could not be read and are not in the config, and why the first of
+  // them; the reason holds no part of the link
+  int32 skipped_links = 7;
+  string skipped_reason = 8;
 }
 
 message EncodifyEncodeRequest {

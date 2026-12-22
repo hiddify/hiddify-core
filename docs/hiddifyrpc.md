@@ -1704,6 +1704,8 @@ One server a check tried.
 | protection | [Protection](#hcore-Protection) |  |  |
 | has_password | [bool](#bool) |  | the config has a decryption password, so it can be unlocked |
 | need_password | [bool](#bool) |  | the content is locked (an encodify password, or a wrong decryption password for unlock) |
+| skipped_links | [int32](#int32) |  | how many links of the content could not be read and are not in the config, and why the first of them; the reason holds no part of the link |
+| skipped_reason | [string](#string) |  |  |
 
 
 

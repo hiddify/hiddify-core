@@ -109,6 +109,7 @@ func parseProtected(ctx context.Context, in *ParseRequest, path string) (*ParseR
 		}
 		u = &config.Unprotected{Stored: opened.Content, Content: opened.Content}
 	}
+	ctx, skipped := config.WithSkippedLinks(ctx)
 	normalized, err := config.ParseConfigBytes(ctx, &config.ReadOptions{Content: string(u.Content)}, true, static.HiddifyOptions, false)
 	if err != nil {
 		return failed(err)
@@ -129,10 +130,12 @@ func parseProtected(ctx context.Context, in *ParseRequest, path string) (*ParseR
 		}
 	}
 	return &ParseResponse{
-		ResponseCode: hcommon.ResponseCode_OK,
-		Content:      string(returned),
-		Protection:   Protection(u.Protection),
-		HasPassword:  u.Protection != confenc.None && confenc.HasPasswordSlot(u.Stored),
+		ResponseCode:  hcommon.ResponseCode_OK,
+		Content:       string(returned),
+		Protection:    Protection(u.Protection),
+		HasPassword:   u.Protection != confenc.None && confenc.HasPasswordSlot(u.Stored),
+		SkippedLinks:  int32(skipped.Count),
+		SkippedReason: skipped.FirstReason,
 	}, nil
 }
 
