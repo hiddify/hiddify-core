@@ -99,6 +99,13 @@ func TestServiceVerdicts(t *testing.T) {
 		{"tiktok short page, india", tiktokVerdict(page(200, `<html><script>`), at("IN")), blocked, "IN"},
 		{"tiktok short page, address unknown", tiktokVerdict(page(200, `<html><script>`), nil), unknown, ""},
 		{"tiktok error page", tiktokVerdict(page(500, `<html>`), at("DE")), unknown, ""},
+		{"discord", discordVerdict(page(200, `{"url":"wss://gateway.discord.gg"}`), at("DE")), available, "DE"},
+		{"discord address unknown", discordVerdict(page(200, `{"url":"wss://gateway.discord.gg"}`), nil), available, ""},
+		{"discord another page", discordVerdict(page(200, `<html><title>Sign in</title>`), at("DE")), unknown, "DE"},
+		{"discord refused", discordVerdict(page(403, `Forbidden`), at("DE")), blocked, "DE"},
+		{"discord legal", discordVerdict(page(451, ``), nil), blocked, ""},
+		{"discord rate limited", discordVerdict(page(429, `error code: 1015`), at("DE")), unknown, "DE"},
+		{"discord challenge", discordVerdict(&servicePage{code: 403, header: http.Header{"Cf-Mitigated": {"challenge"}}}, at("DE")), unknown, "DE"},
 		{"notebooklm", notebookLMVerdict(page(200, ""), page(200, `,2,1,200,"DEU"`), nil, at("DE"), nil), available, "DE"},
 		// hiddify-core#219: an exit in Russia
 		{"notebooklm russia", notebookLMVerdict(page(200, ""), page(200, ""), nil, at("RU"), nil), blocked, "RU"},

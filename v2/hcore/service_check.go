@@ -517,6 +517,9 @@ var serviceProbes = []serviceProbe{
 	{"tiktok", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
 		"Opens tiktok.com and reads the region of the page (\"region\"). When the page tells none, as the short page TikTok first serves some addresses does, the country of the address (ipquery.io) decides: TikTok is not offered in China, Hong Kong and India.",
 		checkTikTok},
+	{"discord", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
+		"Asks Discord's API where its apps connect (discord.com/api/v10/gateway), which needs no account and must answer with the gateway's address. Discord publishes no list of countries, so nothing else decides; the country shown is the address's (ipquery.io). Voice and video calls go over UDP, which this does not check.",
+		checkDiscord},
 	{"google_search", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Searches Google without following its redirect: Google sends an address it takes for a bot to a CAPTCHA (/sorry/) or answers 429.",
 		checkGoogleSearch},
@@ -1082,6 +1085,35 @@ func tiktokVerdict(page *servicePage, address *ServiceCheckAddress) serviceVerdi
 		return verdict
 	}
 	return unexpected(page)
+}
+
+// discordGateway is where Discord's API tells its apps where to connect.
+const discordGateway = "https://discord.com/api/v10/gateway"
+
+// checkDiscord asks Discord's API, which answers without an account. The country shown is the
+// address's: discord.com refuses /cdn-cgi/trace.
+func checkDiscord(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, discordGateway, false, "Accept", "application/json")
+	if err != nil {
+		return failed(err)
+	}
+	address, _ := c.exitAddress(ctx)
+	return discordVerdict(page, address)
+}
+
+func discordVerdict(page *servicePage, address *ServiceCheckAddress) serviceVerdict {
+	verdict, ok := refused(page)
+	switch {
+	case ok:
+	case page.code == http.StatusOK && page.has(`"url":"wss://`):
+		verdict = available("")
+	default:
+		verdict = unexpected(page)
+	}
+	if address != nil {
+		verdict.region = strings.ToUpper(address.CountryCode)
+	}
+	return verdict
 }
 
 // checkGoogleSearch searches, as Google sends an address it takes for a bot to a CAPTCHA.
