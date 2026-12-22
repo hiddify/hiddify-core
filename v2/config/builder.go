@@ -458,11 +458,11 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				Interval:       badoption.Duration(hopt.URLTestInterval.Duration()),
 				DebounceWindow: badoption.Duration(time.Millisecond * 500),
 				IdleTimeout:    badoption.Duration(hopt.URLTestInterval.Duration().Nanoseconds() * 3),
-				// a proxy that answered its last test but whose connections to 5 sites that worked
-				// before now fail within 30s (do not open, or are closed unanswered) is marked failed
-				// until its next test (at most every 30s), so the groups leave a dead server in seconds
-				// instead of at the next interval; no ping, which a server closing every connection
-				// passes (hiddify-app #2991)
+				// a proxy that answered its last test but whose connections to 5 sites fail within 30s
+				// (do not open, or get no answer) is tested with those sites (at most every 30s), and
+				// sites not known to work with other proxies too, so the groups leave a dead server in
+				// seconds instead of at the next interval; no ping, which a server closing every
+				// connection passes (hiddify-app #2991)
 				FailureCheck: &option.FailureCheckOptions{
 					Failures:    5,
 					Window:      badoption.Duration(30 * time.Second),
@@ -872,12 +872,12 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if rule, ok := unownedTunRule(hopt); ok {
 		routeRules = append(routeRules, rule)
 	}
-	// the tailnet goes to its endpoint ahead of the app's rules, LAN, region and the resolve rule,
-	// which would take the CGNAT range or look a MagicDNS name up elsewhere
+	// the tailnet goes to its endpoint ahead of the app's rules, LAN, region and the resolve rule
+	// (see withResolveDestination), which would take the CGNAT range or look a MagicDNS name up
+	// elsewhere
 	if tailnet != "" {
 		routeRules = append(routeRules, tailnetRouteRule(tailnet))
 	}
-	resolveAt := len(routeRules) // see withResolveDestination
 	routeRules = append(routeRules, option.Rule{
 		Type: C.RuleTypeDefault,
 
@@ -1183,7 +1183,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == OutboundMainDetour {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
-	routeRules = withResolveDestination(routeRules, resolveAt, userRulesAt, hopt)
+	routeRules = withResolveDestination(routeRules, userRulesAt, hopt)
 	// the LAN sharing guard first: a connection the user did not want shared is refused before anything
 	guard, err := lanSharingGuardRules(options.Inbounds, hopt)
 	if err != nil {

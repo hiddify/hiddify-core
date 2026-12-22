@@ -45,7 +45,7 @@ func (o TunnelOptions) toAdmin() *adminbg.Options {
 
 // TunnelApply sets the tunnel core up without starting the engine.
 func TunnelApply(options TunnelOptions, platform PlatformInterface) error {
-	return adminbg.Apply(options.toAdmin(), wrapPlatform(platform))
+	return adminbg.Apply(adminbg.StartContext(), options.toAdmin(), wrapPlatform(platform))
 }
 
 // TunnelStart sets the tunnel core up and starts the engine.

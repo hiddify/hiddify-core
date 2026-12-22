@@ -135,9 +135,40 @@ func stopSignal(ctx context.Context) <-chan struct{} {
 	return stop
 }
 
-// serviceContext is ctx without the stop signal, for what outlives the operation: the core.
+// serviceContext is ctx without the stop signal and without its cancellation, for what outlives
+// the operation: the core. A caller's ctx done ends the start (see startInterrupt), not the core
+// it started.
 func serviceContext(ctx context.Context) context.Context {
-	return context.WithValue(ctx, stopSignalKey{}, nil)
+	return context.WithValue(context.WithoutCancel(ctx), stopSignalKey{}, nil)
+}
+
+// startInterrupt closes once the operation running with ctx should give up while the service
+// starts: a stop (stopSignal) or ctx done, the two things contextErr checks between the steps.
+// Without ctx done, a caller that cancelled its start (the root VPN service's Stop) waited for the
+// whole service start, however long it hung. release ends the watch; nil when nothing will close.
+func startInterrupt(ctx context.Context) (interrupt <-chan struct{}, release func()) {
+	stop := stopSignal(ctx)
+	if ctx.Done() == nil {
+		return stop, func() {}
+	}
+	closed := make(chan struct{})
+	var once sync.Once
+	fire := func() { once.Do(func() { close(closed) }) }
+	unregister := context.AfterFunc(ctx, fire)
+	done := make(chan struct{})
+	if stop != nil {
+		go func() {
+			select {
+			case <-stop:
+				fire()
+			case <-done:
+			}
+		}()
+	}
+	return closed, func() {
+		unregister()
+		close(done)
+	}
 }
 
 var errStopped = errors.New("stop requested")
