@@ -15,6 +15,8 @@ Fixed
   or `%`, `vmess://uuid@host` and the Shadowrocket form, values in capitals,
   unknown fingerprints (as `chrome`), `xtls-rprx-vision-udp443`, and the mKCP
   mask names of Xray 26.3.
+- The name of a link is never its server: `trojan://pw@example.com#join @channel:2`
+  connected to `channel`, and `vmess://BASE64#@channel` became a dead proxy.
 - `Parse` tells the links it could not read next to others it could:
   `ParseResponse.skipped_links` and `skipped_reason`. The app must regenerate
   its stubs and show them; before, such links were missing without a word.
