@@ -230,6 +230,9 @@ New
 
 Fix
 ~~~
+- A diagnostics report holds the last 4000 lines of each log (and the first lines
+  of a crash that began before them), and the whole zip stays under 10 MB.
+  [hiddify]
 - Connecting and staying connected (hiddify-sing-box): a silent first DNS server
   no longer holds every lookup for its whole timeout, silent proxies at the front
   of a long list no longer hold the search for one that works, and the start tests
