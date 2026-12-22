@@ -11,7 +11,8 @@ import (
 // The service notices when the app it belongs to is removed, and removes itself: with the kill switch
 // on, the app gone is no stop of the user's, so the firewall's rule stays (see kill_switch.go), and
 // with the app removed nothing was left to remove it. The Microsoft Store tells nobody of a removal,
-// and a portable app is a folder in the trash: the computer stayed offline for good.
+// and a portable app is a folder in the trash: the computer stayed offline for good. (The Store takes
+// the service's program with the app, so there only a service that still runs can do this.)
 //
 // A wrong guess would end the protection, so it takes the app's program missing at each look for a
 // minute, on a drive that is there, with no other version of it (goneForGood) and no engine running. A

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -14,12 +15,15 @@ import (
 )
 
 // The service runs as SYSTEM, so no file it runs may be one its user can change: a program of the
-// user's could put its own there, and be SYSTEM at the next start. The app in Program Files (Setup) is
-// such a place. The portable app and one installed elsewhere are not, and their service runs from a
-// copy in a folder of its own there, as macOS's does. So does the Microsoft Store app's: its folder is
-// protected, but it goes with the app, and the service has to outlive it to remove the kill switch's
-// firewall (see app_removed.go).
+// user's could put its own there, and be SYSTEM at the next start. Program Files (Setup) and the
+// Microsoft Store's folder of apps are safe. The folders of the portable app and of one installed
+// elsewhere are not, and their service runs from a copy in a folder of its own in Program Files, as
+// macOS's does. Their signature is no way around it: Windows starts a service, and loads its
+// libraries, without a look at it.
 const serviceFolderName = "Hiddify VPN Service"
+
+// storeApps is where the Microsoft Store puts apps, on any drive: protected as Program Files is.
+var storeApps = regexp.MustCompile(`(?i)^[a-z]:\\(Program Files\\)?WindowsApps\\`)
 
 // serviceLibraries are what the launcher loads, beside it; the core loads the second when it needs it.
 var serviceLibraries = []string{"hiddify-core.dll", "libcronet.dll"}
@@ -44,9 +48,12 @@ func serviceExecutable() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if storeApps.MatchString(filepath.Clean(executable)) {
+		return "", nil
+	}
 	for _, id := range []*windows.KNOWNFOLDERID{windows.FOLDERID_ProgramFiles, windows.FOLDERID_ProgramFilesX86} {
 		programs, err := windows.KnownFolderPath(id, 0)
-		if err == nil && under(executable, programs) && !under(executable, filepath.Join(programs, "WindowsApps")) {
+		if err == nil && under(executable, programs) {
 			return "", nil
 		}
 	}

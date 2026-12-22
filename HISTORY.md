@@ -53,14 +53,15 @@ Fixed
   secret and the profile. The service makes it at its first start; the app installs
   the service again after this update, as after every one. `core-service` prints its
   certificate after `HIDDIFY_SERVICE_READY`.
-- Windows: the VPN service of the portable app, of the Microsoft Store app and of one
-  installed outside Program Files runs from a copy in
-  `C:\Program Files\Hiddify VPN Service`. It runs as SYSTEM, and ran from a folder
-  whose files the user, and so any program of theirs, could change.
+- Windows: the VPN service of the portable app and of one installed outside Program
+  Files runs from a copy in `C:\Program Files\Hiddify VPN Service`. It runs as SYSTEM,
+  and ran from a folder whose files the user, and so any program of theirs, could
+  change. The Microsoft Store app's stays in the app's own folder, which is protected.
 - Windows and Linux: the VPN service notices that its app was removed without being
-  uninstalled (the Microsoft Store, a portable folder), and removes the kill switch's
-  firewall and itself. The computer stayed offline. The app has to be missing for a
-  minute, on a drive that is there, with no VPN running.
+  uninstalled (a portable folder), and removes the kill switch's firewall and itself.
+  The computer stayed offline. The app has to be missing for a minute, on a drive that
+  is there, with no VPN running. The Microsoft Store takes the service's program away
+  with the app: turn the kill switch off before removing that one.
 - `NeedAdminBgService`: an app that runs as administrator uses the VPN service too
   while the kill switch and its firewall are on. Its own engine never set the rule.
 - Turning the device off or restarting it while connected is no longer listed as

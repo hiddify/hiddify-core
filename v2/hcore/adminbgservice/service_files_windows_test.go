@@ -30,6 +30,19 @@ func TestServiceRunsFromProgramFilesOnly(t *testing.T) {
 	}
 }
 
+func TestStoreAppNeedsNoCopy(t *testing.T) {
+	for path, want := range map[string]bool{
+		`C:\Program Files\WindowsApps\Hiddify.App.Win_6.1.1.0_x64__p\HiddifyAdmin.exe`: true,
+		`d:\windowsapps\Hiddify.App.Win_6.1.1.0_x64__p\HiddifyAdmin.exe`:               true,
+		`C:\Users\a\WindowsApps\HiddifyAdmin.exe`:                                      false,
+		`C:\Program Files\WindowsApps Mine\HiddifyAdmin.exe`:                           false,
+	} {
+		if storeApps.MatchString(path) != want {
+			t.Errorf("that %q is a Store app is not %v", path, want)
+		}
+	}
+}
+
 func TestStoreAppGone(t *testing.T) {
 	apps := filepath.Join(t.TempDir(), "WindowsApps")
 	program := func(version, publisher string) string {
