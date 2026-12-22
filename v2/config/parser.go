@@ -374,8 +374,12 @@ func numberClashDuplicates(clashObj *clash.Clash) {
 }
 
 func patchConfigStr(ctx context.Context, content []byte, name string, configOpt *HiddifyOptions) (*option.Options, error) {
+	content, err := hideShadowTLSLayers(content)
+	if err != nil {
+		return nil, fmt.Errorf("[%s] %w", name, err)
+	}
 	options := option.Options{}
-	err := options.UnmarshalJSONContext(ctx, content)
+	err = options.UnmarshalJSONContext(ctx, content)
 
 	if err != nil {
 		return nil, fmt.Errorf("[SingboxParser] unmarshal error: %w", err)
