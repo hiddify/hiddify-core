@@ -1,6 +1,7 @@
 package adminbgservice
 
 import (
+	"crypto/tls"
 	"fmt"
 	"log"
 	"net"
@@ -23,6 +24,12 @@ var logger service.Logger
 type hiddifyNext struct {
 	adminBg *hiddifyAdminBG
 	secret  string
+	// certificate is what the API is served with (certificate.go); nil, without TLS, in tests
+	certificate *tls.Certificate
+	// see hiddifyAdminBG.stopByManager
+	stopByManager func() error
+	// ended closes when the service stops; it ends watchApp
+	ended chan struct{}
 }
 
 var port int = 18020
@@ -47,7 +54,7 @@ func CleanupLeftovers() {
 func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Server, error) {
 	// the kill switch's firewall first: a service that died with it, or a reboot, must not leave a
 	// moment without it (see kill_switch.go)
-	m.adminBg = &hiddifyAdminBG{killSwitch: newKillSwitchGuard()}
+	m.adminBg = &hiddifyAdminBG{killSwitch: newKillSwitchGuard(), stopByManager: m.stopByManager}
 	m.adminBg.killSwitch.restore()
 	// an engine killed with the service (a crash, SIGKILL) left its TUN's routing behind: the host
 	// has no network until the app connects again, so undo it before waiting for the app
@@ -60,6 +67,9 @@ func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Serve
 	var serverOptions []grpc.ServerOption
 	if m.secret != "" {
 		serverOptions = adminbg.ServerOptions(m.secret, allowAdminBgMethod)
+	}
+	if m.certificate != nil {
+		serverOptions = append(serverOptions, grpc.Creds(serverCredentials(*m.certificate)))
 	}
 	s := grpc.NewServer(serverOptions...)
 	RegisterHiddifyAdminBGServer(s, m.adminBg)
@@ -81,20 +91,40 @@ func (m *hiddifyNext) Start(s service.Service) error {
 	if err := WriteRunningBinaryStamp(); err != nil {
 		return fmt.Errorf("record tunnel binary stamp: %w", err)
 	}
-	if secret, err := LoadControlSecret(); err == nil {
-		m.secret = secret
-	} else if os.IsNotExist(err) {
-		log.Printf("tunnel control secret missing; gRPC is unauthenticated until reinstall")
-	} else {
+	// A service without its secret (the file deleted) served root's API to every local user. It makes
+	// a new one that only administrators can read: the app then installs the service again, which
+	// lets its user read it.
+	secret, err := EnsureControlSecret("")
+	if err != nil {
 		return err
 	}
-	_, err := m.StartAdminBgGrpcServer(fmt.Sprintf("127.0.0.1:%d", port))
-	return err
+	m.secret = secret
+	certificate, err := EnsureControlCertificate()
+	if err != nil {
+		return err
+	}
+	m.certificate = &certificate
+	if s != nil && !service.Interactive() {
+		m.stopByManager = s.Stop
+	}
+	if _, err = m.StartAdminBgGrpcServer(fmt.Sprintf("127.0.0.1:%d", port)); err != nil {
+		return err
+	}
+	// macOS's service has a copy of the app of its own, and is not told of the app's removal
+	if m.stopByManager != nil && runtime.GOOS != "darwin" {
+		m.ended = make(chan struct{})
+		go m.adminBg.watchApp(m.ended, func() { m.removeItself(s.Uninstall, s.Stop) })
+	}
+	return nil
 }
 
 func (m *hiddifyNext) Stop(s service.Service) error {
 	if m.adminBg == nil {
 		return nil
+	}
+	if m.ended != nil {
+		close(m.ended)
+		m.ended = nil
 	}
 	// the service is stopped (bootout, systemctl stop, an update, shutdown): the kill switch's
 	// firewall goes with it, or nothing would remove it
@@ -162,11 +192,19 @@ func StartAdminBgService(goArg string) (int, string) {
 		if _, err := EnsureControlSecret(installOwner()); err != nil {
 			return 3, fmt.Sprintf("Error: %v", err)
 		}
+		if err := rememberApp(); err != nil {
+			return 3, fmt.Sprintf("Error: %v", err)
+		}
+	}
+	executable, err := serviceExecutable()
+	if err != nil {
+		return 3, fmt.Sprintf("Error: %v", err)
 	}
 	// Windows/Linux: HiddifyCli admin_bgservice run.
 	// macOS: the copied .app must get --tunnel so AppDelegate runs parseCli instead of the Flutter UI.
 	svcConfig := &service.Config{
 		Name:             osServiceName(),
+		Executable:       executable,
 		DisplayName:      "Hiddify VPN",
 		Arguments:        serviceRunArguments(),
 		Description:      "Hiddify virtual private network",
@@ -190,7 +228,7 @@ func StartAdminBgService(goArg string) (int, string) {
 	}
 
 	if len(goArg) > 0 && goArg != "run" {
-		return control(s, goArg)
+		return control(s, goArg, executable)
 	}
 
 	if err := os.Chdir(dataDirectory); err != nil {
@@ -212,7 +250,14 @@ func StartAdminBgService(goArg string) (int, string) {
 
 // installWhenRemoved installs the service, retrying while the old one is still being deleted: the
 // service manager removes it only once its process has exited and every handle to it is closed.
-func installWhenRemoved(s service.Service) error {
+//
+// executable is the copy it is registered with, "" for this program (serviceExecutable).
+func installWhenRemoved(s service.Service, executable string) error {
+	if executable != "" {
+		if err := copyServiceFiles(executable); err != nil {
+			return err
+		}
+	}
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		err := s.Install()
@@ -223,7 +268,7 @@ func installWhenRemoved(s service.Service) error {
 	}
 }
 
-func control(s service.Service, goArg string) (int, string) {
+func control(s service.Service, goArg string, executable string) (int, string) {
 	dolog := false
 	var err error
 	status, serr := s.Status()
@@ -240,12 +285,16 @@ func control(s service.Service, goArg string) (int, string) {
 			log.Printf("admin_bgservice: kill switch: the firewall could not be removed: %v", releaseErr)
 		}
 		err = s.Uninstall()
+		removeServiceFiles()
+		_ = os.Remove(appPathFile())
 	case "start":
 		if status == service.StatusRunning {
 			return 0, "Tunnel Service Already Running."
 		} else if status == service.StatusUnknown {
 			s.Uninstall()
-			s.Install()
+			if err := installWhenRemoved(s, executable); err != nil {
+				return 2, fmt.Sprintf("Error: %v", err)
+			}
 			status, serr = s.Status()
 			_ = serr
 		}
@@ -260,7 +309,9 @@ func control(s service.Service, goArg string) (int, string) {
 			_ = s.Stop()
 		}
 		_ = s.Uninstall()
-		err = installWhenRemoved(s)
+		if err = installWhenRemoved(s, executable); err != nil {
+			break
+		}
 		status, serr = s.Status()
 		_ = serr
 		if status != service.StatusRunning {

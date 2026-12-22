@@ -45,7 +45,6 @@ func (r RouteRuleOptions) MarshalJSON() ([]byte, error) {
 type appRouteRules struct {
 	region    string
 	fakeDNS   bool
-	strategy  option.DomainStrategy
 	blockQuic bool
 	hopt      *HiddifyOptions
 	proxies   []string // the select group's proxies, which a proxy filter picks from
@@ -72,7 +71,6 @@ func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) *appRoute
 	b := &appRouteRules{
 		region:      hopt.Region,
 		fakeDNS:     hopt.EnableFakeDNS,
-		strategy:    hopt.DirectDnsDomainStrategy,
 		blockQuic:   hopt.BlockQuic,
 		hopt:        hopt,
 		proxies:     selectableProxies(options),
@@ -238,7 +236,8 @@ func (b *appRouteRules) add(rule *Rule) {
 
 // addDNSRule resolves the names a rule sends direct with the direct DNS (and refuses the ones it
 // blocks), so a direct site isn't looked up through the proxy. Only rules that match on names alone
-// get one: a port, network, protocol or IP condition can't be checked on a DNS query.
+// get one: a port, network, protocol or IP condition can't be checked on a DNS query. Like the other
+// rules that answer the apps, it gives AAAA only where the route rules let IPv6 through.
 func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRuleSets []string) {
 	if len(raw.Network) > 0 || len(raw.Protocol) > 0 || len(raw.Port) > 0 || len(raw.PortRange) > 0 ||
 		len(raw.SourcePort) > 0 || len(raw.SourcePortRange) > 0 || len(raw.IPCIDR) > 0 || len(raw.SourceIPCIDR) > 0 {
@@ -270,8 +269,9 @@ func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRul
 			RouteOptions: option.DNSRouteActionOptions{
 				Server: DNSMultiDirectTag,
 				AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
-					Strategy:   b.strategy,
-					RewriteTTL: &DEFAULT_DNS_TTL,
+					Strategy:       clientDNSStrategy(b.hopt.DirectDnsDomainStrategy, b.hopt.IPv6Mode),
+					IPv6ByOutbound: ipv6ByOutbound(b.hopt, OutboundDirectTag),
+					RewriteTTL:     &DEFAULT_DNS_TTL,
 				},
 			},
 		}
@@ -288,8 +288,14 @@ func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRul
 			return
 		}
 		action = option.DNSRuleAction{
-			Action:       C.RuleActionTypeRoute,
-			RouteOptions: option.DNSRouteActionOptions{Server: DNSMultiRemoteTag},
+			Action: C.RuleActionTypeRoute,
+			RouteOptions: option.DNSRouteActionOptions{
+				Server: DNSMultiRemoteTag,
+				AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
+					Strategy:       clientDNSStrategy(b.hopt.RemoteDnsDomainStrategy, b.hopt.IPv6Mode),
+					IPv6ByOutbound: ipv6ByOutbound(b.hopt, b.proxyOutbound(rule.GetProxyFilter())),
+				},
+			},
 		}
 	}
 	b.dnsRules = append(b.dnsRules, option.DefaultDNSRule{RawDefaultDNSRule: dnsRaw, DNSRuleAction: action})

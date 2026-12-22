@@ -41,6 +41,9 @@ func elevateAdminBgInstall(cliPath, owner string) error {
 		return fmt.Errorf("VPN mode in the AppImage needs root; quit and run: sudo %s", appimage)
 	}
 	args := []string{cliPath, "admin_bgservice", "install", owner}
+	if os.Geteuid() == 0 { // the app runs as root: there is nothing to ask for
+		return runElevated(exec.Command(args[0], args[1:]...), owner, nil)
+	}
 	// A user whom sudo lets in without a password needs no prompt. pkexec would still ask: polkit
 	// does not know sudo's rule, and on a system with no password for the user (the guest of a
 	// browser VM such as unkernel) its terminal prompt can only fail ("AUTHENTICATION FAILED").

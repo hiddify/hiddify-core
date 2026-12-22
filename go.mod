@@ -380,6 +380,8 @@ replace masterdnsvpn-go => ./hiddify-sing-box/replace/MasterDnsVPN
 
 replace github.com/getlantern/soar => ./hiddify-sing-box/replace/soar
 
+replace github.com/hiddify/hmrd_multi_resolver_dns => ./hiddify-sing-box/replace/hmrd_multi_resolver_dns
+
 replace github.com/sagernet/sing => ./hiddify-sing-box/replace/sing
 
 replace github.com/sagernet/sing-openvpn => ./hiddify-sing-box/replace/sing-openvpn

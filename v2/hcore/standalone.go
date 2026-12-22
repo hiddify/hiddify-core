@@ -3,10 +3,12 @@ package hcore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/ioutil"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime"
@@ -85,6 +87,10 @@ func readAndBuildConfig(ctx context.Context, hiddifySettingPath string, configPa
 		// --web-port holds with a settings file too, so several cores run side by side
 		if defaultConfig != nil && defaultConfig.ClashApiPort != 0 {
 			hiddifyconfig.ClashApiPort = defaultConfig.ClashApiPort
+		}
+		// and --web-secret, or the web UI asked for another one than the command line gave
+		if defaultConfig != nil && defaultConfig.ClashApiSecret != "" {
+			hiddifyconfig.ClashApiSecret = defaultConfig.ClashApiSecret
 		}
 	}
 
@@ -171,15 +177,22 @@ const standaloneClashApiPort = 16756
 
 // buildStandaloneConfig builds the config of RunStandalone; the caller has set the core up.
 func buildStandaloneConfig(ctx context.Context, ropt *config.ReadOptions, hopts *config.HiddifyOptions) (string, error) {
-	finalconfig, err := config.ParseBuildConfig(ctx, hopts, ropt)
+	// the web UI is always served here, so the builder has to give its secret (the settings', or one
+	// made for this process) also with settings that do not name the clash API
+	withClashAPI := *hopts
+	withClashAPI.EnableClashApi = true
+	finalconfig, err := config.ParseBuildConfig(ctx, &withClashAPI, ropt)
 	if err != nil {
 		return "", fmt.Errorf("failed to parse config content: %w", err)
 	}
+	// without it anyone on the network could control the core once connections from LAN are allowed
+	secret := finalconfig.Experimental.ClashAPI.Secret
 
 	finalconfig.Log.Output = ""
 	finalconfig.Experimental = &option.ExperimentalOptions{
 		ClashAPI: &option.ClashAPIOptions{
 			ExternalUI: "webui",
+			Secret:     secret,
 		},
 	}
 	// the port of the settings (--web-port), so several cores can run side by side (hiddify-app#2625)
@@ -193,7 +206,7 @@ func buildStandaloneConfig(ctx context.Context, ropt *config.ReadOptions, hopts 
 	}
 	finalconfig.Experimental.ClashAPI.ExternalController = net.JoinHostPort(host, strconv.Itoa(int(port)))
 
-	fmt.Printf("Open http://localhost:%d/ui/?secret=%s in your browser\n", port, finalconfig.Experimental.ClashAPI.Secret)
+	fmt.Printf("Open http://localhost:%d/ui/?secret=%s in your browser\n", port, url.QueryEscape(secret))
 
 	configStr, err := finalconfig.MarshalJSONContext(ctx)
 	if err != nil {
@@ -208,24 +221,57 @@ func updateConfigInterval(ctx context.Context, current ConfigResult, hiddifySett
 		return
 	}
 
+	down := false
 	for {
 		<-time.After(time.Duration(current.RefreshInterval) * time.Hour)
 		new, err := readAndBuildConfig(ctx, hiddifySettingPath, configPath, current.HiddifyHiddifyOptions)
 		if err != nil {
 			continue
 		}
-		if new.Config != current.Config {
-			Stop()
-			StartService(ctx, &StartRequest{
-				ConfigContent:          new.Config,
-				DelayStart:             false,
-				EnableOldCommandServer: false,
-				DisableMemoryLimit:     false,
-				EnableRawConfig:        true,
-			})
+		if new.Config == current.Config && !down {
+			current = new
+			continue
 		}
-		current = new
+		if current, down, err = switchStandalone(ctx, current, new); err != nil {
+			return
+		}
 	}
+}
+
+// switchStandalone runs the config of new in place of current's, and returns the one to compare the
+// next refresh with. A config that does not start leaves current's running again, or a router's
+// network would stay without its proxy until somebody restarted the core; it stays current, so the
+// next refresh tries the new one again. down: neither started. The error is a stop asked for
+// meanwhile: nothing is to be started after it.
+func switchStandalone(ctx context.Context, current, new ConfigResult) (_ ConfigResult, down bool, _ error) {
+	Stop()
+	_, err := startStandalone(ctx, new)
+	if err == nil {
+		return new, false, nil
+	}
+	if errors.Is(err, errStopped) || ctx.Err() != nil {
+		return current, true, err
+	}
+	Log(LogLevel_ERROR, LogType_CORE, "the updated config did not start, going back to the one before: ", err.Error())
+	if _, err = startStandalone(ctx, current); err == nil {
+		return current, false, nil
+	}
+	if errors.Is(err, errStopped) || ctx.Err() != nil {
+		return current, true, err
+	}
+	Log(LogLevel_ERROR, LogType_CORE, "the config before did not start either: ", err.Error())
+	return current, true, nil
+}
+
+// startStandalone starts a built config; a variable for the tests.
+var startStandalone = func(ctx context.Context, it ConfigResult) (*CoreInfoResponse, error) {
+	return StartService(ctx, &StartRequest{
+		ConfigContent:          it.Config,
+		DelayStart:             false,
+		EnableOldCommandServer: false,
+		DisableMemoryLimit:     false,
+		EnableRawConfig:        true,
+	})
 }
 
 func ReadHiddifyOptionsAt(path string) (*config.HiddifyOptions, error) {

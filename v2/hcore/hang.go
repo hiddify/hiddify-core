@@ -110,11 +110,11 @@ func reportHang(why string, stuck bool) {
 	Log(LogLevel_ERROR, LogType_CORE, headline)
 	path, err := writeHangReport(sWorkingPath, time.Now(), report)
 	if err != nil {
-		reportTiming(fmt.Sprintf("%s (the report could not be written: %v)", headline, err))
+		logTiming(fmt.Sprintf("%s (the report could not be written: %v)", headline, err))
 		return
 	}
 	runningOperation.reportPath = path
-	reportTiming(fmt.Sprintf("%s: goroutines written to %s", headline, path))
+	logTiming(fmt.Sprintf("%s: goroutines written to %s", headline, path))
 }
 
 // markSlow turns the hang report at path into one of a slow operation, which ended after took: no

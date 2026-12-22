@@ -42,11 +42,16 @@ type hiddifyAdminBG struct {
 	// took mutex, which a start or a hot reload holds for as long as it runs: a reload of more
 	// than ten seconds made two probes time out, and the app gave up on a VPN that ran.
 	running atomic.Bool
+	// engineRunning is fullCore alone, for a Stop that has to know it before it gets mutex
+	engineRunning atomic.Bool
 	// killSwitch keeps the kill switch's firewall rule (see kill_switch.go); nil in tests
 	killSwitch *killSwitchGuard
 	// fullStarts counts the engine starts and restarts called and not yet returned: a Stop that
 	// cancels one is the user's stop, though no engine runs yet
 	fullStarts atomic.Int32
+	// stopByManager has the service manager stop this service (service.Service.Stop); nil when none
+	// runs it: a terminal, the AppImage's foreground service, the tests
+	stopByManager func() error
 }
 
 // applyEngine starts the full engine (adminbg.Apply) and stopEngine stops it (adminbg.StopEngine);
@@ -54,6 +59,17 @@ type hiddifyAdminBG struct {
 var (
 	applyEngine = adminbg.Apply
 	stopEngine  = adminbg.StopEngine
+)
+
+// exitProcess ends the service's process; a variable for the tests.
+var exitProcess = os.Exit
+
+const (
+	// exitDelay lets the answer to Exit reach its caller first
+	exitDelay = time.Second
+	// exitStopLimit is how long Exit waits for the service manager: its own wait on Windows
+	// (kardianos/service) does not end when the service hangs
+	exitStopLimit = 20 * time.Second
 )
 
 // recoverOperation turns a panic of a start, restart or reload into its error, logs it with its
@@ -79,6 +95,7 @@ func (s *hiddifyAdminBG) recoverOperation(name string, response **AdminBgRespons
 
 // setRunning records whether an engine runs; mutex is held.
 func (s *hiddifyAdminBG) setRunning() {
+	s.engineRunning.Store(s.fullCore)
 	s.running.Store(s.fullCore || s.box != nil)
 }
 
@@ -408,20 +425,27 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 // and the rule stays. A start under way gives up first (adminbg.CancelStart): it holds mutex for as
 // long as it runs, and a start that hung held this stop, and the kill switch's rule, for good.
 // That start was the user's stop as well.
+//
+// Whether it is the user's stop is read, and the rule's end is set, before the lock and the close:
+// closing an engine has no time limit, and one that hung kept the computer offline for good.
 func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
-	startCancelled := s.fullStarts.Load() > 0
+	userStop := s.fullStarts.Load() > 0 || s.engineRunning.Load()
 	adminbg.CancelStart()
+	if userStop {
+		s.killSwitch.userStopping()
+	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.box == nil && !s.fullCore {
-		if startCancelled {
+		if userStop {
 			s.killSwitch.userStopped()
 		}
 		return s.withKillSwitch(&AdminBgResponse{Message: "Not Started"}), nil
 	}
-	fullCore := s.fullCore
+	// a start that got the lock first runs an engine now
+	userStop = userStop || s.fullCore
 	err := s.closeRunning()
-	if fullCore {
+	if userStop {
 		s.killSwitch.userStopped()
 	}
 	if err != nil {
@@ -435,13 +459,16 @@ func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgRe
 // switch's firewall: once the service is gone, nothing in Hiddify could remove the rule, and the
 // computer would stay offline with no Hiddify running (hiddify-app #2945). A crash does not come
 // here: the rule stays, and the service set up again keeps it (see kill_switch.go).
+//
+// The rule goes first: whoever stops the service kills it when it takes too long (launchd, systemd,
+// Windows, the AppImage's core-service), and an engine slow to close left the rule in place with no
+// service. The engine's own TUN still takes the traffic until it is closed.
 func (s *hiddifyAdminBG) stopService() error {
 	adminbg.CancelStart()
+	s.killSwitch.shutDown("the VPN service was stopped")
 	s.mutex.Lock()
-	err := s.closeRunning()
-	s.mutex.Unlock()
-	_ = s.killSwitch.release("the VPN service was stopped")
-	return err
+	defer s.mutex.Unlock()
+	return s.closeRunning()
 }
 
 // ReleaseKillSwitch removes the kill switch's firewall now. A running engine keeps running.
@@ -469,11 +496,27 @@ func (s *hiddifyAdminBG) Status(ctx context.Context, _ *hcommon.Empty) (*AdminBg
 // Exit stops the engine and the service: a script, or `admin_bgservice exit`. The service is gone
 // after it, so the kill switch's firewall goes too (see stopService). The app does not call it
 // when it quits.
+//
+// The service manager stops the service, after the answer: a process that only ends is a crash to
+// it, and it starts the service again two seconds later.
 func (s *hiddifyAdminBG) Exit(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
 	_ = s.stopService()
 	go func() {
-		<-time.After(time.Second * 1)
-		os.Exit(0)
+		<-time.After(exitDelay)
+		if s.stopByManager != nil {
+			stopped := make(chan error, 1)
+			go func() { stopped <- s.stopByManager() }()
+			select {
+			case err := <-stopped:
+				if err == nil {
+					return // the process ends as the manager's stop does
+				}
+				log.Printf("admin_bgservice: exit: the service manager could not stop the service: %v", err)
+			case <-time.After(exitStopLimit):
+				log.Printf("admin_bgservice: exit: the service manager did not stop the service in %s", exitStopLimit)
+			}
+		}
+		exitProcess(0)
 	}()
 	return &AdminBgResponse{Message: "OK"}, nil
 }

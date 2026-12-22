@@ -43,6 +43,11 @@ type heartbeatRecord struct {
 	GoHeapMB    float64 `json:"go_heap_mb"`
 	Goroutines  uint64  `json:"goroutines"`
 	Connections int     `json:"connections"`
+	// BootID names the run of the system the heartbeat is of (bootID); empty when it does not tell.
+	// It is only in the running file: the archived one says Rebooted instead.
+	BootID string `json:"boot_id,omitempty"`
+	// Rebooted: the system was restarted after the last heartbeat, which ended the run
+	Rebooted bool `json:"rebooted,omitempty"`
 }
 
 var heartbeat struct {
@@ -154,6 +159,7 @@ func heartbeatNow(started time.Time, connections int) heartbeatRecord {
 		GoHeapMB:    megabytes(value(1)),
 		Goroutines:  value(2),
 		Connections: connections,
+		BootID:      bootID(),
 	}
 	if memory.TotalAvailable() {
 		record.FootprintMB = megabytes(memory.Total())
@@ -171,6 +177,11 @@ func megabytes(bytes uint64) float64 {
 // archiveUncleanExit moves the heartbeat file at path, left by a run that ended without a stop,
 // to unclean_exits/<its last heartbeat>/heartbeat.json, keeps the newest maxUncleanExitsKept, and
 // says what it found; "" when there was none.
+//
+// A device turned off or restarted while connected stops nothing and leaves the file too: that is no
+// crash, and the app must not offer it as one. The system's boot ID tells it, kept as Rebooted: the
+// device may restart again before the list of reports is asked for. Without a boot ID (a file of an
+// older version, a system that does not tell) the run counts as before.
 func archiveUncleanExit(workingPath, path string) string {
 	content, err := os.ReadFile(path)
 	if err != nil {
@@ -185,16 +196,36 @@ func archiveUncleanExit(workingPath, path string) string {
 	if err != nil {
 		return ""
 	}
+	current := bootID()
+	record.Rebooted = record.BootID != "" && current != "" && record.BootID != current
+	record.BootID = "" // the reports leave the device: nothing that names it
+	if archived, err := json.Marshal(record); err == nil {
+		content = archived
+	}
 	directory := filepath.Join(workingPath, uncleanExitsDirectory, seen.UTC().Format(reportDirectoryPattern))
 	if os.MkdirAll(directory, 0o755) == nil {
 		os.WriteFile(filepath.Join(directory, heartbeatReportName), content, 0o644)
 	}
 	pruneReports(filepath.Join(workingPath, uncleanExitsDirectory), maxUncleanExitsKept)
-	line := fmt.Sprintf("the previous run ended without a stop, %ds after its start (last seen %s): ", record.UpSeconds, record.SeenAt)
+	how := "without a stop"
+	if record.Rebooted {
+		how = "as the device was turned off or restarted"
+	}
+	line := fmt.Sprintf("the previous run ended %s, %ds after its start (last seen %s): ", how, record.UpSeconds, record.SeenAt)
 	if record.FootprintMB > 0 {
 		line += fmt.Sprintf("footprint %.1f MB, %.1f MB left, ", record.FootprintMB, record.LeftMB)
 	}
 	return line + fmt.Sprintf("Go %.1f MB (heap %.1f MB), %d goroutines, %d connections", record.GoTotalMB, record.GoHeapMB, record.Goroutines, record.Connections)
+}
+
+// endedByReboot reports whether the archived unclean exit in directory ended with the system.
+func endedByReboot(directory string) bool {
+	content, err := os.ReadFile(filepath.Join(directory, heartbeatReportName))
+	if err != nil {
+		return false
+	}
+	var record heartbeatRecord
+	return json.Unmarshal(content, &record) == nil && record.Rebooted
 }
 
 // pruneReports keeps the newest keep report directories in directory.

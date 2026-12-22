@@ -341,3 +341,124 @@ func TestKillSwitchReleaseWithoutStateFile(t *testing.T) {
 		t.Fatalf("%d releases of a rule that was not there", releases)
 	}
 }
+
+// hangEngineClose makes the engine's close hang until the test ends, and then waits for finished.
+func hangEngineClose(t *testing.T, finished <-chan struct{}) (closing <-chan struct{}) {
+	t.Helper()
+	previous := stopEngine
+	started, release := make(chan struct{}, 4), make(chan struct{})
+	stopEngine = func() error {
+		started <- struct{}{}
+		<-release
+		return nil
+	}
+	t.Cleanup(func() {
+		close(release)
+		<-finished
+		stopEngine = previous
+	})
+	return started
+}
+
+func runningService(delay time.Duration) (*hiddifyAdminBG, *fakeFirewall) {
+	guard, firewall := newTestGuard(delay)
+	guard.closeLimit = delay
+	guard.apply(killSwitchOn)
+	s := &hiddifyAdminBG{fullCore: true, killSwitch: guard}
+	s.setRunning()
+	return s, firewall
+}
+
+func waitReleased(t *testing.T, firewall *fakeFirewall, message string) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if in, _, _ := firewall.counts(); !in {
+			return
+		}
+	}
+	t.Fatal(message)
+}
+
+// An engine whose close hangs must not keep the computer offline once the user, or the system,
+// stopped the VPN.
+func TestAHungCloseDoesNotKeepTheKillSwitch(t *testing.T) {
+	for name, stop := range map[string]func(*hiddifyAdminBG){
+		"the user's stop":    func(s *hiddifyAdminBG) { _, _ = s.Stop(context.Background(), nil) },
+		"the service's stop": func(s *hiddifyAdminBG) { _ = s.stopService() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			finished := make(chan struct{})
+			closing := hangEngineClose(t, finished)
+			s, firewall := runningService(30 * time.Millisecond)
+			go func() { stop(s); close(finished) }()
+			<-closing
+			waitReleased(t, firewall, "a hung close kept the rule")
+		})
+	}
+}
+
+// The app gone is no stop of the user: a close that hangs then keeps the rule.
+func TestAHungCloseWithoutAStopKeepsTheKillSwitch(t *testing.T) {
+	finished := make(chan struct{})
+	closing := hangEngineClose(t, finished)
+	s, firewall := runningService(10 * time.Millisecond)
+	go func() {
+		defer close(finished)
+		s.mutex.Lock()
+		defer s.mutex.Unlock()
+		_ = s.closeRunning()
+	}()
+	<-closing
+	time.Sleep(100 * time.Millisecond)
+	if in, _, _ := firewall.counts(); !in {
+		t.Fatal("the app gone released the rule")
+	}
+}
+
+// The app stops the engine before every connect: a start right after the stop keeps the rule, also
+// when the close took longer than the delay after it.
+func TestAStartAfterASlowCloseKeepsTheKillSwitch(t *testing.T) {
+	previous := stopEngine
+	t.Cleanup(func() { stopEngine = previous })
+	stopEngine = func() error { time.Sleep(100 * time.Millisecond); return nil }
+	s, firewall := runningService(50 * time.Millisecond)
+	s.killSwitch.closeLimit = time.Second
+	if _, err := s.Stop(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	s.killSwitch.apply(killSwitchOn)
+	time.Sleep(200 * time.Millisecond)
+	if in, engages, releases := firewall.counts(); !in || engages != 1 || releases != 0 {
+		t.Fatalf("the rule did not stay in place: in=%v engages=%d releases=%d", in, engages, releases)
+	}
+	if state, _ := firewall.Saved(); state.ReleasePending {
+		t.Fatal("still pending after the start")
+	}
+}
+
+// A start still under way when the service stops must not set the rule again: nothing is left then
+// to remove it.
+func TestNoStartSetsTheKillSwitchOnceTheServiceStops(t *testing.T) {
+	s, firewall := runningService(time.Hour)
+	previous := stopEngine
+	t.Cleanup(func() { stopEngine = previous })
+	stopEngine = func() error { return nil }
+	_ = s.stopService()
+	s.killSwitch.apply(killSwitchOn)
+	if in, _, _ := firewall.counts(); in {
+		t.Fatal("a start set the rule after the service stopped")
+	}
+}
+
+// A service killed after the user's stop leaves the rule to the cleanup; one that crashed keeps it.
+func TestFinishKillSwitchRelease(t *testing.T) {
+	for _, pending := range []bool{true, false} {
+		guard, firewall := newTestGuard(time.Hour)
+		firewall.in = true
+		firewall.state = &killswitch.State{Engaged: true, ReleasePending: pending}
+		guard.finishRelease()
+		if in, _, _ := firewall.counts(); in == pending {
+			t.Fatalf("release pending %v: rule in place %v", pending, in)
+		}
+	}
+}

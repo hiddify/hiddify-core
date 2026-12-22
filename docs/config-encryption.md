@@ -2,8 +2,8 @@
 
 [فارسی](config-encryption.fa.md)
 
-A provider can encrypt a config so the official Hiddify app runs it while its user cannot read
-it. Encryption uses the app's public key; only a build that holds the private key can open it.
+A provider can encrypt a config so the official Hiddify app runs it without showing it to its user
+(how far that goes depends on the mode, see below). Encryption uses the app's public key; only a build that holds the private key can open it.
 This is separate from [encodify](encodify.md): different keys, different format.
 
 ## Keys
@@ -29,7 +29,12 @@ This is separate from [encodify](encodify.md): different keys, different format.
 [sensitive field](../hiddify-sing-box/docs/hiddify/features/sensitive-fields.en.md) (server, UUID,
 keys, SNI, certificates, paths...) becomes `"enc:..."`; the header is the top-level `"_enc"` key.
 The user can still change everything else (multiplex, ALPN, TLS versions, fragment), and may
-replace an encrypted value with a plain one or another `enc:` value of the same config.
+replace an encrypted value with a plain one or another `enc:` value of the same config. An `enc:` value
+in a field that is never encrypted, such as `tag`, is refused.
+
+This mode hides the values from sight; it does not stop a user who works at it. A value is not bound
+to its place, so whoever edits the config can point an outbound at a server of their own and read
+there what the app sends it, such as a password. Use the full config when the user must not get them.
 
 ```json
 {"_enc":"AQA...","outbounds":[{"type":"vless","tag":"a","server":"enc:3mF...","server_port":443,"uuid":"enc:Qk9..."}]}
@@ -40,9 +45,9 @@ replace an encrypted value with a plain one or another `enc:` value of the same 
 without the prefix, and puts the prefix back when such a text is pasted and opens with the app key. Texts made by
 earlier versions start with `hiddify-enc:`, which is still read.
 
-Versions agree in both directions: decryption opens every `enc:` value wherever it is, whatever
-the current list says. After the core normalizes a config it encrypts again the listed fields and
-every field that arrived encrypted.
+Decryption opens an `enc:` value in every field of the list, in any section. A field that a newer version
+added to the list is refused by an older app, with an error that asks for an update. After the core
+normalizes a config it encrypts the listed fields again.
 
 **Opening password** (`--mode open -p PASSWORD`, any content). An envelope: one base64url line,
 without the `henc://` prefix (a prefix in front is still read), that needs both the app private key and the opening password (with an empty password, the app key

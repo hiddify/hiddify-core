@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/hiddify/hiddify-core/v2/hcore/buildid"
 	hutils "github.com/hiddify/hiddify-core/v2/hutils"
@@ -37,7 +38,9 @@ func (s *CoreService) NeedAdminBgService(ctx context.Context, req *NeedAdminBgSe
 	features := scanAdminNeededFeatures(req.GetHiddifySettingsJson())
 	vpn := isVpnServiceMode(req.GetServiceMode(), req.GetHiddifySettingsJson())
 
-	if hutils.IsAdmin() {
+	// a program with administrator rights runs the TUN itself, but the kill switch's firewall is the
+	// service's: it outlives a crash of the engine, and only the service sets it again and removes it
+	if isAdmin() && !(vpn && wantsKillSwitchFirewall(req.GetHiddifySettingsJson())) {
 		return &NeedAdminBgServiceResponse{Decision: AdminBgServiceDecision_ADMIN_BG_SERVICE_NO}, nil
 	}
 
@@ -140,6 +143,18 @@ func sendEnsureEvent(stream Core_EnsureAdminBgServiceServer, progress EnsureAdmi
 		Message:     message,
 		ServicePort: uint32(port),
 	})
+}
+
+// isAdmin is a variable for the tests.
+var isAdmin = hutils.IsAdmin
+
+// wantsKillSwitchFirewall reads the settings as the service does (adminbgservice, killSwitchOf).
+func wantsKillSwitchFirewall(settingsJSON string) bool {
+	options := config.DefaultHiddifyOptions()
+	if json.Unmarshal([]byte(settingsJSON), options) != nil {
+		return false
+	}
+	return options.KillSwitch && options.KillSwitchFirewall
 }
 
 func isVpnServiceMode(mode string, settingsJSON string) bool {

@@ -12,7 +12,11 @@
 //
 //   - Fields: a sing-box JSON config whose sensitive values (the list is
 //     schema.IsSensitiveField in hiddify-sing-box) are replaced one by one by
-//     "enc:..." strings. Everything else stays readable and editable.
+//     "enc:..." strings. Everything else stays readable and editable, and a
+//     value is not bound to its place: a user who edits the config can have
+//     the app send a value to a server of their own, and read it there. It
+//     hides the values from sight, not from such a user; full mode does not
+//     have this gap.
 //   - Full: the whole content (any format the core reads, or a subscription
 //     link) becomes one "henc://..." string.
 //

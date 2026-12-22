@@ -187,8 +187,8 @@ func highestTagNumber(lists ...[]ProxyItem) int {
 }
 
 // referenceKeys hold a tag: an outbound's detour, a group's members and default, a route
-// rule's or the DNS's outbound, the route's final.
-var referenceKeys = map[string]bool{"detour": true, "outbounds": true, "default": true, "outbound": true, "final": true}
+// rule's or the DNS's outbound, the route's final, and the helper of a MASQUE handshake.
+var referenceKeys = map[string]bool{"detour": true, "handshake_detour": true, "outbounds": true, "default": true, "outbound": true, "final": true}
 
 // renameReferences renames the tags of the outbounds and endpoints, and every reference to them,
 // in the whole tree. A renaming is applied at once, so a swap of two tags is right.

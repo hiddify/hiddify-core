@@ -38,6 +38,13 @@ var (
 )
 
 // fwpCall calls a WFP function, whose result is a Win32 error code.
+//
+// The callers pass pointers to their own variables as uintptr. uintptrescapes puts those variables
+// on the heap and keeps them alive for the call, as it does for LazyProc.Call: on the stack, which
+// moves when it grows on the way to the call, WFP wrote to the old one, and an engine opened read
+// as 0.
+//
+//go:uintptrescapes
 func fwpCall(proc *windows.LazyProc, arguments ...uintptr) error {
 	if err := proc.Find(); err != nil {
 		return err

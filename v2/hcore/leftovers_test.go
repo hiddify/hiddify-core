@@ -1,8 +1,10 @@
 package hcore
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -52,4 +54,34 @@ func TestEngineMarkerFollowsWhatTheEngineRuns(t *testing.T) {
 
 	engineClosed()
 	require.Empty(t, addresses())
+}
+
+// The marker of a TUN names its routing table, by which the cleanup knows the auto_redirect fallback
+// rule for the TUN's. The marker of an older core has no table and is still read.
+func TestTunMarkerNamesTheRoutingTable(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux marks its TUNs")
+	}
+	previousPath := sWorkingPath
+	t.Cleanup(func() {
+		engineClosed()
+		sWorkingPath = previousPath
+	})
+	sWorkingPath = t.TempDir()
+	engineApplying(&option.Options{Inbounds: []option.Inbound{{
+		Type:    C.TypeTun,
+		Options: &option.TunInboundOptions{AutoRoute: true, AutoRedirect: true, IPRoute2TableIndex: 2100, IPRoute2RuleIndex: 9100},
+	}}})
+	content, err := os.ReadFile(filepath.Join(sWorkingPath, "data", "tun.on"))
+	require.NoError(t, err)
+	var tuns []tunLeftover
+	require.NoError(t, json.Unmarshal(content, &tuns))
+	require.Len(t, tuns, 1)
+	require.Equal(t, 2100, tuns[0].cleanupOptions().IPRoute2TableIndex)
+	require.Equal(t, 9100, tuns[0].cleanupOptions().IPRoute2RuleIndex)
+
+	var old []tunLeftover
+	require.NoError(t, json.Unmarshal([]byte(`[{"rule_index":9100,"auto_redirect":true}]`), &old))
+	require.Equal(t, []tunLeftover{{RuleIndex: 9100, AutoRedirect: true}}, old)
+	require.Zero(t, old[0].cleanupOptions().IPRoute2TableIndex, "the cleanup takes the default table")
 }

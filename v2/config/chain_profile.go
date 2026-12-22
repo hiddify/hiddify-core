@@ -98,7 +98,7 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 			return false
 		}
 		switch out.Type {
-		case C.TypeBlock, C.TypeSelector, C.TypeURLTest, C.TypeCustom, C.TypeDirect, C.TypeBalancer, C.TypePsiphon:
+		case C.TypeBlock, C.TypeSelector, C.TypeURLTest, C.TypeCustom, C.TypeDirect, C.TypeBalancer, C.TypeFallback, C.TypePsiphon:
 			return false
 		}
 		return true
@@ -194,6 +194,26 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 // another proxy of its profile keeps that chain (renamed); any other detour is replaced. An empty
 // detour is a direct dial.
 func chainProfileDetour(options any, detour string, renames map[string]string) {
+	// the detours beside the dialer's own. One to a proxy the hop does not take (Psiphon, a group) is
+	// cleared: the MASQUE handshake then goes the tunnel's own way, as in redirectRemovedPsiphon, and
+	// the XHTTP download that of the upload.
+	rename := func(tag *string) {
+		if *tag != "" {
+			*tag = renames[*tag]
+		}
+	}
+	switch o := options.(type) {
+	case *option.MASQUEOutboundOptions:
+		rename(&o.HandshakeDetour)
+	case *option.WARPEndpointOptions:
+		if o.MASQUE != nil {
+			rename(&o.MASQUE.HandshakeDetour)
+		}
+	case option.OutboundTLSOptionsWrapper:
+		if transport := outboundTransport(option.Outbound{Options: options}); transport != nil && transport.XHTTPOptions.Download != nil {
+			rename(&transport.XHTTPOptions.Download.Detour)
+		}
+	}
 	wrapper, ok := options.(option.DialerOptionsWrapper)
 	if !ok {
 		return

@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"strings"
 
@@ -55,7 +56,11 @@ func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 		case err == nil:
 			u.Stored, u.Content, u.Encodified = res.Content, res.Content, true
 		case errors.Is(err, encodify.ErrNeedSecret):
-			return nil, ErrNeedPassword
+			// A locked text can not be checked without its secret, and a text that is none can look like
+			// one by chance. A locked text is no config, so one that reads as a config is not locked.
+			if _, err := parseOpenedContent(ctx, content, DefaultHiddifyOptions(), false); err != nil {
+				return nil, ErrNeedPassword
+			}
 		}
 	}
 	if confenc.Detect(u.Stored) == confenc.None {
@@ -70,7 +75,8 @@ func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 }
 
 // looksEncodified skips the encodify detection for content that is plainly
-// a config: JSON, YAML, links, or anything with a URL scheme in it.
+// a config: JSON, YAML, links (in base64 too), anything with a URL scheme in it, or an OpenVPN
+// profile, whose certificates, being base64, can look like a locked text.
 func looksEncodified(content []byte) bool {
 	t := bytes.TrimSpace(content)
 	if encodify.IsCompressedText(string(t)) {
@@ -82,8 +88,28 @@ func looksEncodified(content []byte) bool {
 	if bytes.HasPrefix(t, []byte(confenc.FullPrefix)) || bytes.HasPrefix(t, []byte(confenc.LegacyPrefix)) {
 		return false
 	}
+	if bytes.Contains(t, []byte("-----BEGIN ")) || isBase64Links(t) {
+		return false
+	}
 	if strings.Contains(string(t), "\nproxies:") || bytes.HasPrefix(t, []byte("proxies:")) {
 		return false
 	}
 	return true
+}
+
+// isBase64Links reports a subscription of links in base64, on one line or several. An encodify text in
+// English letters is base64 too, and may hold a link as it is, but its first byte is never a letter: it
+// is the frame's version and flags.
+func isBase64Links(text []byte) bool {
+	joined := strings.TrimRight(strings.Join(strings.Fields(string(text)), ""), "=")
+	encoding := base64.RawStdEncoding
+	if strings.ContainsAny(joined, "-_") {
+		encoding = base64.RawURLEncoding
+	}
+	links, err := encoding.DecodeString(joined)
+	if err != nil || len(links) == 0 {
+		return false
+	}
+	first := links[0] | 0x20 // lower case
+	return (first >= 'a' && first <= 'z' || links[0] == '#') && bytes.Contains(links, []byte("://"))
 }

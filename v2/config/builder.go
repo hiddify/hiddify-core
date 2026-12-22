@@ -343,7 +343,8 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 
 	for _, tag := range tags {
 		if strings.Contains(tag, "§default§") {
-			defaultSelect = "§default§"
+			defaultSelect = tag // the whole tag: the selector does not start with a default it does not have
+			break
 		}
 	}
 

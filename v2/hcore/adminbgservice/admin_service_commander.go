@@ -125,9 +125,13 @@ func ExitAdminBgService() (bool, error) {
 	return true, nil
 }
 
-// dialTunnel attaches the control secret when the service was installed with one (macOS).
+// dialTunnel attaches the control secret, to a service that shows its certificate (certificate.go).
 func dialTunnel(ctx context.Context) (*grpc.ClientConn, context.Context, error) {
-	conn, err := grpc.Dial(adminBgServiceAddress, grpc.WithInsecure())
+	transport, err := controlCredentials()
+	if err != nil {
+		return nil, ctx, err
+	}
+	conn, err := grpc.Dial(adminBgServiceAddress, grpc.WithTransportCredentials(transport))
 	if err != nil {
 		return nil, ctx, err
 	}

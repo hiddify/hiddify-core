@@ -62,8 +62,11 @@ func parseConfigContent(ctx context.Context, content []byte, debug bool, configO
 	if err != nil {
 		return nil, err
 	}
-	content = unprotected.Content
+	return parseOpenedContent(ctx, unprotected.Content, configOpt, fullConfig)
+}
 
+// parseOpenedContent is parseConfigContent for content that is not, or no longer, protected.
+func parseOpenedContent(ctx context.Context, content []byte, configOpt *HiddifyOptions, fullConfig bool) (*option.Options, error) {
 	// The content is JSON, YAML or text. JSON and YAML are read as sing-box / hiddify-core first, then as Clash,
 	// then as Xray; text is share links.
 	var structured any

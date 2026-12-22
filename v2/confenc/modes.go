@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/hiddify/hiddify-core/v2/encodify"
@@ -217,8 +218,7 @@ type fieldsResult struct {
 	names   map[string]bool // field names that arrived encrypted
 }
 
-// openFields decrypts every "enc:" value, wherever it is and whatever the
-// sensitive list says, so configs from older or newer versions load.
+// openFields decrypts every "enc:" value, in whichever section it is.
 func openFields(root *object, password string) (*fieldsResult, error) {
 	hv, _ := root.get(HeaderKey)
 	var headers []string
@@ -262,17 +262,30 @@ func openFields(root *object, password string) (*fieldsResult, error) {
 	return res, nil
 }
 
+// openField opens the encrypted value s of the field name. Only a field that EncryptFields encrypts may
+// hold one: moved to another, such as a proxy's tag, the app would show the user what it hides.
+func openField(s, name string, res *fieldsResult) (any, error) {
+	if !schema.IsSensitiveField(name) {
+		return nil, fmt.Errorf("the field %q of this config holds an encrypted value, and that field is never encrypted: put a plain value there, or update Hiddify if a newer version encrypted this config", name)
+	}
+	plain, err := openValue(s, res.keys)
+	if err != nil {
+		return nil, err
+	}
+	res.names[name] = true
+	return plain, nil
+}
+
 func openTree(v any, name string, res *fieldsResult) error {
 	switch t := v.(type) {
 	case *object:
 		for _, k := range t.keys {
 			if s, ok := t.vals[k].(string); ok && strings.HasPrefix(s, FieldPrefix) {
-				plain, err := openValue(s, res.keys)
+				plain, err := openField(s, k, res)
 				if err != nil {
 					return err
 				}
 				t.vals[k] = plain
-				res.names[k] = true
 				continue
 			}
 			if err := openTree(t.vals[k], k, res); err != nil {
@@ -282,12 +295,11 @@ func openTree(v any, name string, res *fieldsResult) error {
 	case []any:
 		for i, e := range t {
 			if s, ok := e.(string); ok && strings.HasPrefix(s, FieldPrefix) {
-				plain, err := openValue(s, res.keys)
+				plain, err := openField(s, name, res)
 				if err != nil {
 					return err
 				}
 				t[i] = plain
-				res.names[name] = true
 				continue
 			}
 			if err := openTree(e, name, res); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
@@ -167,9 +168,11 @@ func closeService(ss *daemon.StartedService) error {
 	watch := newStopwatch("stop/service")
 	// a close that takes long is the thing to look at: show what every goroutine is waiting for
 	slow := time.AfterFunc(3*time.Second, func() {
-		path := fmt.Sprint(sWorkingPath, "/data/goroutine-stop-slow.log")
-		reportTiming("stop/service: closing takes more than 3s, goroutines dumped to " + path)
-		dumpGoroutinesToFile(path)
+		const name = "data/goroutine-stop-slow.log"
+		// no step (the hang report has to name the last one done), and without the working directory,
+		// whose path has the user's name on a desktop
+		logTiming("stop/service: closing takes more than 3s, goroutines dumped to " + name)
+		dumpGoroutinesToFile(filepath.Join(sWorkingPath, name))
 	})
 	defer slow.Stop()
 	err := ss.CloseService()

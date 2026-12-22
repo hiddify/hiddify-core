@@ -24,6 +24,10 @@ func controlDataDir() string {
 	if dir := os.Getenv("HIDDIFY_TUNNEL_DATA"); dir != "" {
 		return dir
 	}
+	return defaultControlDataDir()
+}
+
+func defaultControlDataDir() string {
 	switch runtime.GOOS {
 	case "darwin":
 		return "/Library/Application Support/Hiddify/AdminBgService/data"
@@ -76,7 +80,7 @@ func EnsureControlSecret(owner string) (string, error) {
 		return "", err
 	}
 	secret := base64.RawStdEncoding.EncodeToString(raw)
-	if err := os.WriteFile(path, []byte(secret), 0o600); err != nil {
+	if err := writeSecretFile(path, []byte(secret)); err != nil {
 		return "", err
 	}
 	if err := restrictSecretFile(path, owner); err != nil {

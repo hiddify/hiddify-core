@@ -160,11 +160,12 @@ func listCrashReports(workingPath string) []*CrashReport {
 		}
 	}
 	// a run that ended while its core ran, with no stop (heartbeat.go): ended by the system or
-	// crashed, which the report has to tell
+	// crashed, which the report has to tell; one that ended as the device restarted is no crash
 	if entries, err := os.ReadDir(filepath.Join(workingPath, uncleanExitsDirectory)); err == nil {
 		for _, entry := range entries {
 			if entry.IsDir() {
-				reports = append(reports, &CrashReport{Name: entry.Name(), Source: uncleanExitsDirectory, IsCrash: true, CrashedAt: reportTime(entry.Name())})
+				isCrash := !endedByReboot(filepath.Join(workingPath, uncleanExitsDirectory, entry.Name()))
+				reports = append(reports, &CrashReport{Name: entry.Name(), Source: uncleanExitsDirectory, IsCrash: isCrash, CrashedAt: reportTime(entry.Name())})
 			}
 		}
 	}

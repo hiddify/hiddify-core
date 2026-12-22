@@ -42,7 +42,7 @@ func keepTopCore(t *testing.T, settings string, outbounds ...string) string {
 // keep-top answering (-2) is below 0, and the first check took it for "run them all": the core
 // never picked, and the proxies that did not answer kept running.
 func TestKeepTopAnsweringPicks(t *testing.T) {
-	keepTopCore(t, fmt.Sprintf(`"keep-top":%d`, config.KeepTopAnswering), socks("proxy-a", 1080), socks("proxy-b", 1081), socks("proxy-c", 1082))
+	keepTopCore(t, fmt.Sprintf(`"keep-top":%d`, config.KeepTopAnswering), socks("proxy-a", silentServer(t)), socks("proxy-b", silentServer(t)), socks("proxy-c", silentServer(t)))
 	require.True(t, monitoring.Get(static.Context()).KeepTopSearching(), "the core looks for the ones that answer")
 	for tag, outbound := range profileProxies() {
 		_, isLazy := outbound.(adapter.LazyOutbound)
@@ -52,7 +52,7 @@ func TestKeepTopAnsweringPicks(t *testing.T) {
 
 // keep-top-countries keeps top on whatever the count: with "all", every proxy of those countries.
 func TestKeepTopCountriesPicks(t *testing.T) {
-	keepTopCore(t, `"keep-top":-1,"keep-top-countries":["de"]`, socks("proxy-a", 1080), socks("proxy-b", 1081))
+	keepTopCore(t, `"keep-top":-1,"keep-top-countries":["de"]`, socks("proxy-a", silentServer(t)), socks("proxy-b", silentServer(t)))
 	require.True(t, monitoring.Get(static.Context()).KeepTopSearching(), "the core looks for the ones of those countries")
 }
 

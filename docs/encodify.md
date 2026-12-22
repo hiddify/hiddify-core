@@ -7,7 +7,7 @@ messengers: letters, words, sentences or invisible characters, in Persian, Engli
 Chinese. The app reads such text when
 it is pasted and finds the method by itself. The idea comes from
 [SudoLite/encodify](https://github.com/SudoLite/encodify); the format here is Hiddify's own, works
-in Persian and English, and has no size limit.
+in Persian and English, and has no size limit but for `mini` (40 KB after compression).
 
 Encodify hides text; it does not protect it. To keep a config from its user, use
 [config encryption](config-encryption.md).

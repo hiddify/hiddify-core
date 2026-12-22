@@ -7,6 +7,26 @@ Changelog
 
 Fixed
 ~~~~~
+- MasterDNS through the smart pool is many times faster on a resolver with latency:
+  `duplicate` had no effect. The core now builds the pool library of
+  `hiddify-sing-box/replace`, not an older published one.
+- Some OpenVPN profiles (3 in 100) could not be added: the core took a line of
+  their certificates for a locked text and asked for a password.
+- A large base64 subscription is read at once: 2,000 `vmess` links took over 10
+  seconds, 8,000 over 2 minutes. `encodify` refuses a `mini` text over 40 KB.
+- Shadowsocks links whose password has a `.`, `?`, `|` or the like are read. They
+  became proxies with no encryption (method `none`); a link with no method is now
+  left out, unless it says `none`.
+- A chain (`a -> b`) with a hop that can not be read is left out and counted in
+  `skipped_links`. It connected without that hop.
+- `vmess://` links with a name such as `#@channel`, Trojan passwords with a `:`,
+  and WireGuard files whose `Address` has no prefix length are read right.
+- `handshake_via` and an XHTTP download detour work in a profile used as the extra
+  security or unblocker hop.
+- With IPv6 off, sites the routing list names get no IPv6 addresses either.
+- A profile with one proxy marked `§default§` starts.
+- In a config with encrypted fields, an `enc:` value moved to a field that is
+  never encrypted, such as the name, is refused instead of shown.
 - Links of a subscription that were left out of the profile are read: mKCP
   (`type=kcp`, its `headerType` and `seed` as finalmask), `type=splithttp` and
   `h2`, an empty XHTTP `extra`, and a name with a raw `%` (hiddify-app#3016).
@@ -28,6 +48,33 @@ Fixed
 - The macOS Network Extension's control port serves `HiddifyAdminBG.Reload`, so
   a changed profile no longer restarts its tunnel. The app must save the new
   config in the VPN profile after it.
+- The VPN service's API (18020, and the AppImage's) is TLS, with a certificate its
+  clients pin: a program that took the port while the service was down got its
+  secret and the profile. The service makes it at its first start; the app installs
+  the service again after this update, as after every one. `core-service` prints its
+  certificate after `HIDDIFY_SERVICE_READY`.
+- Windows: the VPN service of the portable app, of the Microsoft Store app and of one
+  installed outside Program Files runs from a copy in
+  `C:\Program Files\Hiddify VPN Service`. It runs as SYSTEM, and ran from a folder
+  whose files the user, and so any program of theirs, could change.
+- Windows and Linux: the VPN service notices that its app was removed without being
+  uninstalled (the Microsoft Store, a portable folder), and removes the kill switch's
+  firewall and itself. The computer stayed offline. The app has to be missing for a
+  minute, on a drive that is there, with no VPN running.
+- `NeedAdminBgService`: an app that runs as administrator uses the VPN service too
+  while the kill switch and its firewall are on. Its own engine never set the rule.
+- Turning the device off or restarting it while connected is no longer listed as
+  a crash of the core: such a run is archived with `rebooted`, and
+  `ListCrashReports` gives it `is_crash: false`.
+- `HiddifyCli run`: the web UI's control API asks for its secret (`web-secret`,
+  `--web-secret`, or one made at each run), as the printed link says. It had
+  none, so with connections from LAN allowed anyone on the network could control
+  the core. A dashboard or script that called it without one has to send it.
+- `HiddifyCli run`: an updated subscription whose config does not start no longer
+  leaves the core stopped: the config before runs again, and the new one is
+  tried at the next refresh.
+- A failed download of an encrypted subscription link no longer names its server
+  in the error.
 
 New
 ~~~

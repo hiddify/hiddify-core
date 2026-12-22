@@ -56,12 +56,27 @@ func engineLeftoversOf(options *option.Options) engineLeftovers {
 
 // tunLeftover names what a TUN set up in the host (see tun.CleanupLeftovers).
 type tunLeftover struct {
+	// 0 for the default table, and in the marker of an older core, which did not name it
+	TableIndex        int    `json:"table_index,omitempty"`
 	RuleIndex         int    `json:"rule_index,omitempty"`
 	FallbackRuleIndex int    `json:"fallback_rule_index,omitempty"`
 	AutoRedirect      bool   `json:"auto_redirect,omitempty"`
 	InputMark         uint32 `json:"input_mark,omitempty"`
 	OutputMark        uint32 `json:"output_mark,omitempty"`
 	ResetMark         uint32 `json:"reset_mark,omitempty"`
+}
+
+// cleanupOptions are the options by which tun.CleanupLeftovers finds what the TUN set up.
+func (it tunLeftover) cleanupOptions() tun.Options {
+	return tun.Options{
+		IPRoute2TableIndex:                    it.TableIndex,
+		IPRoute2RuleIndex:                     it.RuleIndex,
+		IPRoute2AutoRedirectFallbackRuleIndex: it.FallbackRuleIndex,
+		AutoRedirectMarkMode:                  it.AutoRedirect,
+		AutoRedirectInputMark:                 it.InputMark,
+		AutoRedirectOutputMark:                it.OutputMark,
+		AutoRedirectResetMark:                 it.ResetMark,
+	}
 }
 
 const autoRedirectTableName = "sing-box"
@@ -121,6 +136,7 @@ func routingTuns(options *option.Options) []tunLeftover {
 			continue
 		}
 		tuns = append(tuns, tunLeftover{
+			TableIndex:        tunOptions.IPRoute2TableIndex,
 			RuleIndex:         tunOptions.IPRoute2RuleIndex,
 			FallbackRuleIndex: tunOptions.AutoRedirectFallbackRuleIndex,
 			AutoRedirect:      tunOptions.AutoRedirect,
@@ -183,14 +199,7 @@ func CleanupLeftovers(workingDir string, logf func(level LogLevel, message strin
 				logf(LogLevel_WARNING, "reading the TUN a stopped core left: "+err.Error())
 			}
 			for _, it := range tuns {
-				tun.CleanupLeftovers(tun.Options{
-					IPRoute2RuleIndex:                     it.RuleIndex,
-					IPRoute2AutoRedirectFallbackRuleIndex: it.FallbackRuleIndex,
-					AutoRedirectMarkMode:                  it.AutoRedirect,
-					AutoRedirectInputMark:                 it.InputMark,
-					AutoRedirectOutputMark:                it.OutputMark,
-					AutoRedirectResetMark:                 it.ResetMark,
-				}, autoRedirectTableName)
+				tun.CleanupLeftovers(it.cleanupOptions(), autoRedirectTableName)
 				logf(LogLevel_INFO, "removed the routing a stopped core's TUN left")
 			}
 			_ = os.Remove(path)

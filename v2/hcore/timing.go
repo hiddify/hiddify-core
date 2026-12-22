@@ -37,8 +37,14 @@ func (s *stopwatch) report(message string) {
 	reportTiming(message)
 }
 
+// reportTiming logs a step of an operation, which a hang report names as the last one (hang.go).
 func reportTiming(message string) {
-	lastStep.Store(&timedStep{message: message, at: time.Now()}) // for a hang report (hang.go)
+	lastStep.Store(&timedStep{message: message, at: time.Now()})
+	logTiming(message)
+}
+
+// logTiming logs what is no step of an operation: a note on one that takes long, a file written.
+func logTiming(message string) {
 	log.Printf("[timing] %s", message)
 	fmt.Fprintf(os.Stderr, "%s [timing] %s\n", time.Now().Format("15:04:05.000"), message)
 	Log(LogLevel_INFO, LogType_CORE, "[timing] ", message)

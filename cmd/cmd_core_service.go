@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"strings"
@@ -19,6 +20,9 @@ import (
 // app connects to it as to the installed service. The first stdin line is the control secret
 // (pkexec clears the environment); stdin then stays open, and its end, like the app's exit, stops
 // the engine and the process.
+//
+// The answer once it serves is this line with its certificate after it (PEM, in base64): the app sends
+// the secret to no other.
 const CoreServiceReadyLine = "HIDDIFY_SERVICE_READY"
 
 var coreServiceOptions struct {
@@ -50,6 +54,7 @@ func init() {
 func runCoreService() int {
 	if coreServiceOptions.cleanup {
 		adminbgservice.CleanupLeftovers()
+		adminbgservice.FinishKillSwitchRelease()
 		return 0
 	}
 	hprocess.SetName(coreProcessName, cliArgs)
@@ -65,7 +70,7 @@ func runCoreService() int {
 		writeCoreLine(CoreErrorPrefix + oneLine(err.Error()))
 		return 1
 	}
-	writeCoreLine(CoreServiceReadyLine)
+	writeCoreLine(CoreServiceReadyLine + " " + base64.StdEncoding.EncodeToString(service.Certificate))
 	hprocess.DetachStdio()
 
 	reason := waitForCoreEnd(stdin, coreServiceOptions.ownerPID)

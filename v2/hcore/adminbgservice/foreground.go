@@ -1,9 +1,11 @@
 package adminbgservice
 
 import (
+	"crypto/tls"
 	"fmt"
 
 	"github.com/hiddify/hiddify-core/v2/hcore/adminbg"
+	"github.com/hiddify/hiddify-core/v2/hutils"
 	"google.golang.org/grpc"
 )
 
@@ -15,6 +17,9 @@ var foregroundSecret string
 type ForegroundService struct {
 	server *grpc.Server
 	next   *hiddifyNext
+	// Certificate is the one the API is served with, PEM, made for this run: the app that started the
+	// service gets it from it, and accepts no other (see certificate.go).
+	Certificate []byte
 }
 
 // RunForeground serves the VPN service's API on listen in this process, authenticated by secret,
@@ -24,12 +29,20 @@ func RunForeground(listen string, secret string) (*ForegroundService, error) {
 		return nil, fmt.Errorf("the control secret is too short")
 	}
 	foregroundSecret = secret
-	next := &hiddifyNext{secret: secret}
+	pair, err := hutils.GenerateCertificatePair()
+	if err != nil {
+		return nil, err
+	}
+	certificate, err := tls.X509KeyPair(pair.Certificate, pair.PrivateKey)
+	if err != nil {
+		return nil, err
+	}
+	next := &hiddifyNext{secret: secret, certificate: &certificate}
 	server, err := next.StartAdminBgGrpcServer(listen)
 	if err != nil {
 		return nil, err
 	}
-	return &ForegroundService{server: server, next: next}, nil
+	return &ForegroundService{server: server, next: next, Certificate: pair.Certificate}, nil
 }
 
 // Close stops the engine, restoring what it changed (TUN, routes), and the API. The service ends

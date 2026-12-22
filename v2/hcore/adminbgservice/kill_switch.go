@@ -27,6 +27,7 @@ import (
 //     update, shutdown, Exit, the AppImage's service ending with the app) removes it: with the
 //     service gone nothing in Hiddify could remove it, and the computer stayed offline with no
 //     Hiddify running (hiddify-app #2945);
+//   - the app removed from the computer (app_removed.go) removes it, with the service itself;
 //   - the app gone (watchOwner), a crash of the service or of the core, and a start that failed
 //     keep it: the user did not stop the VPN, and the service comes back to answer the app.
 //
@@ -37,6 +38,10 @@ import (
 // userStopReleaseDelay is how long the rule stays after the user's stop: the app stops the engine
 // before every connect too, and the start that follows within it keeps the rule in place.
 const userStopReleaseDelay = 5 * time.Second
+
+// userStopCloseLimit is how much longer the rule stays while the engine still closes after the
+// user's stop: a close that hangs must not keep the computer offline.
+const userStopCloseLimit = 10 * time.Second
 
 // killSwitchStatusAge is how long Status reuses a look at the system's firewall: the app asks for
 // the status every two seconds, and on macOS a look runs pfctl.
@@ -55,6 +60,11 @@ type killSwitchGuard struct {
 	access   sync.Mutex
 	firewall killSwitchFirewall
 	delay    time.Duration
+	// closeLimit is added to delay until the engine is closed (see userStopping).
+	closeLimit time.Duration
+	// closed says that the service is stopping: a start still under way must not set the rule again,
+	// with no service left to remove it.
+	closed bool
 	// pending is the release after the user's stop, and generation tells a timer replaced since.
 	pending    *time.Timer
 	generation uint64
@@ -72,7 +82,7 @@ func newKillSwitchGuard() *killSwitchGuard {
 }
 
 func newKillSwitchGuardWith(firewall killSwitchFirewall, delay time.Duration) *killSwitchGuard {
-	guard := &killSwitchGuard{firewall: firewall, delay: delay}
+	guard := &killSwitchGuard{firewall: firewall, delay: delay, closeLimit: userStopCloseLimit}
 	guard.failure.Store("")
 	return guard
 }
@@ -124,6 +134,9 @@ func (g *killSwitchGuard) apply(settingsJSON string) {
 	}
 	g.access.Lock()
 	defer g.access.Unlock()
+	if g.closed {
+		return
+	}
 	g.cancelPendingLocked()
 	if !settings.firewall {
 		g.releaseLocked("the kill switch or its firewall is off")
@@ -196,23 +209,38 @@ func (g *killSwitchGuard) cancelPendingLocked() {
 	_ = g.firewall.SetReleasePending(false)
 }
 
+// userStopping is the user's stop before the engine is closed: the rule goes even if the close never
+// returns. userStopped follows a close that does, and counts the delay from there.
+func (g *killSwitchGuard) userStopping() {
+	if g != nil {
+		g.releaseAfter(g.delay + g.closeLimit)
+	}
+}
+
 // userStopped removes the rule after userStopReleaseDelay, unless a start comes first. The state
 // file says so meanwhile: a service that ends before (the computer shut down) removes the rule
 // when it starts again.
 func (g *killSwitchGuard) userStopped() {
-	if g == nil {
-		return
+	if g != nil {
+		g.releaseAfter(g.delay)
 	}
+}
+
+func (g *killSwitchGuard) releaseAfter(delay time.Duration) {
 	g.access.Lock()
 	defer g.access.Unlock()
 	state, found := g.firewall.Saved()
 	if !found || !state.Engaged {
 		return
 	}
-	g.cancelPendingLocked()
+	if g.pending != nil {
+		// replaced, with the state file still saying that the rule goes
+		g.pending.Stop()
+		g.generation++
+	}
 	_ = g.firewall.SetReleasePending(true)
 	generation := g.generation
-	g.pending = time.AfterFunc(g.delay, func() {
+	g.pending = time.AfterFunc(delay, func() {
 		g.access.Lock()
 		defer g.access.Unlock()
 		if g.generation != generation {
@@ -233,6 +261,33 @@ func (g *killSwitchGuard) release(reason string) error {
 	defer g.access.Unlock()
 	g.cancelPendingLocked()
 	return g.releaseLocked(reason)
+}
+
+// shutDown removes the rule for good, as the service is stopping: no start sets it again.
+func (g *killSwitchGuard) shutDown(reason string) {
+	if g == nil {
+		return
+	}
+	g.access.Lock()
+	defer g.access.Unlock()
+	g.closed = true
+	g.cancelPendingLocked()
+	_ = g.releaseLocked(reason)
+}
+
+// FinishKillSwitchRelease removes the rule of a service that was killed after the user's stop and
+// before it removed it. Nothing starts the AppImage's service again to do it (see restore). The rule
+// of a service that crashed stays.
+func FinishKillSwitchRelease() {
+	newKillSwitchGuard().finishRelease()
+}
+
+func (g *killSwitchGuard) finishRelease() {
+	g.access.Lock()
+	defer g.access.Unlock()
+	if state, found := g.firewall.Saved(); found && state.ReleasePending {
+		_ = g.releaseLocked("the user stopped the VPN before the service ended")
+	}
 }
 
 // restore runs when the service starts: it sets the rule again from the state file a crash or a

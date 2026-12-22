@@ -352,14 +352,15 @@ func KeepOnlyProxies(ctx context.Context, input *option.Options, keep map[string
 	return dropped
 }
 
-// addDetours adds every "detour" an outbound's options name, at any depth, to needed.
+// addDetours adds every "detour" an outbound's options name, at any depth, to needed, and the helper
+// of a MASQUE handshake ("handshake_detour").
 func addDetours(content []byte, needed map[string]bool) {
 	var value any
 	if json.Unmarshal(content, &value) != nil {
 		return
 	}
 	walkJSON(value, func(object map[string]any, key string, field any) bool {
-		if tag, ok := field.(string); ok && key == "detour" && tag != "" {
+		if tag, ok := field.(string); ok && (key == "detour" || key == "handshake_detour") && tag != "" {
 			needed[tag] = true
 		}
 		return true

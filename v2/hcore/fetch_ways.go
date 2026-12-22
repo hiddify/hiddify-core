@@ -248,6 +248,9 @@ func fetchWays(direct *url.URL, encrypted bool, githubProxy string, connection c
 	return ways, false, nil
 }
 
+// encryptedLinkDetail stands for the detail of a failed download of an encrypted link.
+const encryptedLinkDetail = "(the link is encrypted: its server is not shown)"
+
 // fetchAttempt downloads with one way: request through transport. It returns the answer, or an
 // error only when the download cannot go on (the app cancelled it).
 type fetchAttempt func(ctx context.Context, request *http.Request, transport http.RoundTripper) (*FetchUrlResponse, error)
@@ -290,6 +293,11 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 		var response *FetchUrlResponse
 		if err == nil {
 			response, err = attempt(attemptCtx, request, transport)
+			if encrypted && err == nil && response.Error != FetchUrlError_FETCH_URL_ERROR_NONE {
+				// the kind of failure tells the user what to do; its text names the link's server (a
+				// name not found, an address refused, the names of a certificate)
+				response.ErrorDetail = encryptedLinkDetail
+			}
 		}
 		cancel()
 		if err != nil {

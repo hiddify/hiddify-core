@@ -371,6 +371,9 @@ var (
 // encodeMini puts the code in carrier when it is given: in place of its first "{}", or after it
 // when it has none. Otherwise one of the built-in sentences is used.
 func encodeMini(frame []byte, lang Lang, carrier string) (string, error) {
+	if len(frame) > miniMaxCode*5/8 { // a letter holds a little under 6 bits, and more than 5
+		return "", errMiniTooLong
+	}
 	n := new(big.Int).SetBytes(append([]byte{1}, frame...)) // the leading 1 keeps leading zero bytes
 	code := n.Text(62)                                      // big uses 0-9a-zA-Z; remap to our alphabet
 	code = remapBase62(code, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", base62Alphabet)
@@ -402,6 +405,12 @@ func isBase62(r rune) bool {
 // first: the frame check and recovery reject the ones that are not the code.
 const miniMaxTokens = 16
 
+// miniMaxCode bounds the length of a code. Reading one takes time that grows with the square of its
+// length, and the base64 of a large subscription is one long token: 3 MB of it took over 2 minutes.
+const miniMaxCode = 1 << 16
+
+var errMiniTooLong = errors.New("encodify: too long for the mini method; use another method")
+
 func remapBase62(s, from, to string) string {
 	var sb strings.Builder
 	for i := 0; i < len(s); i++ {
@@ -419,6 +428,9 @@ func decodeMini(text string) []candidate {
 		tokens = tokens[:miniMaxTokens]
 	}
 	for _, tok := range tokens {
+		if len(tok) > miniMaxCode {
+			continue
+		}
 		n, ok := new(big.Int).SetString(remapBase62(tok, base62Alphabet, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), 62)
 		if !ok {
 			continue

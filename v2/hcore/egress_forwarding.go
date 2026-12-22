@@ -113,6 +113,10 @@ func (h *HiddifyInstance) disableEgressForwarding() error {
 // turnForwardingOffLocked writes the marker before the change, so a core killed right after it is
 // undone too.
 func turnForwardingOffLocked(it forwardingSwitch) error {
+	if len(egressForwarding.off) == 0 {
+		// what an earlier restore could not turn back on: tried again at this core's stop
+		egressForwarding.off, _ = readForwardingMarker(leftoverPath(sWorkingPath, forwardingMarker))
+	}
 	before := egressForwarding.off
 	kept := false
 	for _, old := range before {
@@ -174,27 +178,38 @@ func restoreForwarding(switches []forwardingSwitch, logf func(level LogLevel, me
 }
 
 func writeForwardingMarker(switches []forwardingSwitch) {
+	writeForwardingMarkerTo(leftoverPath(sWorkingPath, forwardingMarker), switches)
+}
+
+func writeForwardingMarkerTo(path string, switches []forwardingSwitch) {
 	var content []byte
 	if len(switches) > 0 {
 		content, _ = json.Marshal(switches)
 	}
-	writeMarker(leftoverPath(sWorkingPath, forwardingMarker), content)
+	writeMarker(path, content)
+}
+
+// readForwardingMarker is what the marker at path names; nothing when there is none.
+func readForwardingMarker(path string) ([]forwardingSwitch, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil
+	}
+	var switches []forwardingSwitch
+	err = json.Unmarshal(content, &switches)
+	return switches, err
 }
 
 // cleanupForwarding turns back on the forwarding a killed core left off (see CleanupLeftovers).
+// What it could not (the adapter is unplugged, or not up yet at boot) stays in the marker.
 func cleanupForwarding(workingDir string, logf func(level LogLevel, message string)) {
 	path := leftoverPath(workingDir, forwardingMarker)
 	if path == "" {
 		return
 	}
-	content, err := os.ReadFile(path)
+	switches, err := readForwardingMarker(path)
 	if err != nil {
-		return
-	}
-	var switches []forwardingSwitch
-	if err := json.Unmarshal(content, &switches); err != nil {
 		logf(LogLevel_WARNING, "reading the forwarding a stopped core turned off: "+err.Error())
 	}
-	restoreForwarding(switches, logf)
-	_ = os.Remove(path)
+	writeForwardingMarkerTo(path, restoreForwarding(switches, logf))
 }
