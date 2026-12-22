@@ -13,6 +13,12 @@ Changed
 
 Fixed
 ~~~~~
+- A diagnostics report no longer holds private keys of the settings, such as those of
+  WARP configs kept as JSON text; anything that looks like a key is hidden
+  (hiddify-app #3023).
+- iOS no longer ends the VPN after a few minutes with many XHTTP servers, as with a
+  second profile for extra security: each open connection held 512 KB of memory, now
+  16 KB (hiddify-app #3023).
 - An encrypted profile no longer gives its plain config to `HiddifyCli parse` and
   `build`, to an unlock without a password, or to a user who adds a key of their own
   to a config with encrypted fields. `HiddifyCli run` no longer saves it in
