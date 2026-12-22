@@ -230,6 +230,9 @@ New
 
 Fix
 ~~~
+- iOS: a stopped tunnel that had seen memory pressure was reported as "ran out
+  of memory" at the next start: `Close` now removes the OOM recorder's draft
+  (hiddify-app#3008).
 - macOS VPN mode (tunnel service): the TUN's own prefix (`172.19.0.0/28`,
   `fdfe:dcba:9876::/126`) is routed through the TUN, so the system DNS
   address `172.19.0.2` no longer goes to another VPN's wider route (such as

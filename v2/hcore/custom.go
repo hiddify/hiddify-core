@@ -31,8 +31,9 @@ func StopAndAlert(msgType MessageType, message string) *CoreInfoResponse {
 	return response
 }
 
-// Close stops the core and its gRPC server. The stop runs in the operation queue, which recovers
-// a panic in it; a panic here comes after it, so it is only returned.
+// Close stops the core and its gRPC server: the end of the run on purpose. The stop runs in the
+// operation queue, which recovers a panic in it; a panic here comes after it, so it is only
+// returned.
 func Close(mode SetupMode) (err error) {
 	defer config.DeferPanicToError("close", func(recovered error) {
 		Log(LogLevel_FATAL, LogType_CORE, recovered.Error())
@@ -41,6 +42,11 @@ func Close(mode SetupMode) (err error) {
 	log.Debug("[Service] Closing")
 
 	_, err = Stop()
+	// the run was stopped, not ended for memory. Before the gRPC server closes: iOS gives a
+	// stopping extension little time
+	if oomErr := closeOOMRecorder(); oomErr != nil {
+		Log(LogLevel_WARNING, LogType_CORE, "removing the OOM draft: ", oomErr.Error())
+	}
 	// a system proxy this core set for a root core's engine (SetSystemProxyEnabled) goes with it
 	if proxyErr := DisableUserSystemProxy(); proxyErr != nil {
 		Log(LogLevel_WARNING, LogType_CORE, "restoring the system proxy: ", proxyErr.Error())
