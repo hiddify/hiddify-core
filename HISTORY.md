@@ -7,6 +7,8 @@ Changelog
 
 New
 ~~~
+- The service check asks Discord too: whether its API answers through the proxy
+  (voice calls, over UDP, are not checked) (#269).
 - `default-outbound`: `direct` sends the traffic no routing rule matches out
   directly, so only the rules' traffic (e.g. a few apps by process name) uses
   the proxy; `proxy` (the default) keeps the old behaviour (hiddify-app#2979).
