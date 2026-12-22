@@ -651,11 +651,14 @@ jobs:
     runs-on: ubuntu-latest
     # Delete the build artifacts only when every build and upload succeeded. After a failure they stay,
     # so "Re-run failed jobs" rebuilds only the failed jobs and the uploads use the earlier jobs' files.
+    # It asks for success, not for the absence of a failure: a job that never got a runner is neither a
+    # failure nor cancelled here, and the uploads after it are only skipped.
     needs: [build, build-binary, upload-prerelease, upload-release]
     if: |
       always() &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled')
+      needs.build.result == 'success' &&
+      (!inputs.upload-artifact || needs.upload-prerelease.result == 'success') &&
+      (inputs.channel != 'prod' || (needs.build-binary.result == 'success' && needs.upload-release.result == 'success'))
     steps:
       - name: Delete artifact
         uses: geekyeggo/delete-artifact@v5
