@@ -230,6 +230,8 @@ New
 
 Fix
 ~~~
+- Stopping or hot reloading Psiphon with a server that no longer answers does not
+  block for up to 30 seconds (psiphon-tunnel-core, hiddify-app#3004). [hiddify]
 - A diagnostics report holds the last 4000 lines of each log (and the first lines
   of a crash that began before them), and the whole zip stays under 10 MB.
   [hiddify]
