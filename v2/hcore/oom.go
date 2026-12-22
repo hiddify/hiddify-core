@@ -33,32 +33,52 @@ func SetAppVersion(version, marketingVersion string) {
 
 // oomKillerEnabled says whether the core runs the OOM killer: in an iOS network extension, as
 // sing-box for Apple does, always. Its limit is the extension's 50 MB (libbox picks it when none
-// is given), and it acts on it: KillerDisabled stays false.
-func oomKillerEnabled() bool {
+// is given), and it acts on it: KillerDisabled stays false. A variable for the tests.
+var oomKillerEnabled = func() bool {
 	return C.IsIos
 }
 
 var oomRecorder struct {
-	once     sync.Once
+	sync.Mutex
 	recorder *oomkiller.Recorder
 }
 
 // startOOMRecorder keeps the report of the run that ended out of memory, then starts recording
-// this run's: once per process, after libbox.Setup.
+// this run's: after libbox.Setup, unless a recorder runs already. The recorder writes a draft
+// which the next one turns into a report when it saw memory pressure: closeOOMRecorder removes
+// it, so only a process that ended without Close leaves one.
 func startOOMRecorder() {
 	if !oomKillerEnabled() {
 		return
 	}
-	oomRecorder.once.Do(func() {
-		// a draft of the previous run holds a reset or a memory pressure event when that run
-		// ended under pressure: it becomes a report in oom_reports/
-		libbox.PromoteOOMDraft()
-		recorder := oomkiller.NewRecorder(libbox.OOMRecorderOptionsFor(func() *daemon.StartedService {
-			return static.startedService.Load()
-		}))
-		recorder.Start()
-		oomRecorder.recorder = recorder
-	})
+	oomRecorder.Lock()
+	defer oomRecorder.Unlock()
+	if oomRecorder.recorder != nil {
+		return
+	}
+	// a draft of the previous run holds a reset or a memory pressure event when that run ended
+	// under pressure: it becomes a report in oom_reports/
+	libbox.PromoteOOMDraft()
+	recorder := oomkiller.NewRecorder(libbox.OOMRecorderOptionsFor(func() *daemon.StartedService {
+		return static.startedService.Load()
+	}))
+	recorder.Start()
+	oomRecorder.recorder = recorder
+}
+
+// closeOOMRecorder ends the recording of a run that was stopped on purpose, as sing-box's
+// CommandServer.Close does: it removes the draft. Without it every stopped tunnel that had once
+// seen memory pressure was reported as out of memory at the next start (hiddify-app #3008). A
+// closed recorder records no more, so the next Setup of this process starts a new one.
+func closeOOMRecorder() error {
+	oomRecorder.Lock()
+	defer oomRecorder.Unlock()
+	if oomRecorder.recorder == nil {
+		return nil
+	}
+	err := oomRecorder.recorder.Close()
+	oomRecorder.recorder = nil
+	return err
 }
 
 // withOOMKiller gives a service's options the OOM killer of Setup, and its context the recorder,
@@ -71,6 +91,8 @@ func withOOMKiller(ctx context.Context, options *daemon.ServiceOptions) {
 	options.OOMKillerEnabled = true
 	options.OOMKillerDisabled = killerDisabled
 	options.OOMMemoryLimit = memoryLimit
+	oomRecorder.Lock()
+	defer oomRecorder.Unlock()
 	if recorder := oomRecorder.recorder; recorder != nil {
 		service.MustRegister[*oomkiller.Recorder](ctx, recorder)
 	}
