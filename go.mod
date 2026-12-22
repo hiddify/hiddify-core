@@ -384,4 +384,7 @@ replace github.com/sagernet/sing => ./hiddify-sing-box/replace/sing
 
 replace github.com/sagernet/sing-openvpn => ./hiddify-sing-box/replace/sing-openvpn
 
+// keeps the -overlay of GOFLAGS in the library build, which make ios needs (replace/README.md)
+replace github.com/sagernet/sing-ffi => ./replace/sing-ffi
+
 tool github.com/sagernet/sing-ffi/cmd/sing-ffi
