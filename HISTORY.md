@@ -15,9 +15,19 @@ Changed
 
 Fixed
 ~~~~~
-- A second Hiddify on the same machine, such as the one in Android's work profile, starts
-  while the first one runs: the Clash API moves to a free port when its own (16756) is
-  taken, instead of failing the start; the log tells the port (hiddify-app #3025).
+- `allowInsecure` of an Xray JSON config is no longer lost, so a server with a
+  self-signed certificate connects; a Hysteria2 config with it could not even be added.
+  Hysteria, Hysteria2 and TUIC links read `insecure` and `allowInsecure`, as `1` or
+  `true` (hiddify-app #3038).
+- Hysteria2 in an Xray JSON config keeps its port hopping (`udphop`), its Brutal
+  bandwidth and its other QUIC settings, and is read with any finalmask mask, or with a
+  TLS setting it has no use for, such as `minVersion` (hiddify-app #3038).
+- Hysteria2 links read the certificate pin (`pinSHA256`, or Xray's `pcs`): a server with
+  another certificate is refused, even with `insecure=1`. Hysteria links read `mport` and
+  `hop-interval`, and a Hysteria v1 link without a bandwidth is no longer refused: it gets
+  10 Mbps up and 50 down (hiddify-app #3038).
+- Hysteria2 and TUIC links keep the ECH config of `ech=`, and an empty or `false` one
+  leaves ECH off (hiddify-app #3038).
 - macOS VPN mode (tunnel service): the system DNS address is the TUN's own `172.19.0.1`
   instead of `172.19.0.2`, whose route another VPN such as Cisco Secure Client can take
   over after it connects, so that every DNS query timed out (hiddify-app #3033).
