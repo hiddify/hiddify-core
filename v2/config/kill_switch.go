@@ -22,7 +22,9 @@ var TunAddresses = []netip.Prefix{
 	netip.MustParsePrefix("fdfe:dcba:9876::1/126"),
 }
 
-// TunDNSAddress is the DNS server the TUN gives the system, the address after its own; any DNS
+// TunDNSAddress is the TUN's DNS server, the address after its own. The system is given it too,
+// except by the macOS tunnel service, which gives the TUN's own address (sing-tun's
+// DarwinDNSAddress). Any DNS
 // query sent into the TUN is answered by the connection (hijack-dns).
 func TunDNSAddress() netip.Addr {
 	return TunAddresses[0].Addr().Next()
