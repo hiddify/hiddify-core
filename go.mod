@@ -387,6 +387,8 @@ replace github.com/sagernet/sing => ./hiddify-sing-box/replace/sing
 replace github.com/sagernet/sing-openvpn => ./hiddify-sing-box/replace/sing-openvpn
 
 // turns on hardware AES on iOS, which Go does by itself from 1.28 (go.dev/issue/80931)
-replace github.com/sagernet/sing-ffi => github.com/hiddify/sing-ffi v0.0.0-20261222172324-da7be56a7140
+replace github.com/sagernet/sing-ffi => ./third_party/sing-ffi
 
 tool github.com/sagernet/sing-ffi/cmd/sing-ffi
+
+replace layeh.com/gopher-luar => ./third_party/gopher-luar

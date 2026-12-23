@@ -15,10 +15,11 @@ endif
 CRONET_GO_VERSION := $(shell cat hiddify-sing-box/.github/CRONET_GO_VERSION)
 # Build tags: single source of truth for every build, including CI (.github/workflows/build.yml
 # reads them with `make -s print-<VAR>`). Only add platform-specific tags in the *_ADD_TAGS vars.
-CORE_TAGS=with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_grpc,with_awg,tfogo_checklinkname0,with_conntrack
+CORE_TAGS=with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_grpc,with_awg,tfogo_checklinkname0,with_conntrack,grpcnotrace
 PROTOCOL_TAGS=with_embedded_tor,with_openvpn,with_openconnect,with_masque,with_kcp,with_sudoku,with_shadowquic,with_bond,with_call,with_xdrive,with_ikev2,with_sstp
 # Services in every build too. Left out on purpose: with_acme, with_cloudflared, with_tailcat,
 # with_usbip, with_ccm and with_ocm.
+# grpcnotrace: gRPC without golang.org/x/net/trace, whose HTML templates keep unused code in the core.
 # Tailscale: a profile's tailscale endpoint joins the tailnet inside the one VPN (Android has a
 # single VPN slot, hiddify-app#2839). The ts_omit_* tags drop what a client never uses, as
 # upstream's libbox build does, to keep the size and memory down.
@@ -96,16 +97,31 @@ EMBED_LDFLAGS+=-X github.com/hiddify/hiddify-core/v2/hcore/buildid.ID=$(strip $(
 HIDDIFY_COMMIT ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null)
 EMBED_LDFLAGS+=-X github.com/hiddify/hiddify-core/v2/hcommon/constants.commit=$(strip $(HIDDIFY_COMMIT))
 LDFLAGS=-w -s -checklinkname=0 -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
-GOBUILDLIB=CGO_ENABLED=1 go build -trimpath -ldflags="$(LDFLAGS)" -buildmode=c-shared
-GOBUILDSRV=CGO_ENABLED=1 go build -ldflags="$(LDFLAGS)" -trimpath -tags $(TAGS)
+
+# Small build (docs/small-core.md): the same features and protocols in a smaller library.
+#   overlay   text/template without open-ended method lookup, so the linker drops unused methods
+#   gcflags   code off the data path is not inlined; the packages that move or encrypt bytes are
+#   pgo       the hot functions of a recorded proxy run are optimized (release/small/default.pgo)
+# `make SMALL=0 <target>` builds without all three.
+SMALL ?= 1
+ifneq ($(SMALL),0)
+SMALL_OVERLAY = $(shell GOOS= GOARCH= GOFLAGS= CGO_ENABLED=0 go run ./cmd/internal/smallstd $(abspath .build/smallstd))
+SMALL_GOFLAGS = $(addprefix -overlay=,$(SMALL_OVERLAY)) -pgo=$(abspath release/small/default.pgo) \
+	-gcflags=all=-l $(patsubst %,-gcflags=%=,$(shell sed -n "/^[a-z]/p" release/small/hot-packages.txt))
+endif
+# Android 6+ (the app needs 7) reads packed relocations: 14 MB of tables become 2.5 MB. The other
+# flags let lld fold identical C++ functions of cronet and merge string tails.
+ANDROID_LDFLAGS='-extldflags=-Wl,--pack-dyn-relocs=android,--icf=safe,--gc-sections,-O2'
+GOBUILDLIB=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(LDFLAGS)" -buildmode=c-shared
+GOBUILDSRV=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -ldflags="$(LDFLAGS)" -trimpath -tags $(TAGS)
 
 # Windows PE files: keep the Go symbol table (no -s), drop only DWARF (-w).
 # Symbol-less, fully stripped Go PE files are a classic feature of ML/heuristic AV
 # verdicts (Webroot W32.Trojan.Gen, Bkav W32.Malware.*, DeepInstinct) on VirusTotal.
 # The size cost is a few percent; the app logic is unchanged.
 WINDOWS_LDFLAGS=-w -checklinkname=0 -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
-GOBUILDLIB_WINDOWS=CGO_ENABLED=1 go build -trimpath -ldflags="$(WINDOWS_LDFLAGS)" -buildmode=c-shared
-GOBUILDSRV_WINDOWS=CGO_ENABLED=1 go build -ldflags="$(WINDOWS_LDFLAGS)" -trimpath -tags $(TAGS)
+GOBUILDLIB_WINDOWS=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(WINDOWS_LDFLAGS)" -buildmode=c-shared
+GOBUILDSRV_WINDOWS=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -ldflags="$(WINDOWS_LDFLAGS)" -trimpath -tags $(TAGS)
 
 # go-winres embeds VERSIONINFO (CompanyName/ProductName/...), the icon and an
 # application manifest into the Windows PE files. PE files without a version
@@ -134,7 +150,8 @@ protos:
 # Android, iOS and the macOS packet tunnel are bound with sing-ffi (go tool sing-ffi, pinned in
 # go.mod), from platform/ffi/ffi.json; the tags and ldflags come from here. sing-ffi needs
 # ANDROID_NDK_HOME and kotlinc for Android, Xcode for Apple.
-FFI_BUILD=go tool sing-ffi build platform/ffi/ffi.json --set "OUT=$(abspath $(BINDIR))" \
+# sing-ffi passes an -overlay of its own and merges SING_FFI_OVERLAY into it (third_party/sing-ffi).
+FFI_BUILD=SING_FFI_OVERLAY="$(SMALL_OVERLAY)" GOFLAGS="$(filter-out -overlay=%,$(SMALL_GOFLAGS))" go tool sing-ffi build platform/ffi/ffi.json --set "OUT=$(abspath $(BINDIR))" \
 	--set "TAGS=$(TAGS)" --set "APPLE_TAGS=$(IOS_ADD_TAGS)" --set "MACOS_TAGS=$(MACOS_ADD_TAGS)" \
 	--set "LDFLAGS=$(LDFLAGS)"
 
@@ -156,7 +173,7 @@ kotlinc:
 
 android: prepare kotlinc
 	mkdir -p $(BINDIR)
-	PATH="$$PATH:$(KOTLINC_HOME)/bin" $(FFI_BUILD) --platform android
+	PATH="$$PATH:$(KOTLINC_HOME)/bin" $(FFI_BUILD) --set "LDFLAGS=$(LDFLAGS) $(ANDROID_LDFLAGS)" --platform android
 
 # Before Go 1.28, Go uses no AES and SHA-2 instructions on iOS; our sing-ffi turns them on (go.mod). It
 # can not when go downloaded its toolchain by itself, so the last line checks the library.
@@ -313,9 +330,9 @@ linux-custom: prepare  install_cronet
 	make webui
 
 macos-amd64:
-	env GOOS=darwin GOARCH=amd64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-amd64.dylib ./platform/desktop
+	env GOOS=darwin GOARCH=amd64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-amd64.dylib ./platform/desktop
 macos-arm64:
-	env GOOS=darwin GOARCH=arm64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-arm64.dylib ./platform/desktop
+	env GOOS=darwin GOARCH=arm64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-arm64.dylib ./platform/desktop
 
 # Packet-tunnel / system-extension bind: the macOS VPN mode, so the same tags as the macOS dylib.
 .PHONY: macos-tunnel
