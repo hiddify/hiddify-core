@@ -12,6 +12,7 @@ Android arm64 `libhiddifycore.so`, measured on 2026-12-23 with Go 1.27.5:
 | + packed relocations | 108.6 | 41.3 |
 | + C++ folding, merged strings | 105.2 | 39.8 |
 | + inlining only on the data path | 100.1 | 37.0 |
+| + the packet code of more protocols on it | 101.8 | 37.8 |
 
 The profile (PGO) changes the size by less than 1 MB. The whole AAR went from 206 to 164 MB.
 
@@ -25,7 +26,10 @@ The profile (PGO) changes the size by less than 1 MB. The whole AAR went from 20
 - **Inlining.** Off, except for the packages in `release/small/hot-packages.txt`. Turning it off
   everywhere saves 5 MB more and costs 7 to 39 % of the CPU efficiency on most protocols.
 - **PGO.** `release/small/default.pgo`, recorded from Shadowsocks, VLESS+TLS, Hysteria2 and
-  WireGuard traffic, gives back what the inlining rules cost.
+  WireGuard traffic, saves about 3 % of the instructions on Hysteria2 and TUIC. The standard library
+  is built without it (`-gcflags=std=-pgoprofile=`): PGO made its write functions need more stack, and
+  Go's HTTP/2 server, which starts a goroutine for every frame, then grew and copied a stack each
+  time. A TrustTunnel server took 27 % more instructions.
 
 ## Rules
 
@@ -35,7 +39,19 @@ The profile (PGO) changes the size by less than 1 MB. The whole AAR went from 20
   `go build -ldflags=-dumpdep` prints `<ReflectMethod>` next to the function that does.
 - The overlay needs an installed Go. With a toolchain that `go` downloaded by itself, the build
   works but is larger, and prints a warning.
-- A new data-path package goes in `hot-packages.txt`.
+- A new data-path package goes in `hot-packages.txt`, also one of a dependency: a protocol left out
+  works, only slower. Snell 6 uploads took 18 to 28 % more CPU cycles and OpenVPN 6 to 8 % until
+  their packages were added.
+- Measure with counted instructions per MB (`perf_event_open`, user mode), not with time: on a busy
+  machine the time of the same build differs by more than what is measured here.
+
+## Speed by protocol
+
+Client, instructions per MB against a build with all inlining and no PGO (2026-12-23, Linux amd64,
+loopback). Shadowsocks, VLESS, VMess, AnyTLS, ShadowTLS, Snell 4 and 6, Mieru, TrustTunnel, TUIC,
+Hysteria2, OpenVPN, XHTTP and gRPC are within 3 %. SSH and mKCP differ more from run to run than
+between the builds. Psiphon, OpenConnect, IKEv2 and SSTP were not measured; their packet code is in
+`hot-packages.txt`.
 
 ## Why not TinyGo, and why keep the garbage collector
 

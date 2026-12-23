@@ -7,8 +7,8 @@ Changelog
 
 Changed
 ~~~~~~~
-- The core library is smaller with the same features: 100 MB instead of 135 MB on Android
-  arm64, 37 MB instead of 47 MB compressed (docs/small-core.md)
+- The core library is smaller with the same features: 102 MB instead of 135 MB on Android
+  arm64, 38 MB instead of 47 MB compressed, and as fast as before (docs/small-core.md)
 - The app key pair is new. Configs and links encrypted for the old public key do not
   open any more: providers encrypt them again, with the key of this version
   (`HiddifyCli config pubkey`).
