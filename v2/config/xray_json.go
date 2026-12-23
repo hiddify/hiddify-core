@@ -325,10 +325,24 @@ func xrayOutboundShareLink(outbound map[string]any) string {
 		flattened["settings"] = flattenXraySettings(settings)
 	}
 	var xdrive map[string]any
-	if stream, ok := outbound["streamSettings"].(map[string]any); ok {
-		flattened["streamSettings"], xdrive = splitXDrive(normalizeXrayStream(stream))
+	stream, ok := outbound["streamSettings"].(map[string]any)
+	if ok {
+		stream, xdrive = splitXDrive(normalizeXrayStream(stream))
+		flattened["streamSettings"] = stream
 	}
-	content, err := json.Marshal(map[string]any{"outbounds": []any{flattened}})
+	var link string
+	if protocol, _ := outbound["protocol"].(string); protocol == "hysteria" && stream != nil {
+		link = xrayHysteriaShareLink(flattened, stream)
+	} else {
+		link = xrayShareLink(flattened)
+	}
+	link = withAllowInsecure(withCipherSuites(link, outbound), outbound)
+	return withXDrive(withDialMode(link, outbound), xdrive)
+}
+
+// xrayShareLink returns the link libxray writes for outbound, or "".
+func xrayShareLink(outbound map[string]any) string {
+	content, err := json.Marshal(map[string]any{"outbounds": []any{outbound}})
 	if err != nil {
 		return ""
 	}
@@ -336,7 +350,89 @@ func xrayOutboundShareLink(outbound map[string]any) string {
 	if err != nil {
 		return ""
 	}
-	return withXDrive(withDialMode(withCipherSuites(strings.TrimSpace(links), outbound), outbound), xdrive)
+	return strings.TrimSpace(links)
+}
+
+// xrayHysteriaShareLink returns the link of a Hysteria2 outbound. A standard link has no field for the QUIC settings
+// (the Brutal bandwidth, ...) and only for the plainest masks: libxray drops the first and refuses an outbound with any
+// other mask. They go into fm= instead, which ray2sing reads: the QUIC settings alone, or all of the finalmask when
+// libxray can not write its masks.
+func xrayHysteriaShareLink(outbound map[string]any, stream map[string]any) string {
+	finalMask := xrayHysteriaFinalMask(stream)
+	convert := func(inLink map[string]any, inFM map[string]any) string {
+		copied := make(map[string]any, len(stream))
+		for key, value := range stream {
+			copied[key] = value
+		}
+		delete(copied, "finalmask")
+		if len(inLink) > 0 {
+			copied["finalmask"] = inLink
+		}
+		outbound["streamSettings"] = copied
+		link := xrayShareLink(outbound)
+		if len(inFM) == 0 {
+			return link
+		}
+		content, err := json.Marshal(inFM)
+		if err != nil {
+			return ""
+		}
+		return withQuery(link, "fm", string(content))
+	}
+	masks, quicParams := map[string]any{}, map[string]any{}
+	for key, value := range finalMask {
+		if key == "quicParams" {
+			quicParams[key] = value
+		} else {
+			masks[key] = value
+		}
+	}
+	if link := convert(masks, quicParams); link != "" || len(masks) == 0 {
+		return link
+	}
+	return convert(nil, finalMask)
+}
+
+// xrayHysteriaFinalMask returns the finalmask of a Hysteria2 stream, with the settings that older Xray versions kept in
+// hysteriaSettings (up, down, congestion, udphop) in its quicParams.
+func xrayHysteriaFinalMask(stream map[string]any) map[string]any {
+	finalMask, quicParams := map[string]any{}, map[string]any{}
+	if current, ok := stream["finalmask"].(map[string]any); ok {
+		for key, value := range current {
+			finalMask[key] = value
+		}
+	}
+	if current, ok := finalMask["quicParams"].(map[string]any); ok {
+		for key, value := range current {
+			quicParams[key] = value
+		}
+	}
+	settings, _ := stream["hysteriaSettings"].(map[string]any)
+	for older, name := range map[string]string{"up": "brutalUp", "down": "brutalDown", "congestion": "congestion"} {
+		if value := settings[older]; value != nil && quicParams[name] == nil {
+			quicParams[name] = value
+		}
+	}
+	if hop, ok := settings["udphop"].(map[string]any); ok && hop["port"] != nil && quicParams["udpHop"] == nil {
+		quicParams["udpHop"] = map[string]any{"ports": hop["port"], "interval": hop["interval"]}
+	}
+	delete(finalMask, "quicParams")
+	if len(quicParams) > 0 {
+		finalMask["quicParams"] = quicParams
+	}
+	return finalMask
+}
+
+// withAllowInsecure adds the outbound's TLS allowInsecure to its link. Xray-core removed the option and libxray has no
+// field for it, but configs written for an older core still have it for servers with a self-signed certificate.
+func withAllowInsecure(link string, outbound map[string]any) string {
+	stream, _ := outbound["streamSettings"].(map[string]any)
+	security, _ := stream["security"].(string)
+	tlsSettings, _ := stream["tlsSettings"].(map[string]any)
+	if allow, _ := tlsSettings["allowInsecure"].(bool); !allow || !strings.EqualFold(security, "tls") {
+		return link
+	}
+	return withQuery(link, "allowInsecure", "1")
 }
 
 // withCipherSuites adds the outbound's TLS cipherSuites to its link, which libxray leaves out (links have no field
@@ -454,6 +550,9 @@ func vmessURIToV2rayN(link string) string {
 //     a request without it;
 //   - "tcp" / "tcpSettings" to "raw" / "rawSettings": else the HTTP header of raw TCP is lost;
 //   - REALITY's "publicKey" to "password".
+//
+// It also leaves out the TLS allowInsecure, which Xray-core removed: libxray refuses a Hysteria2 outbound that has it.
+// withAllowInsecure puts it in the link.
 func normalizeXrayStream(stream map[string]any) map[string]any {
 	copied := make(map[string]any, len(stream))
 	for key, value := range stream {
@@ -473,6 +572,15 @@ func normalizeXrayStream(stream map[string]any) map[string]any {
 		}
 		fixed["password"] = reality["publicKey"]
 		copied["realitySettings"] = fixed
+	}
+	if tlsSettings, ok := stream["tlsSettings"].(map[string]any); ok && tlsSettings["allowInsecure"] != nil {
+		fixed := make(map[string]any, len(tlsSettings))
+		for field, value := range tlsSettings {
+			if field != "allowInsecure" {
+				fixed[field] = value
+			}
+		}
+		copied["tlsSettings"] = fixed
 	}
 	for _, key := range []string{"wsSettings", "httpupgradeSettings", "xhttpSettings", "splithttpSettings"} {
 		transport, ok := stream[key].(map[string]any)
