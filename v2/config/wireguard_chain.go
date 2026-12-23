@@ -148,6 +148,10 @@ func warpBehindDetour(outbounds []option.Outbound, endpoints []option.Endpoint) 
 			continue
 		}
 		if options.Scanner != nil {
+			// the one port the scanner was to search is the link's (see keepWarpPort)
+			if options.Scanner.Enabled && options.Server == "" && options.ServerPort == 0 && len(options.Scanner.Ports) == 1 {
+				options.ServerPort = options.Scanner.Ports[0]
+			}
 			options.Scanner.Enabled = false
 			options.Scanner.SearchNoise = false
 		}

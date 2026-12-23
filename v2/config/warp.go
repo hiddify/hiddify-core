@@ -213,9 +213,12 @@ func GenerateWarpSingboxNew(uniqueIdentifier string, noise *hiddify.NoiseOptions
 func patchWarp(base *option.Endpoint, configOpt *HiddifyOptions, final bool, staticIpsDns map[string][]string) error {
 	if base.Type == C.TypeWARP {
 		if opts, ok := base.Options.(*option.WARPEndpointOptions); ok {
-			// the user's own address and port are kept, as a WireGuard server's are; without both, the
-			// endpoint finds its way with the scanner
-			if !M.ParseAddr(opts.Server).IsValid() || opts.ServerPort == 0 {
+			// the user's own address and port are kept, as a WireGuard server's are; a port alone is
+			// kept for the scanner, which finds the address; with a domain, or an address without a
+			// port, the endpoint finds its way with the scanner
+			if opts.Server == "" {
+				keepWarpPort(opts)
+			} else if !M.ParseAddr(opts.Server).IsValid() || opts.ServerPort == 0 {
 				opts.ServerOptions = option.ServerOptions{}
 			}
 			// the fragment outbound itself: dialDetour drops direct ones, and with it the TLS
@@ -278,6 +281,24 @@ func isWarpWireGuardMode(opts *option.WARPEndpointOptions) bool {
 		return !opts.MASQUE.IsEnabled() && !opts.AWG.IsAvailble()
 	}
 	return false
+}
+
+// keepWarpPort keeps the port of a warp endpoint that has no address of its own. The scanner
+// searches that port alone, as for a WireGuard endpoint (wireGuardToWarpEndpoint), unless the
+// config lists its own scanner ports. server_port stays where the scanner cannot take it:
+//   - without a scanner, the tunnel dials the profile's address on it;
+//   - in auto mode it is the WireGuard peer's port, while the scanner's ports are MASQUE's too,
+//     which is not served on WireGuard's ports.
+//
+// In masque mode a server_port would turn the scanner off.
+func keepWarpPort(opts *option.WARPEndpointOptions) {
+	if opts.ServerPort == 0 || opts.Scanner == nil || !opts.Scanner.Enabled || opts.Mode == "auto" {
+		return
+	}
+	if len(opts.Scanner.Ports) == 0 {
+		opts.Scanner.Ports = badoption.Listable[uint16]{opts.ServerPort}
+	}
+	opts.ServerPort = 0
 }
 
 // wireGuardAutoFamily reports a WireGuard endpoint that leaves the WARP address to the app: its
