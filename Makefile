@@ -43,7 +43,7 @@ TAGS=$(call tags,$(COMMON_TAGS) $(NAIVE_TAGS))
 # Standalone CLI binary (build-binary job).
 CLI_ADD_TAGS=with_dhcp
 CLI_TAGS=$(call tags,$(COMMON_TAGS) $(CLI_ADD_TAGS) $(NAIVE_TAGS))
-# OpenWrt SDK source build (platform/wrt/Makefile, checked against this by CI): no naive (cronet
+# OpenWrt SDK source build (platform/wrt/Makefile, whose GO_PKG_TAGS must match this): no naive (cronet
 # is a native library) and the low-memory variant for routers.
 WRT_TAGS=$(call tags,$(COMMON_TAGS) with_dhcp with_low_memory)
 # No with_purego on Apple: it makes cronet dlopen a libcronet that iOS never ships ("cronet: library
