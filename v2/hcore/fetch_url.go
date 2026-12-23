@@ -34,6 +34,7 @@ const (
 // download: some networks reset TLS clients they do not take for a browser, Dart's among them. A
 // failed download is a response that says why, for the app to tell the user what to try. When
 // the direct download gets no answer, the other ways of fetchWays are tried.
+// A subscription that came with few proxies or none is asked for as other_user_agents too.
 func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*FetchUrlResponse, error) {
 	timeout := fetchURLTimeout
 	if req.TimeoutMs > 0 {
@@ -53,7 +54,19 @@ func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*Fetc
 		}
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	return runFetchWays(ctx, request, target != req.Url, req.GithubProxy, connectionRoute{proxy: req.Proxy, vpn: req.Vpn}, true, fetchURLWith)
+	encrypted := target != req.Url
+	connection := connectionRoute{proxy: req.Proxy, vpn: req.Vpn}
+	response, err := runFetchWays(ctx, request, encrypted, req.GithubProxy, connection, true, fetchURLWith)
+	if err != nil || isGithubURL(request.URL) { // GitHub gives every client the same file
+		return response, err
+	}
+	return fetchAsOtherAgents(ctx, response, req.OtherUserAgents, func(ctx context.Context, agent string) (*FetchUrlResponse, error) {
+		request, err := newFetchURLRequest(ctx, target, agent, req.Headers)
+		if err != nil {
+			return nil, err
+		}
+		return runFetchWays(ctx, request, encrypted, req.GithubProxy, connection, true, fetchURLWith)
+	}), nil
 }
 
 // newFetchURLRequest is the GET of target with the user agent and the headers the app gave.

@@ -533,6 +533,10 @@ message FetchUrlRequest {
   // connection, with the name looked up by a DNS query sent into the VPN (the connection's DNS,
   // not the device's).
   bool vpn = 7;
+  // For a subscription: other clients to ask as when the answer to user_agent has fewer than 3
+  // usable proxies, none, or is refused (4xx, but 401, 407 and 429). The answer with the most usable
+  // proxies is returned, that of user_agent on a tie. Empty to ask as user_agent only.
+  repeated string other_user_agents = 8;
 }
 
 message HttpHeader {
