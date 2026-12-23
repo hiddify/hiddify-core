@@ -1,12 +1,17 @@
 package config
 
 import (
+	"net"
 	"net/netip"
+	"reflect"
+	"strconv"
 	"testing"
 
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/experimental/libbox"
+	"github.com/sagernet/sing-box/hiddify/warpscan"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/wireguard-go/hiddify"
 )
 
 const testPrivateKey = "aGlkZGlmeS1oaWRkaWZ5LWhpZGRpZnktaGlkZGlmeT0="
@@ -131,5 +136,92 @@ func TestPatchWarpAutoConfigIsValid(t *testing.T) {
 	}
 	if err := libbox.CheckConfigOptions(&options); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// hiddify-core#272: the address and port of a WARP link were dropped, so the core used its own. An
+// address without a port, a domain or auto is still left to the scanner.
+func TestPatchWarpKeepsLinkServer(t *testing.T) {
+	for _, test := range []struct{ link, server string }{
+		{"aether://162.159.198.2:8443?protocol=masque#a", "162.159.198.2:8443"},
+		{"aether://?protocol=wg-over-masque&outer=162.159.198.2:8443#a", "162.159.198.2:8443"},
+		{"warp://id@188.114.97.1:2408?mode=wg#a", "188.114.97.1:2408"},
+		{"warp://id@[2606:4700:103::1]:443?mode=masque#a", "[2606:4700:103::1]:443"},
+		{"aether://?protocol=masque#a", ":0"},
+		{"warp://id@auto:8443?mode=masque#a", ":0"},
+		{"warp://id@188.114.97.1?mode=wg#a", ":0"},
+		{"warp://id@engage.cloudflareclient.com:2408#a", ":0"},
+	} {
+		options, err := ParseConfig(libbox.BaseContext(nil), &ReadOptions{Content: test.link}, false, DefaultHiddifyOptions(), false)
+		if err != nil {
+			t.Fatal(test.link, err)
+		}
+		endpoint := options.Endpoints[0]
+		for _, final := range []bool{false, true} {
+			if err = patchWarp(&endpoint, DefaultHiddifyOptions(), final, map[string][]string{}); err != nil {
+				t.Fatal(err)
+			}
+			server := endpoint.Options.(*option.WARPEndpointOptions).ServerOptions
+			if got := net.JoinHostPort(server.Server, strconv.Itoa(int(server.ServerPort))); got != test.server {
+				t.Fatalf("%s: server is %s, not %s", test.link, got, test.server)
+			}
+		}
+	}
+}
+
+// a WARP server of the user's own turns the scanner off, and with it the search for noise: WireGuard
+// gets a preset then, unless the link has noise, turns the search off, or goes through a detour
+func TestFixedWarpServerNoise(t *testing.T) {
+	noiseOf := func(name string) hiddify.NoiseOptions {
+		preset, found := warpscan.NoisePresetByName(name)
+		if !found {
+			t.Fatal("no preset ", name)
+		}
+		return preset.WireGuard()
+	}
+	none := hiddify.NoiseOptions{}
+	const fixed = "162.159.192.7:2408"
+	for _, test := range []struct {
+		link  string
+		first hiddify.NoiseOptions // of the hop that dials the network
+		hops  int
+	}{
+		{"warp://id@" + fixed + "?mode=wg#a", noiseOf("dns-google"), 1},
+		{"aether://" + fixed + "?protocol=wg#a", noiseOf("dns-google"), 1},
+		{"warp://id@" + fixed + "?mode=wg&noise_presets=sip#a", noiseOf("sip"), 1},
+		{"warp://id@" + fixed + "?mode=wg&ifpm=quic#a", noiseOf("quic"), 1},
+		{"aether://" + fixed + "?protocol=wg&noize=off#a", none, 1},
+		{"warp://id@" + fixed + "?mode=wg&scanner=0#a", none, 1},
+		{"warp://id@" + fixed + "?mode=masque#a", none, 1},
+		{"warp://id@" + fixed + "?mode=auto#a", none, 1},
+		{"warp://id@auto?mode=wg#a", none, 1}, // the scanner finds the noise
+		{"aether://?protocol=gool&outer=" + fixed + "&inner=162.159.195.9:2408#a", noiseOf("dns-google"), 2},
+	} {
+		profile, err := ParseConfig(libbox.BaseContext(nil), &ReadOptions{Content: test.link}, false, DefaultHiddifyOptions(), false)
+		if err != nil {
+			t.Fatal(test.link, err)
+		}
+		built, err := BuildConfig(libbox.BaseContext(nil), DefaultHiddifyOptions(), &ReadOptions{Options: profile})
+		if err != nil {
+			t.Fatal(test.link, err)
+		}
+		hops := 0
+		for _, endpoint := range built.Endpoints {
+			opts, ok := endpoint.Options.(*option.WARPEndpointOptions)
+			if !ok {
+				continue
+			}
+			hops++
+			want := test.first
+			if opts.Detour != "" {
+				want = none
+			}
+			if !reflect.DeepEqual(opts.Noise, want) {
+				t.Errorf("%s: noise of %s (detour %q) is %+v, want %+v", test.link, endpoint.Tag, opts.Detour, opts.Noise, want)
+			}
+		}
+		if hops != test.hops {
+			t.Errorf("%s: %d warp endpoints, want %d", test.link, hops, test.hops)
+		}
 	}
 }
