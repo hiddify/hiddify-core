@@ -15,6 +15,13 @@ Changed
 
 Fixed
 ~~~~~
+- AmneziaWG servers connect as soon as they answer. Each start waited 10 seconds before
+  their first test, and a server that answered late, or whose domain has a dead address,
+  could show as failed for minutes while it worked (hiddify-app #3039).
+- The first ping of any protocol shows as connected half a second sooner.
+- A long upload through XHTTP `packet-up` no longer ends in the middle, when it moves to
+  another connection to the server.
+- WireGuard and WARP no longer lose 5 seconds when they move to a fallback address.
 - `allowInsecure` of an Xray JSON config is no longer lost, so a server with a
   self-signed certificate connects; a Hysteria2 config with it could not even be added.
   Hysteria, Hysteria2 and TUIC links read `insecure` and `allowInsecure`, as `1` or
