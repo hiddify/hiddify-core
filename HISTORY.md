@@ -15,6 +15,12 @@ Changed
 
 Fixed
 ~~~~~
+- A config with no proxy server, such as one with empty `outbounds`, is refused when it is
+  added or updated, and an update keeps the servers the profile has; before, it was stored
+  and failed only at connect with "profile has no usable outbound" (hiddify-app #3030).
+- A subscription that comes with fewer than 3 usable proxies, none, or a refusal is asked for
+  as other clients too (`FetchUrlRequest.other_user_agents`, such as Happ), and the answer with
+  the most proxies is used (hiddify-app #3030).
 - A diagnostics report no longer holds private keys of the settings, such as those of
   WARP configs kept as JSON text; anything that looks like a key is hidden
   (hiddify-app #3023).
