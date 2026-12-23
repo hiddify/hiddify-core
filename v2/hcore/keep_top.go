@@ -34,6 +34,9 @@ func buildRunningConfig(ctx context.Context, in *StartRequest) (*option.Options,
 	if err != nil {
 		return nil, nil, err
 	}
+	if !in.EnableRawConfig { // a raw config runs as the user wrote it
+		freeClashAPIPort(options, static.startedService.Load() != nil)
+	}
 	return options, takeDelegatedSystemProxy(options), nil
 }
 

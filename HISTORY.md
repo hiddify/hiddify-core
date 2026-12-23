@@ -15,6 +15,9 @@ Changed
 
 Fixed
 ~~~~~
+- A second Hiddify on the same machine, such as the one in Android's work profile, starts
+  while the first one runs: the Clash API moves to a free port when its own (16756) is
+  taken, instead of failing the start; the log tells the port (hiddify-app #3025).
 - macOS VPN mode (tunnel service): the system DNS address is the TUN's own `172.19.0.1`
   instead of `172.19.0.2`, whose route another VPN such as Cisco Secure Client can take
   over after it connects, so that every DNS query timed out (hiddify-app #3033).
