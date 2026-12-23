@@ -52,6 +52,11 @@ func ParseConfigBytes(ctx context.Context, opt *ReadOptions, debug bool, configO
 	if err != nil {
 		return nil, err
 	}
+	// a profile without a proxy can not run: stored, it would fail only at connect, and an update
+	// without one would replace the servers the profile has
+	if len(UserProxyTags(options)) == 0 {
+		return nil, ErrNoProxies
+	}
 
 	return options.MarshalJSONContext(ctx)
 
@@ -110,6 +115,7 @@ func parseOpenedContent(ctx context.Context, content []byte, configOpt *HiddifyO
 var (
 	ErrEmptyContent = errors.New("the content is empty")
 	ErrHTMLContent  = errors.New("the content is a web page (HTML), not a subscription")
+	ErrNoProxies    = errors.New("the config has no proxy server")
 )
 
 func parseShareLinks(ctx context.Context, content []byte, configOpt *HiddifyOptions) (*option.Options, error) {

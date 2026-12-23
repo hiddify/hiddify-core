@@ -1284,6 +1284,7 @@ The progress of a download; the last one has done set.
 | github_proxy | [string](#string) |  | A GitHub proxy (a mirror that takes the whole GitHub URL after its own address, https://mirror.example/https://raw.githubusercontent.com/...); empty for none. The last way for a URL on GitHub, see FetchUrl. |
 | proxy | [string](#string) |  | The running connection&#39;s local SOCKS5 port, socks5://user:password@127.0.0.1:port (the user info only when the port asks for it); empty when not connected. The first way when given: the download goes where the user&#39;s other apps go, and the name is looked up by the connection, not by this device. Proxy and system proxy mode; in VPN mode, vpn instead. |
 | vpn | [bool](#bool) |  | The running connection is a VPN of this device; false when not connected. The first way then goes through it without a local port: through its engine when that runs in this process (Android, which leaves the app out of its own VPN), else directly, the VPN carrying the connection, with the name looked up by a DNS query sent into the VPN (the connection&#39;s DNS, not the device&#39;s). |
+| other_user_agents | [string](#string) | repeated | For a subscription: other clients to ask as when the answer to user_agent has fewer than 3 usable proxies, none, or is refused (4xx, but 401, 407 and 429). The answer with the most usable proxies is returned, that of user_agent on a tie. Empty to ask as user_agent only. |
 
 
 
