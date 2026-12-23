@@ -37,6 +37,22 @@ Fixed
 - iOS no longer ends the VPN after a few minutes with many XHTTP servers, as with a
   second profile for extra security: each open connection held 512 KB of memory, now
   16 KB (hiddify-app #3023).
+- XDRIVE connects to Xray 26.12.22 servers again, and one session carries all
+  connections. Over Google Drive update the client and the server together.
+- XHTTP over HTTP/2 looks like Chrome, as in Xray 26.12.22: the same settings, windows, headers
+  and priorities. `h2Params` in a link's `extra` is read (`h2_params`). One download is
+  faster: 380 to 430 Mbit/s instead of 330 at 100 ms of round trip.
+- Xray 26.12.22: the `turn` and `proxy-protocol` masks, new settings for `xmc` and `xdns`,
+  and its fixes for mKCP, XHTTP, Vision, VLESS encryption and the TLS of uTLS and REALITY.
+- iOS: downloads that an app reads slowly no longer fill the VPN's memory over XHTTP,
+  gRPC, h2mux and HTTP: 20 of them took 94 to 267 MB, now 30 to 40. The buffer of each
+  follows its speed and the free memory.
+- Four downloads that an app did not read no longer stop all other connections over the
+  HTTP transport and HTTP/2 proxies.
+- iOS: when memory runs out, the connections whose app takes nothing are closed first,
+  not every connection.
+- The core takes 2 MB less memory from the start: the word tables of `encodify` are
+  made when they are first used.
 - An encrypted profile no longer gives its plain config to `HiddifyCli parse` and
   `build`, to an unlock without a password, or to a user who adds a key of their own
   to a config with encrypted fields. `HiddifyCli run` no longer saves it in
