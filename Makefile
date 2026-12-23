@@ -101,13 +101,15 @@ LDFLAGS=-w -s -checklinkname=0 -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
 # Small build (docs/small-core.md): the same features and protocols in a smaller library.
 #   overlay   text/template without open-ended method lookup, so the linker drops unused methods
 #   gcflags   code off the data path is not inlined; the packages that move or encrypt bytes are
-#   pgo       the hot functions of a recorded proxy run are optimized (release/small/default.pgo)
+#   pgo       the hot functions of a recorded proxy run are optimized (release/small/default.pgo),
+#             but not in the standard library: its HTTP/2 server then copied a stack for every frame
 # `make SMALL=0 <target>` builds without all three.
 SMALL ?= 1
 ifneq ($(SMALL),0)
 SMALL_OVERLAY = $(shell GOOS= GOARCH= GOFLAGS= CGO_ENABLED=0 go run ./cmd/internal/smallstd $(abspath .build/smallstd))
 SMALL_GOFLAGS = $(addprefix -overlay=,$(SMALL_OVERLAY)) -pgo=$(abspath release/small/default.pgo) \
-	-gcflags=all=-l $(patsubst %,-gcflags=%=,$(shell sed -n "/^[a-z]/p" release/small/hot-packages.txt))
+	-gcflags=all=-l $(patsubst %,-gcflags=%=,$(shell sed -n "/^[a-z]/p" release/small/hot-packages.txt)) \
+	-gcflags=std=-pgoprofile=
 endif
 # Android 6+ (the app needs 7) reads packed relocations: 14 MB of tables become 2.5 MB. The other
 # flags let lld fold identical C++ functions of cronet and merge string tails.
