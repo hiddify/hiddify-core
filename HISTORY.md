@@ -15,9 +15,6 @@ Changed
 
 Fixed
 ~~~~~
-- iOS and macOS: the VPN starts with the kill switch on and the System or Mixed TUN
-  implementation chosen. Those two cannot run under Apple's kill switch, so the default
-  one runs instead, with a warning in the log (hiddify-app #3048).
 - AmneziaWG servers connect as soon as they answer. Each start waited 10 seconds before
   their first test, and a server that answered late, or whose domain has a dead address,
   could show as failed for minutes while it worked (hiddify-app #3039).
@@ -61,9 +58,14 @@ Fixed
   HTTP transport and HTTP/2 proxies.
 - iOS: when memory runs out, the connections whose app takes nothing are closed first,
   not every connection.
-- A profile with several MASQUE proxies, such as Aether's, no longer sends a burst of probes
-  when it starts, which could get the route blocked for minutes on Iran's internet: the
-  proxies share one scan, with at most 4 probes at once on each HTTP version (#271).
+- iOS: a new download is no longer slow (16 Mbit/s instead of about 140) while two others
+  that were fast stay open without data, and speed no longer drops to a few Mbit/s from
+  10 MB before the memory limit.
+- XDRIVE connects again after the server restarts, while apps keep connecting.
+- A profile with several MASQUE proxies no longer sends a burst of handshakes when it
+  starts, which got the route blocked in Iran for minutes (#271).
+- Mux.Cool server: a destination that does not answer no longer stops the user's other
+  connections for 5 seconds.
 - The core takes 2 MB less memory from the start: the word tables of `encodify` are
   made when they are first used.
 - An encrypted profile no longer gives its plain config to `HiddifyCli parse` and
