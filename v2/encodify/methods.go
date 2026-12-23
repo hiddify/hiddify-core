@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -101,13 +102,15 @@ var (
 	//go:embed letters_zh.txt
 	lettersZhRaw string
 
-	wordTable = map[Lang][]string{
-		LangFa: splitWords(wordsFaRaw), LangEn: splitWords(wordsEnRaw),
-		LangRu: splitWords(wordsRuRaw), LangZh: splitWords(wordsZhRaw),
+	// The tables take 2 MB, of the 50 iOS gives the VPN process, which seldom needs them: each is
+	// made when it is first used.
+	wordTable = map[Lang]func() []string{
+		LangFa: lazyWords(&wordsFaRaw), LangEn: lazyWords(&wordsEnRaw),
+		LangRu: lazyWords(&wordsRuRaw), LangZh: lazyWords(&wordsZhRaw),
 	}
-	wordIndex = map[Lang]map[string]int{
-		LangFa: indexOf(wordTable[LangFa]), LangEn: indexOf(wordTable[LangEn]),
-		LangRu: indexOf(wordTable[LangRu]), LangZh: indexOf(wordTable[LangZh]),
+	wordIndex = map[Lang]func() map[string]int{
+		LangFa: lazyIndex(LangFa), LangEn: lazyIndex(LangEn),
+		LangRu: lazyIndex(LangRu), LangZh: lazyIndex(LangZh),
 	}
 	faLetters         = []rune("ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهیآء۰۱۲۳۴۵۶۷۸۹")
 	faLetterIndex     = runeIndex(faLetters)
@@ -120,8 +123,14 @@ var (
 		"a", "а", "c", "с", "e", "е", "o", "о", "p", "р", "x", "х", "y", "у",
 		"A", "А", "B", "В", "C", "С", "E", "Е", "H", "Н", "K", "К", "M", "М", "O", "О", "P", "Р", "T", "Т", "X", "Х")
 	// zhLetters is the Chinese letters alphabet: 4096 characters, 12 bits each.
-	zhLetters           = []rune(stripSpace(lettersZhRaw))
-	zhLetterIndex       = runeIndex(zhLetters)
+	zhLetters     = sync.OnceValue(func() []rune { return []rune(stripSpace(lettersZhRaw)) })
+	zhLetterIndex = sync.OnceValue(func() map[rune]int {
+		index := runeIndex(zhLetters())
+		if len(index) != 4096 {
+			panic("encodify: the Chinese letter alphabet must have 4096 letters")
+		}
+		return index
+	})
 	enLettersPrefix     = "enc1:" // still read: earlier English letters text had it
 	sentencePunctuation = "،,.!?؟;:؛"
 	sentenceFillers     = map[Lang][]string{
@@ -135,13 +144,8 @@ var (
 )
 
 func init() {
-	for _, lang := range Langs {
-		if len(wordTable[lang]) != 4096 {
-			panic("encodify: word tables must have 4096 words")
-		}
-	}
-	if len(ruLetters) != 64 || len(zhLetterIndex) != 4096 {
-		panic("encodify: letter alphabets must have 64 (ru) and 4096 (zh) letters")
+	if len(ruLetters) != 64 {
+		panic("encodify: the Russian letter alphabet must have 64 letters")
 	}
 	for _, l := range sentenceFillers {
 		for _, w := range l {
@@ -153,7 +157,19 @@ func init() {
 	}
 }
 
-func splitWords(s string) []string { return strings.Fields(s) }
+func lazyWords(raw *string) func() []string {
+	return sync.OnceValue(func() []string {
+		words := strings.Fields(*raw)
+		if len(words) != 4096 {
+			panic("encodify: word tables must have 4096 words")
+		}
+		return words
+	})
+}
+
+func lazyIndex(lang Lang) func() map[string]int {
+	return sync.OnceValue(func() map[string]int { return indexOf(wordTable[lang]()) })
+}
 
 func indexOf(words []string) map[string]int {
 	m := make(map[string]int, len(words))
@@ -218,7 +234,7 @@ func encodeLetters(frame []byte, lang Lang, _ string) (string, error) {
 	case LangRu:
 		return symbolLetters(frame, 6, ruLetters), nil
 	case LangZh:
-		return symbolLetters(frame, 12, zhLetters), nil
+		return symbolLetters(frame, 12, zhLetters()), nil
 	}
 	return string(toLetterGroups(frame)), nil
 }
@@ -249,7 +265,7 @@ func decodeLetters(text string) []candidate {
 	case LangRu:
 		return decodeSymbolLetters([]rune(ruLetterNormalizer.Replace(t)), 6, ruLetterIndex, LangRu)
 	case LangZh:
-		return decodeSymbolLetters([]rune(t), 12, zhLetterIndex, LangZh)
+		return decodeSymbolLetters([]rune(t), 12, zhLetterIndex(), LangZh)
 	}
 	t = persianNormalizer.Replace(t)
 	if len([]rune(t)) < 6 {
@@ -522,7 +538,7 @@ func encodeSentence(frame []byte, lang Lang, _ string) (string, error) {
 }
 
 func frameWords(frame []byte, lang Lang) []string {
-	table := wordTable[lang]
+	table := wordTable[lang]()
 	syms := toSymbols(frame, 12)
 	out := make([]string, len(syms))
 	for i, s := range syms {
@@ -544,7 +560,7 @@ func decodeWords(text string) []candidate {
 		return out
 	}
 	for _, lang := range []Lang{LangFa, LangEn, LangRu} {
-		idx := wordIndex[lang]
+		idx := wordIndex[lang]()
 		// known: the words of the table, an unknown word left out (a word added to the text).
 		// held: an unknown word kept in its place as erased (a word mistyped or autocorrected).
 		var known, held, unknownAt []int
@@ -605,7 +621,7 @@ func decodeZhWords(text string) []candidate {
 	if len(rs) < 4 || len(rs)%2 != 0 {
 		return nil
 	}
-	idx := wordIndex[LangZh]
+	idx := wordIndex[LangZh]()
 	var known, held, unknownAt []int // as in decodeWords
 	for i := 0; i < len(rs); i += 2 {
 		if w, ok := idx[string(rs[i:i+2])]; ok {
