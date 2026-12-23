@@ -15,6 +15,9 @@ Changed
 
 Fixed
 ~~~~~
+- macOS VPN mode (tunnel service): the system DNS address is the TUN's own `172.19.0.1`
+  instead of `172.19.0.2`, whose route another VPN such as Cisco Secure Client can take
+  over after it connects, so that every DNS query timed out (hiddify-app #3033).
 - A diagnostics report no longer holds private keys of the settings, such as those of
   WARP configs kept as JSON text; anything that looks like a key is hidden
   (hiddify-app #3023).
