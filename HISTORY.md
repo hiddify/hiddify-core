@@ -15,15 +15,9 @@ Changed
 
 Fixed
 ~~~~~
-- A server that goes silent no longer holds new connections for 15 seconds and then fails
-  them: with automatic selection, a connection not opened within 4 seconds, or failed, is
-  opened through the next best server, and then a third one (hiddify-app #3052). A server that
-  failed 5 connections in a row that the next one carried gets no new ones for 10 minutes. The
-  automatic modes keep at least 3 servers running, also when the profile is set to 1 or 2.
-- A site that keeps failing through one server is tried through another one. The app went to the
-  same server each time while that one answered its tests (hiddify-app #3052).
-- With balanced servers of which only some carry IPv6, apps no longer get IPv6 addresses that
-  most of their connections could not use, which slowed each new connection (hiddify-app #3052).
+- The IP address and port of a `warp://` or `aether://` link are used. They were dropped, and
+  the core looked for an address of its own. For a profile that is already saved, update the
+  subscription or add the link again (#272).
 - AmneziaWG servers connect as soon as they answer. Each start waited 10 seconds before
   their first test, and a server that answered late, or whose domain has a dead address,
   could show as failed for minutes while it worked (hiddify-app #3039).
@@ -67,6 +61,14 @@ Fixed
   HTTP transport and HTTP/2 proxies.
 - iOS: when memory runs out, the connections whose app takes nothing are closed first,
   not every connection.
+- iOS: a new download is no longer slow (16 Mbit/s instead of about 140) while two others
+  that were fast stay open without data, and speed no longer drops to a few Mbit/s from
+  10 MB before the memory limit.
+- XDRIVE connects again after the server restarts, while apps keep connecting.
+- A profile with several MASQUE proxies no longer sends a burst of handshakes when it
+  starts, which got the route blocked in Iran for minutes (#271).
+- Mux.Cool server: a destination that does not answer no longer stops the user's other
+  connections for 5 seconds.
 - The core takes 2 MB less memory from the start: the word tables of `encodify` are
   made when they are first used.
 - An encrypted profile no longer gives its plain config to `HiddifyCli parse` and

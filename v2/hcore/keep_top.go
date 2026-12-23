@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/sagernet/sing-box/common/monitoring"
+	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/option"
 
 	"github.com/hiddify/hiddify-core/v2/config"
@@ -36,8 +37,21 @@ func buildRunningConfig(ctx context.Context, in *StartRequest) (*option.Options,
 	}
 	if !in.EnableRawConfig { // a raw config runs as the user wrote it
 		freeClashAPIPort(options, static.startedService.Load() != nil)
+		fitAppleKillSwitch(options, static.globalPlatformInterface)
 	}
 	return options, takeDelegatedSystemProxy(options), nil
+}
+
+// fitAppleKillSwitch changes a TUN stack that cannot run under Apple's kill switch
+// (config.AppleKillSwitchStack). It asks the tunnel, not the settings: a start from the widget or
+// On-Demand reuses the settings of the last connect, and the kill switch may be newer than them.
+func fitAppleKillSwitch(options *option.Options, platform libbox.PlatformInterface) {
+	if platform == nil || !platform.UnderNetworkExtension() || !platform.IncludeAllNetworks() {
+		return
+	}
+	if replaced := config.AppleKillSwitchStack(options); replaced != "" {
+		Log(LogLevel_WARNING, LogType_CORE, fmt.Sprintf("kill switch: the %q TUN stack does not work with it on Apple systems; the default one runs instead", replaced))
+	}
 }
 
 func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, error) {

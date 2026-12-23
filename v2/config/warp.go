@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -212,8 +213,11 @@ func GenerateWarpSingboxNew(uniqueIdentifier string, noise *hiddify.NoiseOptions
 func patchWarp(base *option.Endpoint, configOpt *HiddifyOptions, final bool, staticIpsDns map[string][]string) error {
 	if base.Type == C.TypeWARP {
 		if opts, ok := base.Options.(*option.WARPEndpointOptions); ok {
-			opts.ServerOptions.Server = ""
-			opts.ServerOptions.ServerPort = 0
+			// the user's own address and port are kept, as a WireGuard server's are; without both, the
+			// endpoint finds its way with the scanner
+			if !M.ParseAddr(opts.Server).IsValid() || opts.ServerPort == 0 {
+				opts.ServerOptions = option.ServerOptions{}
+			}
 			// the fragment outbound itself: dialDetour drops direct ones, and with it the TLS
 			// fragment of the first try to register. Only the built config has that outbound: a
 			// profile checked on its own (final false) fails on a detour it does not have.
@@ -236,6 +240,44 @@ func patchWarp(base *option.Endpoint, configOpt *HiddifyOptions, final bool, sta
 		}
 	}
 	return nil
+}
+
+// warpFixedServerNoise is the noise preset of a WARP tunnel with a server of the user's own, when
+// its config names none.
+const warpFixedServerNoise = "dns-google"
+
+// noiseForFixedWarpServer gives noise to each WireGuard tunnel to WARP that has a server of the
+// user's own. The server turns the scanner off, and the scanner's noise search with it, so a config
+// that leaves the noise to the search would send plain WireGuard handshakes, which filters drop. It
+// gets the first WireGuard preset of the scanner's noise_presets, or warpFixedServerNoise.
+// AmneziaWG and MASQUE, and auto mode, which races them, have other ways through. It goes after
+// warpBehindDetour, which turns the noise search off: a detour carries those packets.
+func noiseForFixedWarpServer(endpoints []option.Endpoint) {
+	for _, endpoint := range endpoints {
+		opts, ok := endpoint.Options.(*option.WARPEndpointOptions)
+		if !ok || endpoint.Type != C.TypeWARP || opts.Server == "" || !isWarpWireGuardMode(opts) ||
+			opts.Scanner == nil || !opts.Scanner.Enabled || !opts.Scanner.SearchNoise ||
+			opts.Noise.FakePacket.Enabled || opts.Noise.FakePacket.Mode != "" {
+			continue
+		}
+		for _, name := range append(slices.Clone(opts.Scanner.NoisePresets), warpFixedServerNoise) {
+			if preset, found := warpscan.NoisePresetByName(name); found { // the others are MASQUE's
+				opts.Noise = preset.WireGuard()
+				break
+			}
+		}
+	}
+}
+
+// isWarpWireGuardMode reports a WARP endpoint whose tunnel is always plain WireGuard.
+func isWarpWireGuardMode(opts *option.WARPEndpointOptions) bool {
+	switch strings.ToLower(opts.Mode) {
+	case "wg", "wireguard":
+		return true
+	case "":
+		return !opts.MASQUE.IsEnabled() && !opts.AWG.IsAvailble()
+	}
+	return false
 }
 
 // wireGuardAutoFamily reports a WireGuard endpoint that leaves the WARP address to the app: its

@@ -26,6 +26,22 @@ func TunStack(setting string) string {
 	return setting
 }
 
+// AppleKillSwitchStack puts sing-tun's own TCP/IP stack in place of "system" and "mixed" on every
+// TUN of options, and returns the stack it replaced ("" when there was nothing to change). It is
+// for a tunnel under Apple's includeAllNetworks, the kill switch there: those two take TCP through
+// a listener of the system, which does not work then, so sing-tun refuses to start them. The other
+// two do all of it themselves.
+func AppleKillSwitchStack(options *option.Options) (replaced string) {
+	for _, inbound := range options.Inbounds {
+		tunOptions, isTun := inbound.Options.(*option.TunInboundOptions)
+		if isTun && (tunOptions.Stack == "system" || tunOptions.Stack == "mixed") {
+			replaced = tunOptions.Stack
+			tunOptions.Stack = ""
+		}
+	}
+	return replaced
+}
+
 // routeExcludePrefixes reads the route-exclude-address setting: an IP stands for itself (a /32 or
 // /128 prefix), a CIDR prefix for its network, an IPv4-mapped IPv6 one for its IPv4 address.
 // Blank entries, left by a list edited line by line, are skipped. A /0 is refused: it takes a
