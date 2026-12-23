@@ -1,7 +1,9 @@
 package config
 
 import (
+	"net"
 	"net/netip"
+	"strconv"
 	"testing"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -131,5 +133,35 @@ func TestPatchWarpAutoConfigIsValid(t *testing.T) {
 	}
 	if err := libbox.CheckConfigOptions(&options); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// hiddify-core#272: the address and port of a WARP link were dropped, so the core used its own. An
+// address without a port, a domain or auto is still left to the scanner.
+func TestPatchWarpKeepsLinkServer(t *testing.T) {
+	for _, test := range []struct{ link, server string }{
+		{"aether://162.159.198.2:8443?protocol=masque#a", "162.159.198.2:8443"},
+		{"aether://?protocol=wg-over-masque&outer=162.159.198.2:8443#a", "162.159.198.2:8443"},
+		{"warp://id@188.114.97.1:2408?mode=wg#a", "188.114.97.1:2408"},
+		{"warp://id@[2606:4700:103::1]:443?mode=masque#a", "[2606:4700:103::1]:443"},
+		{"aether://?protocol=masque#a", ":0"},
+		{"warp://id@auto:8443?mode=masque#a", ":0"},
+		{"warp://id@188.114.97.1?mode=wg#a", ":0"},
+		{"warp://id@engage.cloudflareclient.com:2408#a", ":0"},
+	} {
+		options, err := ParseConfig(libbox.BaseContext(nil), &ReadOptions{Content: test.link}, false, DefaultHiddifyOptions(), false)
+		if err != nil {
+			t.Fatal(test.link, err)
+		}
+		endpoint := options.Endpoints[0]
+		for _, final := range []bool{false, true} {
+			if err = patchWarp(&endpoint, DefaultHiddifyOptions(), final, map[string][]string{}); err != nil {
+				t.Fatal(err)
+			}
+			server := endpoint.Options.(*option.WARPEndpointOptions).ServerOptions
+			if got := net.JoinHostPort(server.Server, strconv.Itoa(int(server.ServerPort))); got != test.server {
+				t.Fatalf("%s: server is %s, not %s", test.link, got, test.server)
+			}
+		}
 	}
 }

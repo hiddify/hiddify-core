@@ -212,8 +212,11 @@ func GenerateWarpSingboxNew(uniqueIdentifier string, noise *hiddify.NoiseOptions
 func patchWarp(base *option.Endpoint, configOpt *HiddifyOptions, final bool, staticIpsDns map[string][]string) error {
 	if base.Type == C.TypeWARP {
 		if opts, ok := base.Options.(*option.WARPEndpointOptions); ok {
-			opts.ServerOptions.Server = ""
-			opts.ServerOptions.ServerPort = 0
+			// the user's own address and port are kept, as a WireGuard server's are; without both, the
+			// endpoint finds its way with the scanner
+			if !M.ParseAddr(opts.Server).IsValid() || opts.ServerPort == 0 {
+				opts.ServerOptions = option.ServerOptions{}
+			}
 			// the fragment outbound itself: dialDetour drops direct ones, and with it the TLS
 			// fragment of the first try to register. Only the built config has that outbound: a
 			// profile checked on its own (final false) fails on a detour it does not have.
