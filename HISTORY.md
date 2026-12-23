@@ -15,6 +15,8 @@ Changed
 
 Fixed
 ~~~~~
+- XHTTP in `packet-up` (what `auto` uses over TLS) could crash the app when a connection was
+  lost during an upload, as when the network changes (found for hiddify-app #3053).
 - iOS and macOS: the VPN starts with the kill switch on and the System or Mixed TUN
   implementation chosen. Those two cannot run under Apple's kill switch, so the default
   one runs instead, with a warning in the log (hiddify-app #3048).
