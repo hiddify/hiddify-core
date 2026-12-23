@@ -1,27 +1,17 @@
+# Tests the core and builds it for every platform, by hand only: from the Actions tab or with
+# `gh workflow run ci.yml --ref <branch>`. With `upload-artifact` the builds replace the `draft`
+# release, whose core the app's draft, .bN and .dev builds take: run it before one of those.
 name: CI
 on:
-  # pull_request:
-  #   paths-ignore:
-  #     - '**.md'
-  #     - 'docs/**'
-  #     - '.vscode/'
-  #     - 'appcast.xml'
-  push:
-    branches:
-       - main
-       - dev
-       - v3
-       - v4
-       # a fix branch builds every platform without touching the draft release
-       - 'fix/**'
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.vscode/'
-      - 'appcast.xml'
+  workflow_dispatch:
+    inputs:
+      upload-artifact:
+        description: Publish the builds as the draft release. Off, the run only checks that every platform builds.
+        type: boolean
+        default: true
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -29,9 +19,8 @@ jobs:
     uses: ./.github/workflows/build.yml
     secrets: inherit
     permissions: write-all
-    if: "${{!contains(github.event.head_commit.message, 'release: version')}}"
     with:
-      upload-artifact: ${{ github.event_name == 'push' && !startsWith(github.ref_name, 'fix/') }}
+      upload-artifact: ${{ inputs.upload-artifact }}
       
 
   test:
