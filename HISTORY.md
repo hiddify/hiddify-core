@@ -58,6 +58,14 @@ Fixed
   HTTP transport and HTTP/2 proxies.
 - iOS: when memory runs out, the connections whose app takes nothing are closed first,
   not every connection.
+- iOS: a new download is no longer slow (16 Mbit/s instead of about 140) while two others
+  that were fast stay open without data, and speed no longer drops to a few Mbit/s from
+  10 MB before the memory limit.
+- XDRIVE connects again after the server restarts, while apps keep connecting.
+- A profile with several MASQUE proxies no longer sends a burst of handshakes when it
+  starts, which got the route blocked in Iran for minutes (#271).
+- Mux.Cool server: a destination that does not answer no longer stops the user's other
+  connections for 5 seconds.
 - The core takes 2 MB less memory from the start: the word tables of `encodify` are
   made when they are first used.
 - An encrypted profile no longer gives its plain config to `HiddifyCli parse` and
