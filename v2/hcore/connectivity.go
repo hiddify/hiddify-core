@@ -25,7 +25,8 @@ const connectivityRecheck = 2 * time.Second
 
 // connectivitySettle is the least time between two looks caused by monitor events. A test cycle
 // reports a result for every proxy within moments, and looking at each one cost the memory limited
-// iOS extension too much.
+// iOS extension too much. A core that waits for its first ping does not settle: the monitor gathers a
+// burst itself, and this half second was added to every connect.
 const connectivitySettle = 500 * time.Millisecond
 
 // running are the states of a core that is up.
@@ -71,6 +72,11 @@ func (h *HiddifyInstance) watchConnectivity(ctx context.Context) {
 			defer monitor.UnsubscribeGroup("", sub)
 		}
 	}
+	h.followConnectivity(ctx, changes)
+}
+
+// followConnectivity looks at the pings at each change, and every connectivityRecheck, until ctx ends.
+func (h *HiddifyInstance) followConnectivity(ctx context.Context, changes <-chan monitoring.GroupEvent) {
 	ticker := time.NewTicker(connectivityRecheck)
 	defer ticker.Stop()
 	for {
@@ -78,7 +84,14 @@ func (h *HiddifyInstance) watchConnectivity(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-changes:
+		case _, open := <-changes:
+			if !open {
+				changes = nil
+				continue
+			}
+			if currentCoreState() == CoreStates_WAITING {
+				continue // the user waits for the first ping: it is shown at once
+			}
 			// let the rest of the burst arrive; those that do are folded into one look
 			select {
 			case <-ctx.Done():
