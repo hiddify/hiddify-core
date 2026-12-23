@@ -119,7 +119,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	if options.Experimental == nil || options.Experimental.Monitoring == nil {
 		return 0 // nothing would test them
 	}
-	count := hopt.KeepTop
+	count := keepTopSpare(hopt)
 	answering := count == KeepTopAnswering
 	var countries []string
 	for _, code := range hopt.KeepTopCountries {
@@ -215,6 +215,17 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		Refresh: badoption.Duration(time.Hour),
 	}
 	return len(managed) + len(managedEndpoints)
+}
+
+// keepTopSpare is how many proxies keep top keeps: what the user set, but in an automatic mode not
+// fewer than a connection may be opened through. A profile kept to one or two had no other server to go
+// to when they failed (hiddify-app #3052). With the first proxy chosen by hand nothing
+// fails over, and the count is the user's.
+func keepTopSpare(hopt *HiddifyOptions) int {
+	if hopt.KeepTop > 0 && hopt.DefaultProxy != DefaultProxyFirst {
+		return max(hopt.KeepTop, BalancerFailoverMembers)
+	}
+	return hopt.KeepTop
 }
 
 // keepTopFirstFoundCount is how many proxies must answer before keep-top-first-found ends a pick

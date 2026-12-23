@@ -30,6 +30,24 @@ const (
 	BalancerToleranceRatio        = 0.2
 )
 
+// A connection its server did not open within this is tried through the next best server too: a
+// server gone silent held each connection for its handshake's 15 s, and videos stopped (hiddify-app
+// #3052). Long enough for a slow network, so a server that works is seldom doubled.
+const BalancerFailoverDelay = badoption.Duration(4 * time.Second)
+
+// A connection has this many servers to open through, its own and the next best ones; keep top
+// keeps as many running for the automatic groups (keepTopSpare).
+const BalancerFailoverMembers = 3
+
+// A server that failed this many connections in a row that the next one then carried is invalid for
+// a while (10 minutes), whatever its pings say: new connections go to the others at once.
+const BalancerFailoverInvalidAfter = 5
+
+// A site that failed this many times in a row through its server, which itself works, goes through
+// another one for a while: some sites are blocked at one server's exit, and an app tried the same
+// server 26 times (hiddify-app #3052). One failure may be chance.
+const BalancerSiteFailures = 2
+
 const (
 	DNSRemoteTag         = "dns-remote"
 	DNSRemoteTagFallback = "dns-remote-fallback"
@@ -318,8 +336,12 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 			// URLs:      opt.ConnectionTestUrls,
 			// Interval:  badoption.Duration(opt.URLTestInterval.Duration()),
 			// IdleTimeout: badoption.Duration(opt.URLTestIdleTimeout.Duration()),
-			Tolerance:      BalancerTolerance,
-			ToleranceRatio: BalancerToleranceRatio,
+			Tolerance:            BalancerTolerance,
+			ToleranceRatio:       BalancerToleranceRatio,
+			FailoverDelay:        BalancerFailoverDelay,
+			FailoverMembers:      BalancerFailoverMembers,
+			FailoverInvalidAfter: BalancerFailoverInvalidAfter,
+			SiteFailures:         BalancerSiteFailures,
 			// IdleTimeout:               badoption.Duration(opt.URLTestInterval.Duration().Nanoseconds() * 3),
 			InterruptExistConnections: true,
 		},

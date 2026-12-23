@@ -85,21 +85,22 @@ func TestKeepTopCountChangesInPlace(t *testing.T) {
 	}
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	t.Cleanup(target.Close)
+	// an automatic mode keeps three at least (config.keepTopSpare): proxy-4 and proxy-5 are always kept
 	outbounds := []string{socks("proxy-0", freeTCPPort(t))} // does not answer
-	for i, delay := range []time.Duration{120 * time.Millisecond, 20 * time.Millisecond, 60 * time.Millisecond} {
+	for i, delay := range []time.Duration{120 * time.Millisecond, 20 * time.Millisecond, 60 * time.Millisecond, 0, 5 * time.Millisecond} {
 		outbounds = append(outbounds, socks(fmt.Sprint("proxy-", i+1), socksServer(t, delay)))
 	}
 	settings := func(count int) string {
 		return fmt.Sprintf(`"keep-top":%d,"connection-test-url":%q`, count, target.URL)
 	}
-	path := keepTopCore(t, settings(3), outbounds...)
+	path := keepTopCore(t, settings(5), outbounds...)
 	usedIs := func(want ...string) func() bool {
 		return func() bool {
 			used, _ := usedProxies()
 			return !monitoring.Get(static.Context()).KeepTopSearching() && slices.Equal(used, want)
 		}
 	}
-	require.Eventually(t, usedIs("proxy-1", "proxy-2", "proxy-3"), 60*time.Second, 20*time.Millisecond)
+	require.Eventually(t, usedIs("proxy-1", "proxy-2", "proxy-3", "proxy-4", "proxy-5"), 60*time.Second, 20*time.Millisecond)
 	instance, atStart := static.startedService.Load().Instance(), profileProxies()
 	base := strings.TrimSuffix(hotReloadSettings(t, int(static.HiddifyOptions.MixedPort), "warn"), "}") + ","
 	reload := func(count int) {
@@ -126,25 +127,25 @@ func TestKeepTopCountChangesInPlace(t *testing.T) {
 		}
 	}
 
-	change(2)
-	require.True(t, usedIs("proxy-2", "proxy-3")(), "at once: the fastest two of the three it had, by the pings it has")
-	change(1)
-	require.True(t, usedIs("proxy-2")())
-	change(3) // more: a new pick finds the others, and the one in use stays in use meanwhile
+	change(4)
+	require.True(t, usedIs("proxy-2", "proxy-3", "proxy-4", "proxy-5")(), "at once: the fastest four of the five it had, by the pings it has")
+	change(3)
+	require.True(t, usedIs("proxy-2", "proxy-4", "proxy-5")())
+	change(5) // more: a new pick finds the others, and the one in use stays in use meanwhile
 	used, _ := usedProxies()
 	require.Contains(t, used, "proxy-2")
-	require.Eventually(t, usedIs("proxy-1", "proxy-2", "proxy-3"), 60*time.Second, 20*time.Millisecond)
-	reload(10) // more than there are: keep top is off, none is lazy and none rests or sleeps
+	require.Eventually(t, usedIs("proxy-1", "proxy-2", "proxy-3", "proxy-4", "proxy-5"), 60*time.Second, 20*time.Millisecond)
+	reload(12) // more than there are: keep top is off, none is lazy and none rests or sleeps
 	lazy(false)
-	require.True(t, usedIs("proxy-0", "proxy-1", "proxy-2", "proxy-3")())
-	reload(4) // as many as there are: still off
+	require.True(t, usedIs("proxy-0", "proxy-1", "proxy-2", "proxy-3", "proxy-4", "proxy-5")())
+	reload(6) // as many as there are: still off
 	lazy(false)
 
 	// the app is told which rest, and the one the user keeps loaded is used whatever its ping
-	reload(1) // from keep top off: lazy again, and a pick
+	reload(3) // from keep top off: lazy again, and a pick
 	lazy(true)
 	atStart = profileProxies()
-	require.Eventually(t, usedIs("proxy-2"), 60*time.Second, 20*time.Millisecond)
+	require.Eventually(t, usedIs("proxy-2", "proxy-4", "proxy-5"), 60*time.Second, 20*time.Millisecond)
 	resting := func() []string {
 		var tags []string
 		for _, group := range static.GetAllProxiesInfo(monitoring.Get(static.Context()).OutboundsHistory(""), false).Items {
@@ -162,12 +163,12 @@ func TestKeepTopCountChangesInPlace(t *testing.T) {
 		return tags
 	}
 	require.Equal(t, []string{"proxy-0", "proxy-1", "proxy-3"}, resting())
-	_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: base + settings(1) + `,"keep-top-pinned":["proxy-0"]}`}, false)
+	_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: base + settings(3) + `,"keep-top-pinned":["proxy-0"]}`}, false)
 	require.NoError(t, err)
 	_, err = HotReload(static.BaseContext, &StartRequest{ConfigPath: path})
 	require.NoError(t, err)
 	require.Same(t, instance, static.startedService.Load().Instance())
-	require.True(t, usedIs("proxy-0", "proxy-2")(), "kept loaded beside the fastest, though it does not answer")
+	require.True(t, usedIs("proxy-0", "proxy-2", "proxy-4", "proxy-5")(), "kept loaded beside the fastest, though it does not answer")
 	require.Equal(t, []string{"proxy-1", "proxy-3"}, resting())
 }
 
@@ -277,8 +278,8 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 	}
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	t.Cleanup(target.Close)
-	// eight proxies: three answer, the fastest two of them last in the profile
-	delays := map[int]time.Duration{2: 400 * time.Millisecond, 5: 150 * time.Millisecond, 7: 20 * time.Millisecond}
+	// eight proxies: four answer, the fastest two of them last in the profile
+	delays := map[int]time.Duration{4: 250 * time.Millisecond, 2: 400 * time.Millisecond, 5: 150 * time.Millisecond, 7: 20 * time.Millisecond}
 	var outbounds []string
 	for i := range 8 {
 		port := freeTCPPort(t) // nothing listens: the proxy does not answer
@@ -287,7 +288,7 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 		}
 		outbounds = append(outbounds, socks(fmt.Sprint("proxy-", i), port))
 	}
-	path := keepTopCore(t, fmt.Sprintf(`"keep-top":2,"keep-top-batch":3,"connection-test-url":%q`, target.URL), outbounds...)
+	path := keepTopCore(t, fmt.Sprintf(`"keep-top":3,"keep-top-batch":3,"connection-test-url":%q`, target.URL), outbounds...)
 	monitor := monitoring.Get(static.Context())
 	atStart := profileProxies()
 	require.Len(t, atStart, 8, "the config has the whole profile")
@@ -296,16 +297,16 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 	for {
 		used, created := usedProxies()
 		mostUsed, mostCreated = max(mostUsed, len(used)), max(mostCreated, len(created))
-		if !monitor.KeepTopSearching() && len(used) == 2 {
+		if !monitor.KeepTopSearching() && len(used) == 3 {
 			break
 		}
 		require.True(t, time.Now().Before(deadline), "the pick ends; using %v", used)
 		time.Sleep(20 * time.Millisecond)
 	}
-	require.LessOrEqual(t, mostUsed, 5, "never more in use than the two kept and a batch of three")
-	require.LessOrEqual(t, mostCreated, 5, "never more created than that")
+	require.LessOrEqual(t, mostUsed, 6, "never more in use than the three kept and a batch of three")
+	require.LessOrEqual(t, mostCreated, 6, "never more created than that")
 	used, _ := usedProxies()
-	require.Equal(t, []string{"proxy-5", "proxy-7"}, used, "the two fastest stay")
+	require.Equal(t, []string{"proxy-4", "proxy-5", "proxy-7"}, used, "the three fastest stay")
 	require.Eventually(t, func() bool { return currentCoreState() == CoreStates_STARTED }, 10*time.Second, 50*time.Millisecond)
 	for tag, outbound := range profileProxies() {
 		require.Same(t, atStart[tag], outbound, "nothing was reloaded: %s is the outbound of the start", tag)
@@ -313,7 +314,7 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 	require.Eventually(t, func() bool {
 		_, created := usedProxies()
 		for _, tag := range created {
-			if tag != "proxy-5" && tag != "proxy-7" {
+			if tag != "proxy-4" && tag != "proxy-5" && tag != "proxy-7" {
 				return false
 			}
 		}
@@ -325,7 +326,7 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 	require.True(t, selector.(interface{ SelectOutbound(string) bool }).SelectOutbound("proxy-2"))
 	require.Eventually(t, func() bool {
 		used, _ := usedProxies()
-		return slices.Equal(used, []string{"proxy-2", "proxy-5", "proxy-7"})
+		return slices.Equal(used, []string{"proxy-2", "proxy-4", "proxy-5", "proxy-7"})
 	}, 20*time.Second, 50*time.Millisecond)
 
 	// another run ends on the same, with the selection the selector remembers
@@ -335,6 +336,6 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		used, _ := usedProxies()
-		return !monitoring.Get(static.Context()).KeepTopSearching() && slices.Equal(used, []string{"proxy-2", "proxy-5", "proxy-7"})
+		return !monitoring.Get(static.Context()).KeepTopSearching() && slices.Equal(used, []string{"proxy-2", "proxy-4", "proxy-5", "proxy-7"})
 	}, 60*time.Second, 50*time.Millisecond)
 }

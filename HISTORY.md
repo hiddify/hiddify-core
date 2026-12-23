@@ -15,6 +15,15 @@ Changed
 
 Fixed
 ~~~~~
+- A server that goes silent no longer holds new connections for 15 seconds and then fails
+  them: with automatic selection, a connection not opened within 4 seconds, or failed, is
+  opened through the next best server, and then a third one (hiddify-app #3052). A server that
+  failed 5 connections in a row that the next one carried gets no new ones for 10 minutes. The
+  automatic modes keep at least 3 servers running, also when the profile is set to 1 or 2.
+- A site that keeps failing through one server is tried through another one. The app went to the
+  same server each time while that one answered its tests (hiddify-app #3052).
+- With balanced servers of which only some carry IPv6, apps no longer get IPv6 addresses that
+  most of their connections could not use, which slowed each new connection (hiddify-app #3052).
 - AmneziaWG servers connect as soon as they answer. Each start waited 10 seconds before
   their first test, and a server that answered late, or whose domain has a dead address,
   could show as failed for minutes while it worked (hiddify-app #3039).

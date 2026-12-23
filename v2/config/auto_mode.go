@@ -126,6 +126,10 @@ func balanceGroupOptions(opt *HiddifyOptions, tags []string) *option.BalancerOut
 	options := &option.BalancerOutboundOptions{
 		Outbounds:                 tags,
 		InterruptExistConnections: true,
+		FailoverDelay:             BalancerFailoverDelay,
+		FailoverMembers:           BalancerFailoverMembers,
+		FailoverInvalidAfter:      BalancerFailoverInvalidAfter,
+		SiteFailures:              BalancerSiteFailures,
 	}
 	mode := opt.DefaultProxy
 	strategy := subscriptionStrategy(opt.BalancerStrategy)
