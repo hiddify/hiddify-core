@@ -15,6 +15,9 @@ Changed
 
 Fixed
 ~~~~~
+- iOS and macOS: the VPN starts with the kill switch on and the System or Mixed TUN
+  implementation chosen. Those two cannot run under Apple's kill switch, so the default
+  one runs instead, with a warning in the log (hiddify-app #3048).
 - AmneziaWG servers connect as soon as they answer. Each start waited 10 seconds before
   their first test, and a server that answered late, or whose domain has a dead address,
   could show as failed for minutes while it worked (hiddify-app #3039).
