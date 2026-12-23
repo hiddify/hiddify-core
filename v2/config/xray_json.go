@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -365,6 +366,9 @@ func xrayHysteriaShareLink(outbound map[string]any, stream map[string]any) strin
 			copied[key] = value
 		}
 		delete(copied, "finalmask")
+		if copied["tlsSettings"] != nil {
+			copied["tlsSettings"] = xrayHysteriaTLS(stream)
+		}
 		if len(inLink) > 0 {
 			copied["finalmask"] = inLink
 		}
@@ -391,6 +395,27 @@ func xrayHysteriaShareLink(outbound map[string]any, stream map[string]any) strin
 		return link
 	}
 	return convert(nil, finalMask)
+}
+
+// xrayHysteriaUnusedTLS are the TLS settings that a Hysteria2 client has no use for: QUIC is always TLS 1.3, whose
+// cipher suites are not chosen, and the rest only tune the handshake or are for servers. libxray refuses a Hysteria2
+// outbound with any of them. The ones that decide which certificate is trusted are not here: such an outbound stays
+// refused rather than read without them.
+var xrayHysteriaUnusedTLS = []string{"minVersion", "maxVersion", "cipherSuites", "curvePreferences", "enableSessionResumption", "rejectUnknownSni", "masterKeyLog"}
+
+// xrayHysteriaTLS returns the TLS settings of a Hysteria2 stream without the unused ones.
+func xrayHysteriaTLS(stream map[string]any) map[string]any {
+	tlsSettings, _ := stream["tlsSettings"].(map[string]any)
+	fixed := make(map[string]any, len(tlsSettings))
+	for field, value := range tlsSettings {
+		if certificates, ok := value.([]any); ok && field == "certificates" && len(certificates) == 0 {
+			continue
+		}
+		if !slices.Contains(xrayHysteriaUnusedTLS, field) {
+			fixed[field] = value
+		}
+	}
+	return fixed
 }
 
 // xrayHysteriaFinalMask returns the finalmask of a Hysteria2 stream, with the settings that older Xray versions kept in

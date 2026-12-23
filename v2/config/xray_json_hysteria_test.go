@@ -56,3 +56,20 @@ func TestXrayJSONHysteriaMasks(t *testing.T) {
 	require.Len(t, options.FinalMask.UDP, 2)
 	require.Equal(t, 105, options.UpMbps)
 }
+
+// One TLS setting that Hysteria2 has no use for made the whole outbound unreadable. One that names the trusted
+// certificates still does: the server would be checked against others.
+func TestXrayJSONHysteriaTLSSettings(t *testing.T) {
+	parse := func(field string) error {
+		_, err := parseConfigContent(testContext(t), []byte(`{"outbounds":[{"tag":"proxy","protocol":"hysteria","settings":{"version":2,"address":"192.0.2.1","port":443},
+			"streamSettings":{"network":"hysteria","security":"tls","hysteriaSettings":{"version":2,"auth":"secret"},"tlsSettings":{"serverName":"example.com",`+field+`}}}]}`), false, nil, false)
+		return err
+	}
+	for _, field := range []string{
+		`"minVersion":"1.3","maxVersion":"1.3"`, `"cipherSuites":"TLS_AES_128_GCM_SHA256"`, `"curvePreferences":["X25519"]`,
+		`"enableSessionResumption":true`, `"rejectUnknownSni":true`, `"certificates":[]`,
+	} {
+		require.NoError(t, parse(field), field)
+	}
+	require.Error(t, parse(`"disableSystemRoot":true`))
+}
