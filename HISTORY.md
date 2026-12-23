@@ -58,6 +58,9 @@ Fixed
   HTTP transport and HTTP/2 proxies.
 - iOS: when memory runs out, the connections whose app takes nothing are closed first,
   not every connection.
+- A profile with several MASQUE proxies, such as Aether's, no longer sends a burst of probes
+  when it starts, which could get the route blocked for minutes on Iran's internet: the
+  proxies share one scan, with at most 4 probes at once on each HTTP version (#271).
 - The core takes 2 MB less memory from the start: the word tables of `encodify` are
   made when they are first used.
 - An encrypted profile no longer gives its plain config to `HiddifyCli parse` and
