@@ -15,6 +15,9 @@ Changed
 
 Fixed
 ~~~~~
+- The IP address and port of a `warp://` or `aether://` link are used. They were dropped, and
+  the core looked for an address of its own. For a profile that is already saved, update the
+  subscription or add the link again (#272).
 - AmneziaWG servers connect as soon as they answer. Each start waited 10 seconds before
   their first test, and a server that answered late, or whose domain has a dead address,
   could show as failed for minutes while it worked (hiddify-app #3039).
