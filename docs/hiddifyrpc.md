@@ -1064,7 +1064,7 @@ The progress of a download; the last one has done set.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | url | [string](#string) |  | http or https |
-| path | [string](#string) |  | Where the file is written, its folder made if needed; a file there is replaced once the whole new one came. What came of a download that broke is kept in path + ".part" and continued. |
+| path | [string](#string) |  | Where the file is written, its folder made if needed; a file there is replaced once the whole new one came. What came of a download that broke is kept in path &#43; &#34;.part&#34; and continued. |
 | user_agent | [string](#string) |  |  |
 | github_proxy | [string](#string) |  | as in FetchUrlRequest |
 | proxy | [string](#string) |  | as in FetchUrlRequest |
@@ -1989,6 +1989,7 @@ Define the message equivalent of SetupParameters
 | ----- | ---- | ----- | ----------- |
 | tag | [string](#string) |  | a proxy, or a group: each of its proxies; none: the proxy the selection uses |
 | size | [int64](#int64) |  | bytes to move through each; 1 MB when 0, at most 50 MB |
+| parallel | [int32](#int32) |  | how many proxies to measure at once; 1 when 0, at most 10. More end sooner, but share the link, so each shows less than it can |
 
 
 

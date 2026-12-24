@@ -3,9 +3,14 @@ package hcore
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -15,6 +20,7 @@ import (
 	"github.com/sagernet/sing-box/adapter/outbound"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
+	M "github.com/sagernet/sing/common/metadata"
 	"github.com/stretchr/testify/require"
 )
 
@@ -237,7 +243,7 @@ func TestSpeedResultsAreOfTheProxyNotItsName(t *testing.T) {
 	require.FileExists(t, filepath.Join(sWorkingPath, "data", "speed_tests.json"))
 }
 
-// Only speedTestParallel tests are testing at once; the others are queued until their turn, so
+// Only testsAtOnce tests are testing at once; the others are queued until their turn, so
 // the app can tell the one measured now from the ones waiting (hiddify-app #2544).
 func TestSpeedTestsAreQueuedUntilTheyRun(t *testing.T) {
 	saved := sWorkingPath
@@ -284,18 +290,18 @@ func TestSpeedTestsAreQueuedUntilTheyRun(t *testing.T) {
 	finish := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
-		runSpeedTests(context.Background(), upload, queued, func(ctx context.Context, _ adapter.Outbound) (int64, error) {
+		runSpeedTests(context.Background(), upload, 1, queued, func(ctx context.Context, _ adapter.Outbound) (int64, error) {
 			running <- struct{}{}
 			<-finish
 			return 1000, nil
 		})
 		close(done)
 	}()
-	for range speedTestParallel {
+	for range testsAtOnce {
 		<-running
 	}
-	if testing, waiting := count(); testing != speedTestParallel || waiting != len(keys)-speedTestParallel {
-		t.Fatalf("while %d run: testing %d, queued %d", speedTestParallel, testing, waiting)
+	if testing, waiting := count(); testing != testsAtOnce || waiting != len(keys)-testsAtOnce {
+		t.Fatalf("while %d run: testing %d, queued %d", testsAtOnce, testing, waiting)
 	}
 	close(finish)
 	<-done
@@ -337,7 +343,7 @@ func TestSpeedTestsQueuedWhenTheCoreStopsEnd(t *testing.T) {
 	running := make(chan struct{}, len(keys))
 	done := make(chan struct{})
 	go func() {
-		runSpeedTests(ctx, download, queued, func(ctx context.Context, _ adapter.Outbound) (int64, error) {
+		runSpeedTests(ctx, download, 1, queued, func(ctx context.Context, _ adapter.Outbound) (int64, error) {
 			started.Add(1)
 			running <- struct{}{}
 			<-ctx.Done()
@@ -345,17 +351,208 @@ func TestSpeedTestsQueuedWhenTheCoreStopsEnd(t *testing.T) {
 		})
 		close(done)
 	}()
-	for range speedTestParallel {
+	for range testsAtOnce {
 		<-running
 	}
 	cancel()
 	<-done
-	if n := started.Load(); n != speedTestParallel {
-		t.Fatalf("%d tests started after the stop", n-speedTestParallel)
+	if n := started.Load(); n != testsAtOnce {
+		t.Fatalf("%d tests started after the stop", n-testsAtOnce)
 	}
 	for _, key := range keys {
 		if speed, testing, isQueued, _ := speedInfo(download, key); testing || isQueued || speed != 0 {
 			t.Fatalf("%s: speed %d, testing %v, queued %v", key, speed, testing, isQueued)
 		}
 	}
+}
+
+// serverProxy reaches one test server, whatever it is asked for.
+type serverProxy struct {
+	fakeProxy
+	address string
+	dials   atomic.Int32
+}
+
+func (p *serverProxy) DialContext(ctx context.Context, _ string, _ M.Socksaddr) (net.Conn, error) {
+	p.dials.Add(1)
+	return (&net.Dialer{}).DialContext(ctx, "tcp", p.address)
+}
+
+func speedServer(t *testing.T, transfer func(moved func())) *httptest.Server {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		size, _ := strconv.Atoi(r.URL.Query().Get("bytes"))
+		switch {
+		case r.Method == http.MethodPost:
+			transfer(func() { _, _ = io.Copy(io.Discard, r.Body) })
+		case size > 0:
+			transfer(func() { _, _ = w.Write(make([]byte, size)) })
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func serverClient(t *testing.T, server *httptest.Server) (*http.Client, *serverProxy) {
+	proxy := &serverProxy{fakeProxy: fakeProxy{outbound.NewAdapter(C.TypeVLESS, "p", nil, nil)}, address: server.Listener.Addr().String()}
+	client := speedTestClient(proxy)
+	tlsConfig := client.Transport.(*http.Transport).TLSClientConfig
+	tlsConfig.RootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+	tlsConfig.ServerName = "example.com"
+	t.Cleanup(client.CloseIdleConnections)
+	return client, proxy
+}
+
+// testsAtOnce run at once when the request asks for one at a time.
+const testsAtOnce = 1 + speedTestConnecting
+
+func takeSpeedTurn(t *testing.T) {
+	_, err := speedTestTurn.take(context.Background(), 1)
+	require.NoError(t, err)
+}
+
+// The tests of a list share the device's link: no more move their bytes at once than asked for,
+// downloads and uploads alike, though more run together (hiddify-app #3056).
+func TestSpeedTestsMoveTheirBytesAsManyAsAskedFor(t *testing.T) {
+	for _, parallel := range []int{1, 3} {
+		t.Run(fmt.Sprint(parallel), func(t *testing.T) { testSpeedTestsAtOnce(t, parallel) })
+	}
+}
+
+func testSpeedTestsAtOnce(t *testing.T, parallel int) {
+	var moving, most atomic.Int32
+	server := speedServer(t, func(move func()) {
+		now := moving.Add(1)
+		for seen := most.Load(); now > seen && !most.CompareAndSwap(seen, now); seen = most.Load() {
+		}
+		time.Sleep(50 * time.Millisecond)
+		moving.Add(-1)
+		move()
+	})
+	var clients []*http.Client
+	var queued []queuedSpeedTest
+	index := make(map[adapter.Outbound]int)
+	for i := range 6 {
+		client, proxy := serverClient(t, server)
+		clients = append(clients, client)
+		index[proxy] = i
+		queued = append(queued, queuedSpeedTest{out: proxy, key: fmt.Sprint("turn", i)})
+	}
+	var failed atomic.Int32
+	measure := func(ctx context.Context, out adapter.Outbound) (int64, error) {
+		i := index[out]
+		speed, err := measureSpeedWith(ctx, direction(i%2), clients[i], 256<<10, parallel)
+		if err != nil || speed <= 0 {
+			t.Log(i, speed, err)
+			failed.Add(1)
+		}
+		return speed, err
+	}
+	runSpeedTests(context.Background(), download, parallel, queued, measure)
+	require.Zero(t, failed.Load())
+	require.Equal(t, int32(parallel), most.Load(), "transfers at once")
+	for out := range index {
+		require.Equal(t, int32(1), out.(*serverProxy).dials.Load(), "the transfer uses the connection already made")
+	}
+}
+
+// A proxy that does not answer holds no turn: the others are measured meanwhile. A stop ends the
+// one waiting for its turn.
+func TestSpeedTestTurnIsOnlyForTheTransfer(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer silent.Close()
+	server := speedServer(t, func(move func()) { move() })
+
+	dead, deadProxy := serverClient(t, server)
+	deadProxy.address = silent.Addr().String()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ended := make(chan error, 1)
+	go func() {
+		_, err := measureSpeedWith(ctx, download, dead, 1<<10, 1)
+		ended <- err
+	}()
+	require.Eventually(t, func() bool { return deadProxy.dials.Load() == 1 }, time.Second, time.Millisecond)
+	client, _ := serverClient(t, server)
+	alive, done := context.WithTimeout(context.Background(), 5*time.Second)
+	defer done()
+	_, err = measureSpeedWith(alive, download, client, 256<<10, 1)
+	require.NoError(t, err)
+	cancel()
+	require.Error(t, <-ended)
+
+	takeSpeedTurn(t)
+	defer speedTestTurn.give(1)
+	waiting, stop := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer stop()
+	client, _ = serverClient(t, server)
+	_, err = measureSpeedWith(waiting, download, client, 1<<10, 1)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+// The server closed the connection while it waited for its turn: the test makes another, and does
+// not count the proxy as failed.
+func TestSpeedTestConnectsAgainAfterItsWait(t *testing.T) {
+	for _, d := range []direction{download, upload} {
+		server := speedServer(t, func(move func()) { move() })
+		client, proxy := serverClient(t, server)
+		takeSpeedTurn(t)
+		ended := make(chan error, 1)
+		go func() {
+			_, err := measureSpeedWith(context.Background(), d, client, 256<<10, 1)
+			ended <- err
+		}()
+		time.Sleep(200 * time.Millisecond)
+		server.CloseClientConnections()
+		speedTestTurn.give(1)
+		require.NoError(t, <-ended, d.String())
+		require.Equal(t, int32(2), proxy.dials.Load(), d.String())
+	}
+}
+
+// A test that wants to be alone waits for the ones running, and none starts beside it; one that
+// gives up holds up nobody.
+func TestSpeedTestTurnsRespectTheSmallestLimit(t *testing.T) {
+	var turns speedTestTurns
+	take := func(ctx context.Context, limit int) <-chan error {
+		done := make(chan error, 1)
+		before := func() int { turns.Lock(); defer turns.Unlock(); return len(turns.held) + len(turns.waiting) }
+		count := before()
+		go func() { _, err := turns.take(ctx, limit); done <- err }()
+		require.Eventually(t, func() bool { return before() == count+1 }, time.Second, time.Millisecond)
+		return done
+	}
+	waits := func(done <-chan error) {
+		t.Helper()
+		select {
+		case <-done:
+			t.Fatal("it did not wait")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	require.NoError(t, <-take(context.Background(), 3))
+	require.NoError(t, <-take(context.Background(), 3))
+	alone := take(context.Background(), 1)
+	third := take(context.Background(), 3)
+	waits(alone)
+	waits(third)
+	turns.give(3)
+	waits(alone)
+	turns.give(3)
+	require.NoError(t, <-alone)
+	waits(third)
+	turns.give(1)
+	require.NoError(t, <-third)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	gone := take(ctx, 1)
+	behind := take(context.Background(), 3)
+	waits(behind)
+	cancel()
+	require.ErrorIs(t, <-gone, context.Canceled)
+	require.NoError(t, <-behind)
+	turns.give(3)
+	turns.give(3)
+	require.Empty(t, turns.held)
+	require.Empty(t, turns.waiting)
 }

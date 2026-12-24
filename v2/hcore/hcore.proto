@@ -355,6 +355,7 @@ message UrlTestRequest {
 message SpeedTestRequest {
   string tag = 1; // a proxy, or a group: each of its proxies; none: the proxy the selection uses
   int64 size = 2; // bytes to move through each; 1 MB when 0, at most 50 MB
+  int32 parallel = 3; // how many proxies to measure at once; 1 when 0, at most 10. More end sooner, but share the link, so each shows less than it can
 }
 
 message GenerateWarpConfigRequest {

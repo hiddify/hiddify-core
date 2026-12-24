@@ -53,16 +53,28 @@ const (
 	speedTestHost    = "speed.cloudflare.com"
 	speedTestDefault = 1 << 20
 	speedTestMax     = 50 << 20
-	// speedTestParallel proxies are tested at once
-	speedTestParallel = 3
-	// a proxy may take speedTestTimeout, and a second more for each speedTestSlowest bytes
+	// speedTestMaxParallel proxies at most move their bytes at once (SpeedTestRequest.parallel)
+	speedTestMaxParallel = 10
+	// speedTestConnecting more connect meanwhile, or wait for their turn
+	speedTestConnecting = 2
+	// a proxy may take speedTestTimeout to connect, and as long again to move the bytes, with a
+	// second more for each speedTestSlowest of them
 	speedTestTimeout = 30 * time.Second
 	speedTestSlowest = 256 << 10
+	// a connection that waited longer for its turn is made again: a server or a proxy may have
+	// dropped it meanwhile
+	speedTestIdle = 10 * time.Second
 )
 
-// speedTestSlots are the tests that run at once, of every batch together: a download and an
-// upload asked for together share them, as they share this device's link.
-var speedTestSlots = make(chan struct{}, speedTestParallel)
+// speedTestSlots are held by the tests that run at once, of every batch together, downloads and
+// uploads: those that move their bytes, and speedTestConnecting more.
+var speedTestSlots speedTestTurns
+
+// speedTestTurn is held by the tests that move their bytes now, of every batch and direction: one,
+// unless the request asks for more. Two at once share this device's link, and each measures only
+// its part of it, so the test of the whole list showed less than a test of one proxy (hiddify-app
+// #3056).
+var speedTestTurn speedTestTurns
 
 // proxyTests keeps the tests of one proxy to one at a time: its download and upload at once would
 // share its link, and each measure less than it can.
@@ -380,6 +392,7 @@ func (h *HiddifyInstance) SpeedTest(d direction, in *SpeedTestRequest) (*hcommon
 		size = speedTestDefault
 	}
 	size = min(size, speedTestMax)
+	parallel := min(max(int(in.Parallel), 1), speedTestMaxParallel)
 
 	targets := speedTestTargets(outbound, box.Outbound().Outbound, proxyRests, func(group string) string {
 		return resolveActiveOutbound(box, group, h.UrlTestHistory())
@@ -397,8 +410,8 @@ func (h *HiddifyInstance) SpeedTest(d direction, in *SpeedTestRequest) (*hcommon
 	}
 	speedTests.Unlock()
 
-	go runSpeedTests(ctx, d, queued, func(ctx context.Context, out adapter.Outbound) (int64, error) {
-		return measureSpeed(ctx, d, out, size)
+	go runSpeedTests(ctx, d, parallel, queued, func(ctx context.Context, out adapter.Outbound) (int64, error) {
+		return measureSpeed(ctx, d, out, size, parallel)
 	})
 	return &hcommon.Response{Code: hcommon.ResponseCode_OK}, nil
 }
@@ -409,16 +422,16 @@ type queuedSpeedTest struct {
 	key string
 }
 
-// runSpeedTests measures the queued tests in direction d, as many at once as speedTestSlots
-// allow, and returns once all ended. A test stays queued until it has a slot and its proxy's turn;
-// only then is it testing. When ctx ends, the tests still waiting end with no result.
-func runSpeedTests(ctx context.Context, d direction, queued []queuedSpeedTest, measure func(context.Context, adapter.Outbound) (int64, error)) {
+// runSpeedTests measures the queued tests in direction d, parallel of them at once and
+// speedTestConnecting more that connect, and returns once all ended. A test stays queued until it
+// has a slot and its proxy's turn; only then is it testing. When ctx ends, the tests still waiting
+// end with no result.
+func runSpeedTests(ctx context.Context, d direction, parallel int, queued []queuedSpeedTest, measure func(context.Context, adapter.Outbound) (int64, error)) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	slots := parallel + speedTestConnecting
 	for i, test := range queued {
-		select {
-		case speedTestSlots <- struct{}{}:
-		case <-ctx.Done():
+		if _, err := speedTestSlots.take(ctx, slots); err != nil {
 			// the core stopped: the tests still waiting will not run
 			speedTests.Lock()
 			for _, left := range queued[i:] {
@@ -429,7 +442,7 @@ func runSpeedTests(ctx context.Context, d direction, queued []queuedSpeedTest, m
 		}
 		wg.Add(1)
 		go func(out adapter.Outbound, key string) {
-			defer func() { <-speedTestSlots; wg.Done() }()
+			defer func() { speedTestSlots.give(slots); wg.Done() }()
 			release := lockProxyTest(key)
 			defer release()
 			speedTests.Lock()
@@ -558,23 +571,79 @@ func downloadRate(body io.Reader, size int64, first time.Time, now func() time.T
 	return int64(float64(counted) / elapsed.Seconds()), nil
 }
 
-// measureSpeed moves size bytes through out in direction d and returns bytes a second. An upload
-// is timed from the request's headers to the server's answer, which comes once it has them all; a
-// download by downloadRate, past its slow start.
-func measureSpeed(ctx context.Context, d direction, out adapter.Outbound, size int64) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, speedTestTimeout+time.Duration(size/speedTestSlowest)*time.Second)
-	defer cancel()
-	client := &http.Client{
+// speedTestClient reaches the speed test server through out, over a connection it keeps between
+// requests.
+func speedTestClient(out adapter.Outbound) *http.Client {
+	return &http.Client{
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 				return out.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddr(speedTestHost+":443"))
 			},
 			TLSClientConfig:    &tls.Config{ServerName: speedTestHost},
-			DisableKeepAlives:  true,
+			IdleConnTimeout:    speedTestIdle,
 			DisableCompression: true,
 		},
 	}
+}
+
+// measureSpeed moves size bytes through out in direction d and returns bytes a second. parallel is
+// how many tests may move their bytes at once, this one among them.
+func measureSpeed(ctx context.Context, d direction, out adapter.Outbound, size int64, parallel int) (int64, error) {
+	client := speedTestClient(out)
 	defer client.CloseIdleConnections()
+	return measureSpeedWith(ctx, d, client, size, parallel)
+}
+
+// measureSpeedWith connects, beside the other tests, so a proxy that does not answer holds none of
+// them up; then waits for speedTestTurn and moves the bytes, with
+// parallel-1 others at most. The wait counts in no timeout.
+// The server may have closed the connection during the wait, and an upload is not sent again on
+// another (a download is, net/http does it): after a wait the empty download, which is, goes first.
+func measureSpeedWith(ctx context.Context, d direction, client *http.Client, size int64, parallel int) (int64, error) {
+	if err := connectSpeedTest(ctx, client); err != nil {
+		return 0, err
+	}
+	waited, err := speedTestTurn.take(ctx, parallel)
+	if err != nil {
+		return 0, err
+	}
+	defer speedTestTurn.give(parallel)
+	if waited {
+		if err := connectSpeedTest(ctx, client); err != nil {
+			return 0, err
+		}
+	}
+	return transferSpeed(ctx, d, client, size)
+}
+
+// connectSpeedTest leaves client with a connection to the speed test server, ready for the
+// transfer: it asks for a download of no bytes.
+func connectSpeedTest(ctx context.Context, client *http.Client) error {
+	ctx, cancel := context.WithTimeout(ctx, speedTestTimeout)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+speedTestHost+"/__down?bytes=0", nil)
+	if err != nil {
+		return err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("speed test answered %s", response.Status)
+	}
+	// read to its end, or the connection is not kept
+	_, err = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
+	return err
+}
+
+// transferSpeed moves size bytes in direction d and returns bytes a second. An upload is timed
+// from the request's headers to the server's answer, which comes once it has them all; a download
+// by downloadRate, past its slow start.
+func transferSpeed(ctx context.Context, d direction, client *http.Client, size int64) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, speedTestTimeout+time.Duration(size/speedTestSlowest)*time.Second)
+	defer cancel()
 	var start, end time.Time
 	trace := &httptrace.ClientTrace{
 		WroteHeaders:         func() { start = time.Now() },
