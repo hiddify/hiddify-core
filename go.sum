@@ -391,6 +391,8 @@ github.com/hectane/go-acl v0.0.0-20230122075934-ca0b05cb1adb h1:PGufWXXDq9yaev6x
 github.com/hectane/go-acl v0.0.0-20230122075934-ca0b05cb1adb/go.mod h1:QiyDdbZLaJ/mZP4Zwc9g2QsfaEA4o7XvvgZegSci5/E=
 github.com/hiddify/GooseRelayVPN v0.0.0-20260429125124-0e68c2a3ae4c h1:9Zc0hJ14G+SNJvGxtaSCSsvGB/RdLltrgjgR//9zgTQ=
 github.com/hiddify/GooseRelayVPN v0.0.0-20260429125124-0e68c2a3ae4c/go.mod h1:LI/1qA7FDU3MumegfyFOHGZCXcOw6rjIk7NPXga3/pQ=
+github.com/hiddify/dynbuf v0.1.0 h1:mshWMt2XNq/jd5eeibDk/Gm6FxKGst0AB577Gh+n8fI=
+github.com/hiddify/dynbuf v0.1.0/go.mod h1:GkKX3RGwmzBkuk4JlpgkpJUu/L8WV/A7ovRxLLX1qEg=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261222001200-e8d22aefae0f h1:Jln/JE1FeC/nfim0+vJ8OenfUfmBFhlVrsrjHqpdUGU=
 github.com/hiddify/psiphon-tunnel-core v0.0.0-20261222001200-e8d22aefae0f/go.mod h1:gMD7bl8+uxnzCt1h995/7Wfj1edb4EiiTNNvEROZTxg=
 github.com/hiddify/vaydns v0.0.0-20260401180616-890dc987a6a9 h1:KXnaABX8hHmkcL0jbL769hEIGI5+z/DajCrlO+Bkzcc=

@@ -81,6 +81,17 @@ Fixed
   follows its speed and the free memory.
 - Four downloads that an app did not read no longer stop all other connections over the
   HTTP transport and HTTP/2 proxies.
+- gRPC takes much less memory and is faster: ten uploads held 90 MB, now 26, which could end the
+  VPN on iOS.
+- Uploads through XHTTP `packet-up` take only the memory that makes them faster, and share it with
+  the downloads. With the limits of iOS, fifty at once took 104 MB and kept breaking; now they
+  take 38 and are faster.
+- iOS and routers: a download no longer fills a slow line with more than it can carry, and an app
+  that stops reading no longer keeps the memory of the others.
+- iOS and routers: paused videos no longer stop the downloads that go on through Hysteria2, TUIC,
+  smux (on every device) or WireGuard, and these stay within the memory. With 15 paused, ten
+  Hysteria2 downloads went from about 10 to 470 Mbit/s. On other Linux devices and Android,
+  WireGuard also needs less memory.
 - iOS: when memory runs out, the connections whose app takes nothing are closed first,
   not every connection.
 - iOS: a new download is no longer slow (16 Mbit/s instead of about 140) while two others
