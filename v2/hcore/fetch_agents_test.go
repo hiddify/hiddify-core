@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -98,4 +99,28 @@ func TestFetchUrlAsksOnceWithoutOtherClients(t *testing.T) {
 	_, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{Url: server.URL + "/sub", UserAgent: "Hiddify"})
 	require.NoError(t, err)
 	require.Equal(t, 1, asked)
+}
+
+// One client the panel never answers does not hold back a subscription that is there already, and the
+// answers to the others still count.
+func TestFetchUrlDoesNotWaitForASilentAgent(t *testing.T) {
+	const link = "trojan://p@203.0.113.%d:443?type=tcp#s\n"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.UserAgent() {
+		case "Hiddify":
+			fmt.Fprintf(w, link, 1)
+		case "Happ/1":
+			fmt.Fprintf(w, link+link, 1, 2)
+		default:
+			<-r.Context().Done()
+		}
+	}))
+	defer server.Close()
+	started := time.Now()
+	response, err := (&CoreService{}).FetchUrl(context.Background(), &FetchUrlRequest{
+		Url: server.URL + "/sub", UserAgent: "Hiddify", OtherUserAgents: []string{"Happ/1", "mihomo/1"},
+	})
+	require.NoError(t, err)
+	require.Less(t, time.Since(started), 5*time.Second)
+	require.Equal(t, 2, strings.Count(string(response.Body), "trojan://"))
 }

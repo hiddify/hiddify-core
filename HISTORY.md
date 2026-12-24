@@ -31,6 +31,22 @@ Fixed
   diagnostics.
 - The fixes of the projects the core builds on, up to December 2026: the list is in
   hiddify-sing-box/docs/hiddify/bugfix/v5.en.md.
+- `remote-dns-only` with an extra security hop given by name, behind a WireGuard or OpenVPN proxy, connects:
+  the hop waited for itself. Its own name is asked of the user's DNS server through the profile alone.
+- A change of the DNS servers while connected takes effect at once: names looked up before kept the answers
+  of the old server for up to a day, also after `remote-dns-only` was turned on.
+- iOS and routers: with little memory, a download was closed after a short network outage, and downloads
+  that nobody read could stop all others for good. A paused download through smux is closed only
+  when it holds up another one.
+- A connection to your own MASQUE server is no longer dropped when that server can not reach public DNS.
+- macOS: uploads through XHTTP `packet-up` are no longer held at posts of 64 KB.
+- A subscription with few proxies is there at once again when the panel does not answer one of the
+  user agents: it was held for 10 seconds.
+- Onion sites open through a Tor proxy: a SOCKS or HTTP proxy may take two minutes to reach a site, not 15 seconds.
+- Over QUIC, an allowed site is no longer refused after a blocked one on the same address, and a download
+  that was cut is an error for the app, not an end.
+- gRPC with a browser fingerprint dials again when the server, or a firewall, went silent after TLS.
+- Calls are joined again after half a minute or more without a network.
 - An OpenVPN server that allows one session per account no longer refuses the right password after a hot
   reload or a quick reconnect: the client says goodbye (`explicit_exit_notify`), and a login refused
   while the server may still have the old session is tried again (hiddify-app #3060).

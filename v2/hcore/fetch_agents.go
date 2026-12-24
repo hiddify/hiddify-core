@@ -16,6 +16,9 @@ const (
 	enoughProxies = 3
 	// for all the other clients together, asked at once: the first answer is there already
 	otherAgentsTimeout = 10 * time.Second
+	// when the first answer has proxies the others only may be better: they get as long as it took,
+	// twice, and no less than this. One the panel never answers held a good subscription for 10 s.
+	otherAgentsGrace = 2 * time.Second
 	otherAgentsMax     = 5
 )
 
@@ -24,8 +27,8 @@ const (
 
 // fetchAsOtherAgents returns the answer with the most usable proxies among first, the answer to the
 // request's own user agent, and those to agents. The others are asked only when first has few
-// proxies or none; on a tie first stays. fetch downloads the subscription as the agent given.
-func fetchAsOtherAgents(ctx context.Context, first *FetchUrlResponse, agents []string, fetch func(ctx context.Context, agent string) (*FetchUrlResponse, error)) *FetchUrlResponse {
+// proxies or none; on a tie first stays. took is how long first took. fetch downloads the subscription as the agent given.
+func fetchAsOtherAgents(ctx context.Context, first *FetchUrlResponse, took time.Duration, agents []string, fetch func(ctx context.Context, agent string) (*FetchUrlResponse, error)) *FetchUrlResponse {
 	if len(agents) == 0 || !mayDifferByAgent(first) {
 		return first
 	}
@@ -40,7 +43,11 @@ func fetchAsOtherAgents(ctx context.Context, first *FetchUrlResponse, agents []s
 	}
 
 	answers := make([]*FetchUrlResponse, min(len(agents), otherAgentsMax))
-	fetchCtx, cancel := context.WithTimeout(ctx, otherAgentsTimeout)
+	timeout := otherAgentsTimeout
+	if most > 0 {
+		timeout = min(timeout, max(otherAgentsGrace, 2*took))
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var wait sync.WaitGroup
 	for i := range answers {
