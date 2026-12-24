@@ -56,11 +56,12 @@ func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*Fetc
 	}
 	encrypted := target != req.Url
 	connection := connectionRoute{proxy: req.Proxy, vpn: req.Vpn}
+	started := time.Now()
 	response, err := runFetchWays(ctx, request, encrypted, req.GithubProxy, connection, true, fetchURLWith)
 	if err != nil || isGithubURL(request.URL) { // GitHub gives every client the same file
 		return response, err
 	}
-	return fetchAsOtherAgents(ctx, response, req.OtherUserAgents, func(ctx context.Context, agent string) (*FetchUrlResponse, error) {
+	return fetchAsOtherAgents(ctx, response, time.Since(started), req.OtherUserAgents, func(ctx context.Context, agent string) (*FetchUrlResponse, error) {
 		request, err := newFetchURLRequest(ctx, target, agent, req.Headers)
 		if err != nil {
 			return nil, err
