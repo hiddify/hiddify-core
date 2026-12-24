@@ -166,6 +166,8 @@ type PlatformUser struct {
 
 type ShellSession interface {
 	MasterFD() int32
+	// StderrFD is a borrowed descriptor, or -1 for a PTY session.
+	StderrFD() int32
 	Resize(rows int32, cols int32) error
 	Signal(signal int32) error
 	WaitExit() (int32, error)
