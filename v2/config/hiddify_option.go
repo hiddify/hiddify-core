@@ -128,6 +128,12 @@ type HiddifyOptions struct {
 type DNSOptions struct {
 	RemoteDnsAddress        string                `json:"remote-dns-address,omitempty" overridable:"true"`
 	RemoteDnsDomainStrategy option.DomainStrategy `json:"remote-dns-domain-strategy,omitempty" overridable:"true"`
+	// RemoteDnsOnly asks only the server at RemoteDnsAddress for the names of what goes through the
+	// proxy: the remote DNS group has no fallback, so while that server does not answer, names do
+	// not resolve. Its own name, when it has one, is still looked up at dns-remote-fallback, through
+	// the proxy. The direct DNS keeps its fallbacks: it finds the proxies' own servers. Not
+	// overridable: a subscription cannot switch it on or off.
+	RemoteDnsOnly           bool                  `json:"remote-dns-only,omitempty"`
 	DirectDnsAddress        string                `json:"direct-dns-address,omitempty" overridable:"true"`
 	DirectDnsDomainStrategy option.DomainStrategy `json:"direct-dns-domain-strategy,omitempty" overridable:"true"`
 	IndependentDNSCache     bool                  `json:"independent-dns-cache,omitempty"`

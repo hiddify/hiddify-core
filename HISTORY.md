@@ -5,6 +5,11 @@ Changelog
 (unreleased)
 ------------
 
+Added
+~~~~~
+- `remote-dns-only` (off by default): only the user's remote DNS server answers the names of what goes
+  through the proxy, with no fallback server (hiddify-app #3058).
+
 Changed
 ~~~~~~~
 - The core library is smaller with the same features: 102 MB instead of 135 MB on Android

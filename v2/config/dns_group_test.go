@@ -205,3 +205,42 @@ func TestBuildConfigRemoteDNSNameResolvedThroughProxy(t *testing.T) {
 		}
 	}
 }
+
+// With remote-dns-only the user's remote DNS server is the only one asked: no other transport of its
+// host and no public resolver, which took over from a NextDNS DoH server after one failure and kept
+// answering (hiddify-app#3058). The direct group keeps its fallbacks.
+func TestBuildConfigRemoteDNSOnly(t *testing.T) {
+	for _, chain := range []string{ChainStatusOff, ChainStatusExtraSecurity} {
+		for _, remote := range []string{"https://dns.example.com/abc123", "tcp://9.9.9.9", "local"} {
+			opts := DefaultHiddifyOptions()
+			opts.RemoteDnsAddress = remote
+			opts.RemoteDnsOnly = true
+			opts.ChainStatus = chain
+			opts.ExtraSecurity.Mode = ChainModePsiphon
+			options, err := BuildConfig(libbox.BaseContext(nil), opts, &ReadOptions{Content: chainTestProfile})
+			if err != nil {
+				t.Fatalf("%s %s: BuildConfig: %v", chain, remote, err)
+			}
+			if err := libbox.CheckConfigOptions(options); err != nil {
+				t.Fatalf("%s %s: sing-box rejected the config: %v", chain, remote, err)
+			}
+			var direct []string
+			for _, server := range options.DNS.Servers {
+				switch server.Tag {
+				case DNSMultiRemoteTag:
+					if got := server.Options.(*option.GroupDNSServerOptions).Servers; !slices.Equal(got, []string{DNSRemoteTag}) {
+						t.Fatalf("%s %s: remote group %v, want only %s", chain, remote, got, DNSRemoteTag)
+					}
+				case DNSMultiDirectTag:
+					direct = server.Options.(*option.GroupDNSServerOptions).Servers
+				}
+			}
+			if len(direct) < 2 {
+				t.Fatalf("%s %s: direct group %v lost its fallbacks", chain, remote, direct)
+			}
+			if options.DNS.Final != DNSMultiRemoteTag {
+				t.Fatalf("%s %s: DNS final %q", chain, remote, options.DNS.Final)
+			}
+		}
+	}
+}

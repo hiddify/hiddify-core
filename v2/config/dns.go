@@ -182,7 +182,16 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// RethinkDNS, given by name, is looked up the way it goes: through the profile, by Google's DoH
 	// at its address.
 	viaProfileResolver := DNSRemoteViaProfileTag + "-google"
-	for _, fallback := range remoteViaProfileServers {
+	viaProfileServers := remoteViaProfileServers
+	if opt.RemoteDnsOnly {
+		// The user wants no answer from any other server: not from another transport of theirs
+		// either, which may be another service (NextDNS over TLS at the DoH host has no profile id,
+		// hiddify-app#3058). The group stays, with the one server: the rules name it.
+		remoteGroup.Options.(*option.GroupDNSServerOptions).Servers = []string{DNSRemoteTag}
+		remoteMembers = nil
+		viaProfileServers = nil
+	}
+	for _, fallback := range viaProfileServers {
 		server, err := getDNSServerOptions(DNSRemoteViaProfileTag+"-"+fallback.name, fallback.address, viaProfileResolver, OutboundSelectTag)
 		if err != nil {
 			return err
