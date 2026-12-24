@@ -20,6 +20,11 @@ Changed
 
 Fixed
 ~~~~~
+- An OpenVPN server that allows one session per account no longer refuses the right password after a hot
+  reload or a quick reconnect: the client says goodbye (`explicit_exit_notify`), and a login refused
+  while the server may still have the old session is tried again (hiddify-app #3060).
+- A working OpenVPN or WireGuard tunnel no longer shows as unavailable when the network blocks the direct
+  DNS: the test host is looked up through the proxy at the same time (hiddify-app #3060).
 - The speed test of the whole list shows the speeds a test of one server shows. Three servers were
   measured at once and shared the device's link; now they connect together and are measured one
   after the other. `SpeedTestRequest.parallel` asks for more at once (hiddify-app #3056).

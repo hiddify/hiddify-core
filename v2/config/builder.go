@@ -64,6 +64,8 @@ const (
 	// all DNS rules and the DNS final use these
 	DNSMultiDirectTag = "dns-direct-group"
 	DNSMultiRemoteTag = "dns-remote-group"
+	// the hosts of the URL tests: the direct and the remote servers asked at once (see setDns)
+	DNSTestTag = "dns-test-group"
 	// DoH on 443 through the profile alone (past the extra security hop): the remote group's last resort
 	DNSRemoteViaProfileTag = "dns-remote-via-profile"
 
@@ -300,6 +302,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	warpBehindDetour(outbounds, endpoints)
 	noiseForFixedWarpServer(endpoints)
 	checkWarpMasqueData(endpoints)
+	openVPNExitNotify(endpoints)
 	// before the engine choice: a spoof needs Go's or uTLS's TLS
 	patchOutboundsTLSSpoof(outbounds, *opt)
 	systemEngine := ""

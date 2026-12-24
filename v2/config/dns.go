@@ -209,6 +209,21 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	if err != nil {
 		return err
 	}
+	// A test of a proxy that is an IP tunnel (OpenVPN, WireGuard, ...) looks the test host up here,
+	// not at the proxy's exit. By the direct servers alone, a network that blocks them failed the
+	// test of a tunnel that worked (hiddify-app#3060). All are asked at once, as a test has only
+	// seconds: the direct ones, which need no proxy, and the remote ones, through the main proxy and
+	// through the profile alone, past an extra security hop that is not up.
+	directTags := directGroup.Options.(*option.GroupDNSServerOptions).Servers
+	testGroup := option.DNSServerOptions{
+		Tag:  DNSTestTag,
+		Type: C.DNSTypeGroup,
+		Options: &option.GroupDNSServerOptions{
+			Servers:      append(slices.Clone(directTags), DNSRemoteTag, viaProfileResolver),
+			Mode:         C.DNSGroupModeParallel,
+			IgnoreRanges: dnsGroupIgnoreRanges,
+		},
+	}
 	// block_dns, err := getDNSServerOptions(DNSBlockTag, "rcode://name_error", "", "")
 	// if err != nil {
 	// 	return err
@@ -242,6 +257,7 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 				*remote_no_warp_dns,
 				*remoteGroup,
 				*directGroup,
+				testGroup,
 				// *multi_dns_direct,
 				// *multi_dns_remote,
 				// *block_dns,
@@ -405,7 +421,7 @@ func addForceDirect(options *option.Options, hopt *HiddifyOptions) ([]option.Def
 				DNSRuleAction: option.DNSRuleAction{
 					Action: C.RuleActionTypeRoute,
 					RouteOptions: option.DNSRouteActionOptions{
-						Server: DNSMultiDirectTag,
+						Server: DNSTestTag,
 						AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
 							Strategy:       dnsStrategy(hopt.DirectDnsDomainStrategy, hopt.IPv6Mode),
 							RewriteTTL:     &DEFAULT_DNS_TTL,
