@@ -2,7 +2,9 @@ package hcore
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -520,4 +523,113 @@ func TestMetaAIBrowserCheckThatStays(t *testing.T) {
 	verdict := checkMetaAI(context.Background(), client)
 	require.Equal(t, ServiceStatus_SERVICE_STATUS_UNKNOWN, verdict.status)
 	require.Equal(t, "FI", verdict.region)
+}
+
+// telegramAnswer is a Telegram server's resPQ to hello, a req_pq_multi.
+func telegramAnswer(hello []byte) string {
+	answer := binary.LittleEndian.AppendUint64(nil, 0)
+	answer = binary.LittleEndian.AppendUint64(answer, 1)
+	answer = binary.LittleEndian.AppendUint32(answer, 80)
+	answer = binary.LittleEndian.AppendUint32(answer, telegramResPQ)
+	answer = append(answer, hello[24:]...)
+	return string(append(answer, make([]byte, 60)...))
+}
+
+func TestTelegramVerdict(t *testing.T) {
+	nonce := telegramNonce{1, 2, 3}
+	resPQ := telegramAnswer(telegramHello(nonce, time.Now()))
+	site := `<html><title>Telegram Messenger</title>`
+	reset := errors.New("reset")
+	for _, tc := range []struct {
+		name      string
+		server    *servicePage
+		serverErr error
+		site      *servicePage
+		siteErr   error
+		status    ServiceStatus
+		detail    string
+	}{
+		{"both", page(200, resPQ), nil, page(200, site), nil, ServiceStatus_SERVICE_STATUS_AVAILABLE, ""},
+		{"server only", page(200, resPQ), nil, nil, reset, ServiceStatus_SERVICE_STATUS_PARTIAL, "the apps connect"},
+		{"another page for the site", page(200, resPQ), nil, page(200, "<title>Sign in</title>"), nil, ServiceStatus_SERVICE_STATUS_PARTIAL, "the apps connect"},
+		{"site only", nil, reset, page(200, site), nil, ServiceStatus_SERVICE_STATUS_PARTIAL, "t.me opens"},
+		{"another nonce", page(200, telegramAnswer(telegramHello(telegramNonce{9}, time.Now()))), nil, page(200, site), nil, ServiceStatus_SERVICE_STATUS_PARTIAL, "t.me opens"},
+		{"a filter's page for the server", page(200, "<title>Blocked by the network, call your provider</title>"), nil, nil, reset, ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 200"},
+		{"short answer", page(404, "\x6c\xfe\xff\xff"), nil, nil, reset, ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 404"},
+		{"site refuses", nil, reset, page(403, ""), nil, ServiceStatus_SERVICE_STATUS_BLOCKED, "403"},
+		{"none", nil, reset, nil, reset, ServiceStatus_SERVICE_STATUS_FAILED, "reset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := telegramVerdict(tc.server, tc.serverErr, nonce, tc.site, tc.siteErr, at("DE"))
+			require.Equal(t, tc.status, got.status, got.detail)
+			require.Contains(t, got.detail, tc.detail)
+			if tc.status != ServiceStatus_SERVICE_STATUS_FAILED {
+				require.Equal(t, "DE", got.region)
+			}
+		})
+	}
+}
+
+func TestCheckTelegram(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api":
+			hello, _ := io.ReadAll(r.Body)
+			if r.Method != http.MethodPost || len(hello) != 40 {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			_, _ = w.Write([]byte(telegramAnswer(hello)))
+		case "/t.me":
+			_, _ = w.Write([]byte("<title>Telegram Messenger</title>"))
+		case "/ipquery":
+			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FR"}}`))
+		}
+	})
+	defer func(server, site, ipquery string) { telegramServer, telegramSite, ipqueryURL = server, site, ipquery }(telegramServer, telegramSite, ipqueryURL)
+	telegramServer, telegramSite, ipqueryURL = "https://example.com/api", "https://example.com/t.me", "https://example.com/ipquery"
+	client := &serviceClient{transport: transport}
+	client.jar, _ = newServiceJar()
+
+	verdict := checkTelegram(context.Background(), client)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, verdict.status, verdict.detail)
+	require.Equal(t, "FR", verdict.region)
+	methods := map[string]string{}
+	steps := client.takeSteps()
+	for _, step := range steps {
+		methods[step.Url] = step.Method
+	}
+	require.Equal(t, http.MethodPost, methods[telegramServer])
+	require.Equal(t, http.MethodGet, methods[telegramSite])
+	// the binary answer does not go into the report, whose strings must be UTF-8
+	_, err := proto.Marshal(&ServiceCheckResult{Steps: steps})
+	require.NoError(t, err)
+}
+
+// A site whose packets are dropped takes the whole time of the check; the address, which the other
+// checks of the run use too, is still looked up.
+func TestTelegramSiteThatHangsLeavesTheAddress(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api":
+			hello, _ := io.ReadAll(r.Body)
+			_, _ = w.Write([]byte(telegramAnswer(hello)))
+		case "/t.me":
+			<-r.Context().Done()
+		case "/ipquery":
+			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FR"}}`))
+		}
+	})
+	defer func(server, site, ipquery string) { telegramServer, telegramSite, ipqueryURL = server, site, ipquery }(telegramServer, telegramSite, ipqueryURL)
+	telegramServer, telegramSite, ipqueryURL = "https://example.com/api", "https://example.com/t.me", "https://example.com/ipquery"
+	run := &serviceRun{}
+	client := &serviceClient{transport: transport, run: run}
+	client.jar, _ = newServiceJar()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	verdict := checkTelegram(ctx, client)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_PARTIAL, verdict.status, verdict.detail)
+	require.Equal(t, "FR", verdict.region)
+	require.NotNil(t, run.exit)
 }

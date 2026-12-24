@@ -609,7 +609,7 @@ enum ServiceStatus {
 }
 
 message ServiceCheckResult {
-  string id = 1; // chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, google_search, wikipedia_editing, steam, playstation, ip_type
+  string id = 1; // chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, google_search, wikipedia_editing, steam, playstation, ip_type
   ServiceCategory category = 2;
   ServiceStatus status = 3;
   string region = 4; // the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown
@@ -631,6 +631,7 @@ message ServiceCheckStep {
   string server = 9; // the Server header: cloudflare, a CDN, the service's own
   repeated string found = 10; // the text in the answer the verdict rests on
   string excerpt = 11; // the start of a short text or JSON answer
+  string method = 12; // GET or POST; empty from an older core, which only showed GET
 }
 
 message ServiceCheckReport {

@@ -1901,7 +1901,7 @@ that go by the address&#39;s country (Gemini, Antigravity) take it from here.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| id | [string](#string) |  | chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, google_search, wikipedia_editing, steam, playstation, ip_type |
+| id | [string](#string) |  | chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, google_search, wikipedia_editing, steam, playstation, ip_type |
 | category | [ServiceCategory](#hcore-ServiceCategory) |  |  |
 | status | [ServiceStatus](#hcore-ServiceStatus) |  |  |
 | region | [string](#string) |  | the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown |
@@ -1933,6 +1933,7 @@ One request a service check made through the proxy, and what came back.
 | server | [string](#string) |  | the Server header: cloudflare, a CDN, the service&#39;s own |
 | found | [string](#string) | repeated | the text in the answer the verdict rests on |
 | excerpt | [string](#string) |  | the start of a short text or JSON answer |
+| method | [string](#string) |  | GET or POST; empty from an older core, which only showed GET |
 
 
 

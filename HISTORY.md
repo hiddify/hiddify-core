@@ -170,6 +170,9 @@ New
   start (hiddify-app#3015).
 - The service check asks Discord too: whether its API answers through the proxy
   (voice calls, over UDP, are not checked) (#269).
+- The service check asks Telegram too: whether one of the servers its apps connect to
+  answers through the proxy, and whether t.me opens (voice calls, over UDP, are not
+  checked). `ServiceCheckStep.method` tells a POST from a GET (#275).
 - A wrong device clock is corrected from a time server (`enable-ntp`, on by
   default): after the start, so an unreachable server does not hold it up. The
   correction is remembered for the next start. Shadowsocks 2022 and VMess

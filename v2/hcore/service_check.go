@@ -1,7 +1,10 @@
 package hcore
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -302,7 +305,12 @@ func clip(text string, n int) string {
 
 // get fetches link; follow takes the redirects to their end, else the first answer comes back.
 func (c *serviceClient) get(ctx context.Context, link string, follow bool, headers ...string) (*servicePage, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	return c.fetch(ctx, http.MethodGet, link, nil, follow, headers...)
+}
+
+// fetch sends body to link with method and reads the answer, as a step of the report.
+func (c *serviceClient) fetch(ctx context.Context, method, link string, body io.Reader, follow bool, headers ...string) (*servicePage, error) {
+	request, err := http.NewRequestWithContext(ctx, method, link, body)
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +320,7 @@ func (c *serviceClient) get(ctx context.Context, link string, follow bool, heade
 	for i := 0; i+1 < len(headers); i += 2 {
 		request.Header.Set(headers[i], headers[i+1])
 	}
-	step := &ServiceCheckStep{Url: link}
+	step := &ServiceCheckStep{Url: link, Method: method}
 	c.addStep(step)
 	start := time.Now()
 	client := &http.Client{Transport: c.transport, Jar: c.jar}
@@ -340,26 +348,26 @@ func (c *serviceClient) get(ctx context.Context, link string, follow bool, heade
 		return fail(err)
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, serviceCheckBodyMax))
-	if err != nil && len(body) == 0 {
+	answer, err := io.ReadAll(io.LimitReader(response.Body, serviceCheckBodyMax))
+	if err != nil && len(answer) == 0 {
 		return fail(err)
 	}
 	step.DurationMs = time.Since(start).Milliseconds()
 	step.Code = int32(response.StatusCode)
 	step.Location = response.Header.Get("Location")
-	step.Size = int64(len(body))
+	step.Size = int64(len(answer))
 	step.ContentType = response.Header.Get("Content-Type")
 	step.Server = response.Header.Get("Server")
 	// a short answer meant to be read, not a page
 	if kind := step.ContentType; strings.Contains(kind, "json") || strings.HasPrefix(kind, "text/plain") {
-		step.Excerpt = clip(string(body), 400)
+		step.Excerpt = clip(string(answer), 400)
 	}
 	return &servicePage{
 		code:     response.StatusCode,
 		location: step.Location,
 		final:    response.Request.URL,
 		header:   response.Header,
-		body:     string(body),
+		body:     string(answer),
 		step:     step,
 	}, nil
 }
@@ -521,6 +529,9 @@ var serviceProbes = []serviceProbe{
 	{"discord", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
 		"Asks Discord's API where its apps connect (discord.com/api/v10/gateway), which needs no account and must answer with the gateway's address. Discord publishes no list of countries, so nothing else decides; the country shown is the address's (ipquery.io). Voice and video calls go over UDP, which this does not check.",
 		checkDiscord},
+	{"telegram", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
+		"Sends one of Telegram's servers (149.154.167.50), at the address its apps connect to, the first message of every connection (req_pq_multi), which needs no account and which only a Telegram server answers (resPQ with the number sent), and opens t.me, which leads to telegram.org. Both: available; one of them: partly. The country shown is the address's (ipquery.io). Voice and video calls go over UDP, which this does not check.",
+		checkTelegram},
 	{"google_search", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Searches Google without following its redirect: Google sends an address it takes for a bot to a CAPTCHA (/sorry/) or answers 429.",
 		checkGoogleSearch},
@@ -1110,6 +1121,99 @@ func discordVerdict(page *servicePage, address *ServiceCheckAddress) serviceVerd
 		verdict = available("")
 	default:
 		verdict = unexpected(page)
+	}
+	if address != nil {
+		verdict.region = strings.ToUpper(address.CountryCode)
+	}
+	return verdict
+}
+
+// where Telegram is asked; tests point them elsewhere.
+var (
+	// telegramServer is a production server of Telegram's datacenter 2, which its apps have built in.
+	// They connect to addresses like it, not to telegram.org, so a site that opens does not prove that
+	// they connect. The servers take their messages over plain HTTP too, on the same port: the message
+	// sent here is public, and holds nothing of the user.
+	// https://core.telegram.org/mtproto/transports#http
+	telegramServer = "http://149.154.167.50:443/api"
+	// telegramSite sends the visitor to telegram.org
+	telegramSite = "https://t.me/"
+)
+
+// the message that begins the exchange of keys with a Telegram server, and its answer:
+// https://core.telegram.org/mtproto/auth_key
+const (
+	telegramReqPQ = 0xbe7e8ef1 // req_pq_multi nonce:int128 = ResPQ
+	telegramResPQ = 0x05162463 // resPQ nonce:int128 server_nonce:int128 ...
+)
+
+// telegramNonce is the random number a message carries and its answer returns.
+type telegramNonce [16]byte
+
+// telegramHello is req_pq_multi in an unencrypted message: no key (8 bytes), the message's id, which
+// is the time (8), the length of what follows (4), then the constructor and the nonce.
+func telegramHello(nonce telegramNonce, now time.Time) []byte {
+	message := binary.LittleEndian.AppendUint64(nil, 0)
+	message = binary.LittleEndian.AppendUint64(message, uint64(now.Unix())<<32)
+	message = binary.LittleEndian.AppendUint32(message, uint32(4+len(nonce)))
+	message = binary.LittleEndian.AppendUint32(message, telegramReqPQ)
+	return append(message, nonce[:]...)
+}
+
+// telegramAnswers is whether page is a Telegram server's answer to the message with nonce.
+func telegramAnswers(page *servicePage, nonce telegramNonce) bool {
+	const head = 8 + 8 + 4
+	body := page.body
+	if page.code != http.StatusOK || len(body) < head+4+len(nonce) ||
+		binary.LittleEndian.Uint32([]byte(body[head:head+4])) != telegramResPQ ||
+		body[head+4:head+4+len(nonce)] != string(nonce[:]) {
+		return false
+	}
+	// the answer is binary: its name is what the report shows
+	page.keep("resPQ")
+	return true
+}
+
+// checkTelegram asks a Telegram server, opens Telegram's site and looks up the address at once: each
+// has the whole time of the check. A network that drops the packets of one of them takes all of it,
+// and the address, which the checks of a run share, must not be looked up with no time left.
+func checkTelegram(ctx context.Context, c *serviceClient) serviceVerdict {
+	var nonce telegramNonce
+	_, _ = rand.Read(nonce[:])
+	var (
+		wait    sync.WaitGroup
+		site    *servicePage
+		siteErr error
+		address *ServiceCheckAddress
+	)
+	wait.Go(func() { site, siteErr = c.get(ctx, telegramSite, true) })
+	wait.Go(func() { address, _ = c.exitAddress(ctx) })
+	server, serverErr := c.fetch(ctx, http.MethodPost, telegramServer, bytes.NewReader(telegramHello(nonce, time.Now())), false,
+		"Content-Type", "application/octet-stream", "Accept", "*/*")
+	wait.Wait()
+	return telegramVerdict(server, serverErr, nonce, site, siteErr, address)
+}
+
+func telegramVerdict(server *servicePage, serverErr error, nonce telegramNonce, site *servicePage, siteErr error, address *ServiceCheckAddress) (verdict serviceVerdict) {
+	connects := serverErr == nil && telegramAnswers(server, nonce)
+	opens := siteErr == nil && site.code == http.StatusOK && site.has("<title>Telegram")
+	switch {
+	case connects && opens:
+		verdict = available("")
+	case connects:
+		verdict = serviceVerdict{status: ServiceStatus_SERVICE_STATUS_PARTIAL, detail: "the apps connect, but t.me does not open"}
+	case opens:
+		verdict = serviceVerdict{status: ServiceStatus_SERVICE_STATUS_PARTIAL, detail: "t.me opens, but Telegram's server does not answer the apps"}
+	case serverErr == nil:
+		verdict = unexpected(server)
+	case siteErr == nil:
+		refusal, ok := refused(site)
+		if !ok {
+			refusal = unexpected(site)
+		}
+		verdict = refusal
+	default:
+		return failed(serverErr)
 	}
 	if address != nil {
 		verdict.region = strings.ToUpper(address.CountryCode)
