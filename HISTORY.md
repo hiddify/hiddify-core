@@ -15,6 +15,9 @@ Changed
 
 Fixed
 ~~~~~
+- The speed test of the whole list shows the speeds a test of one server shows. Three servers were
+  measured at once and shared the device's link; now they connect together and are measured one
+  after the other. `SpeedTestRequest.parallel` asks for more at once (hiddify-app #3056).
 - WARP over MASQUE leaves a connection that stops carrying data within about 6 seconds, for
   another endpoint; it took up to a minute, and then went back to the same one. Before it counts as
   connected, it now downloads about 100 KB through the tunnel (`data_check=0` in a link turns
