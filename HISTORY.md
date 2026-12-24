@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- `disable-connection-id` for a WARP over MASQUE hop: WARP sends a QUIC connection ID now, as Cloudflare's
+  own client does, and this turns it off.
 - `remote-dns-only` (off by default): only the user's remote DNS server answers the names of what goes
   through the proxy, with no fallback server (hiddify-app #3058).
 
@@ -20,6 +22,11 @@ Changed
 
 Fixed
 ~~~~~
+- WARP registers on Android 7.0 and older, which do not know the issuer of the certificate its API has now.
+- The link and the cookies of a call are encrypted in a config protected field by field, and left out of
+  diagnostics.
+- The fixes of the projects the core builds on, up to December 2026: the list is in
+  hiddify-sing-box/docs/hiddify/bugfix/v5.en.md.
 - An OpenVPN server that allows one session per account no longer refuses the right password after a hot
   reload or a quick reconnect: the client says goodbye (`explicit_exit_notify`), and a login refused
   while the server may still have the old session is tried again (hiddify-app #3060).
