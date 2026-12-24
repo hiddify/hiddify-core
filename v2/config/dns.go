@@ -214,12 +214,15 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// test of a tunnel that worked (hiddify-app#3060). All are asked at once, as a test has only
 	// seconds: the direct ones, which need no proxy, and the remote ones, through the main proxy and
 	// through the profile alone, past an extra security hop that is not up.
-	directTags := directGroup.Options.(*option.GroupDNSServerOptions).Servers
+	testTags := append(slices.Clone(directGroup.Options.(*option.GroupDNSServerOptions).Servers), DNSRemoteTag)
+	if !opt.RemoteDnsOnly { // there is no such server then
+		testTags = append(testTags, viaProfileResolver)
+	}
 	testGroup := option.DNSServerOptions{
 		Tag:  DNSTestTag,
 		Type: C.DNSTypeGroup,
 		Options: &option.GroupDNSServerOptions{
-			Servers:      append(slices.Clone(directTags), DNSRemoteTag, viaProfileResolver),
+			Servers:      testTags,
 			Mode:         C.DNSGroupModeParallel,
 			IgnoreRanges: dnsGroupIgnoreRanges,
 		},
