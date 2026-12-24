@@ -11,6 +11,8 @@ Added
   own client does, and this turns it off.
 - `remote-dns-only` (off by default): only the user's remote DNS server answers the names of what goes
   through the proxy, with no fallback server (hiddify-app #3058).
+- `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
+  certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 
 Changed
 ~~~~~~~
@@ -22,6 +24,8 @@ Changed
 
 Fixed
 ~~~~~
+- An `ssh://` link without a host key (`hk=`) works: its server was refused with "parse host key"
+  (hiddify-core #256).
 - WARP registers on Android 7.0 and older, which do not know the issuer of the certificate its API has now.
 - The link and the cookies of a call are encrypted in a config protected field by field, and left out of
   diagnostics.
