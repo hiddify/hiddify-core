@@ -32,7 +32,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/syndtr/goleveldb v1.0.1-0.20200815110645-5c35d600f0ca
 	github.com/tendermint/tm-db v0.6.7
-	github.com/v7lthronyx1/filternet v0.0.0-20261220043510-cef50880f877
+	github.com/v7lthronyx1/filternet v0.0.0-20261224133504-734e5ea8391a
 	github.com/wlynxg/anet v0.0.5
 	github.com/xmdhs/clash2singbox v0.2.0
 	github.com/xtls/libxray v1.261222.0
