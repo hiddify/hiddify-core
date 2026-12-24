@@ -299,6 +299,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	fitWireGuardInWireGuard(endpoints)
 	warpBehindDetour(outbounds, endpoints)
 	noiseForFixedWarpServer(endpoints)
+	checkWarpMasqueData(endpoints)
 	// before the engine choice: a spoof needs Go's or uTLS's TLS
 	patchOutboundsTLSSpoof(outbounds, *opt)
 	systemEngine := ""

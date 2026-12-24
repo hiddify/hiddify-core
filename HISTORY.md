@@ -15,6 +15,10 @@ Changed
 
 Fixed
 ~~~~~
+- WARP over MASQUE leaves a connection that stops carrying data within about 6 seconds, for
+  another endpoint; it took up to a minute, and then went back to the same one. Before it counts as
+  connected, it now downloads about 100 KB through the tunnel (`data_check=0` in a link turns
+  that off).
 - The IP address and port of a `warp://` or `aether://` link are used. They were dropped, and
   the core looked for an address of its own. For a profile that is already saved, update the
   subscription or add the link again (#272).

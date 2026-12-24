@@ -225,3 +225,51 @@ func TestFixedWarpServerNoise(t *testing.T) {
 		}
 	}
 }
+
+// a MASQUE tunnel to WARP shows that it carries data before it counts as connected, in every way it
+// gets into the config, unless the link turns that off; WireGuard and AmneziaWG get no masque block
+func TestWarpMasqueDataCheck(t *testing.T) {
+	for _, test := range []struct {
+		link        string
+		masque, off bool
+	}{
+		{link: "warp://id@auto?mode=masque#a", masque: true},
+		{link: "warp://id@auto?mode=auto#a", masque: true},
+		{link: "aether://?protocol=masque#a", masque: true},
+		{link: "aether://?protocol=masque&data_check=0#a", masque: true, off: true},
+		{link: "warp://id@auto?mode=wg#a"},
+		{link: "warp://id@auto?mode=awg#a"},
+	} {
+		parsed, err := ParseConfig(libbox.BaseContext(nil), &ReadOptions{Content: test.link}, false, DefaultHiddifyOptions(), false)
+		if err != nil {
+			t.Fatal(test.link, err)
+		}
+		built, err := BuildConfig(libbox.BaseContext(nil), DefaultHiddifyOptions(), &ReadOptions{Options: parsed})
+		if err != nil {
+			t.Fatal(test.link, err)
+		}
+		found := false
+		for _, endpoint := range built.Endpoints {
+			options, ok := endpoint.Options.(*option.WARPEndpointOptions)
+			if !ok {
+				continue
+			}
+			found = true
+			if options.MASQUE.IsEnabled() != test.masque {
+				t.Fatalf("%s: masque %+v", test.link, options.MASQUE)
+			}
+			if test.masque && (options.MASQUE.DataCheck == nil || options.MASQUE.DataCheck.Enabled == test.off || options.MASQUE.StallTimeout == 0) {
+				t.Fatalf("%s: %+v", test.link, options.MASQUE.MASQUEConnectOptions)
+			}
+		}
+		if !found {
+			t.Fatal(test.link, ": no warp endpoint")
+		}
+	}
+
+	hop := chainWarpEndpoint("hop", ChainStatusUnblocker, ChainWarpOptions{}, "", ChainModeWarpAuto)
+	checkWarpMasqueData([]option.Endpoint{hop})
+	if masque := hop.Options.(*option.WARPEndpointOptions).MASQUE; masque.DataCheck == nil || !masque.DataCheck.Enabled {
+		t.Fatalf("hop %+v", masque)
+	}
+}

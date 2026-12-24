@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bepass-org/warp-plus/warp"
 	C "github.com/sagernet/sing-box/constant"
@@ -268,6 +269,40 @@ func noiseForFixedWarpServer(endpoints []option.Endpoint) {
 				opts.Noise = preset.WireGuard()
 				break
 			}
+		}
+	}
+}
+
+// warpMasqueStallTimeout is how long a MASQUE tunnel to WARP may carry packets out and none in before
+// it moves to another endpoint: long enough for a slow mobile network, and short of the time after
+// which the apps give up.
+const warpMasqueStallTimeout = 6 * time.Second
+
+// checkWarpMasqueData has each MASQUE tunnel to WARP show that it carries data (DNS answers, then a
+// download of about 100 KB) before it counts as connected, and leave an endpoint that goes silent
+// later. Filters let the handshake and a first small request through and then drop the rest, and auto
+// mode would stay on such a tunnel. A config that sets either itself keeps it, data_check off included.
+// A masque outbound, whose server is the user's own, is left alone: the server may not reach the
+// public resolvers the check asks.
+func checkWarpMasqueData(endpoints []option.Endpoint) {
+	for _, endpoint := range endpoints {
+		options, ok := endpoint.Options.(*option.WARPEndpointOptions)
+		if !ok {
+			continue
+		}
+		// without a mode, a masque block is what turns MASQUE on: none is added then
+		mode := strings.ToLower(options.Mode)
+		if options.MASQUE == nil && (mode == "auto" || mode == "masque") {
+			options.MASQUE = &option.WARPMASQUEOptions{Enabled: true}
+		}
+		if !options.MASQUE.IsEnabled() {
+			continue
+		}
+		if options.MASQUE.DataCheck == nil {
+			options.MASQUE.DataCheck = &option.MASQUEDataCheckOptions{Enabled: true}
+		}
+		if options.MASQUE.StallTimeout == 0 {
+			options.MASQUE.StallTimeout = badoption.Duration(warpMasqueStallTimeout)
 		}
 	}
 }
