@@ -20,12 +20,12 @@ require (
 	github.com/kardianos/service v1.2.2
 	github.com/klauspost/compress v1.21.0
 	github.com/miekg/dns v1.1.74
-	github.com/quic-go/quic-go v0.59.0
-	github.com/refraction-networking/utls v1.8.3-0.20261108164504-a13c59ffe98b
+	github.com/quic-go/quic-go v0.59.1
+	github.com/refraction-networking/utls v1.8.3-0.20261118233537-360383f893fb
 	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b
-	github.com/sagernet/sing v0.9.7-0.20261219001901-c2d2d0790875
+	github.com/sagernet/sing v0.9.7-0.20261221092956-36ef201ba833
 	github.com/sagernet/sing-box v1.13.0
-	github.com/sagernet/sing-tun v0.9.7-0.20261217104837-1f4fbb5fdec8
+	github.com/sagernet/sing-tun v0.9.7-0.20261222125858-302c4921e72c
 	github.com/sagernet/wireguard-go v0.0.8-0.20261213132850-1f513125c8ed
 	github.com/showwin/speedtest-go v1.7.10
 	github.com/spf13/cobra v1.10.2
@@ -57,17 +57,16 @@ require (
 	github.com/AndreasBriese/bbloom v0.0.0-20190825152654-46b345b51c96 // indirect
 	github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c // indirect
 	github.com/DataDog/zstd v1.4.1 // indirect
-	github.com/Diniboy1123/connect-ip-go v0.0.0-20260613064811-66cba32d7d33 // indirect
 	github.com/Jigsaw-Code/outline-sdk v0.0.20 // indirect
 	github.com/PoriyaVali/mirage v0.2.1-0.20261024195444-7c21af6f60d8 // indirect
-	github.com/Psiphon-Labs/bolt v0.0.0-20260921192800-17f196515990 // indirect
+	github.com/Psiphon-Labs/bolt v0.0.0-20261020160549-5e39149d57c2 // indirect
 	github.com/Psiphon-Labs/consistent v0.0.0-20240322131436-20aaa4e05737 // indirect
 	github.com/Psiphon-Labs/covert-dtls v0.0.0-20260423180104-2d3b15cbc8be // indirect
-	github.com/Psiphon-Labs/pion-ice/v4 v4.0.0-20260423180031-37d6e92d021f // indirect
-	github.com/Psiphon-Labs/pion-webrtc/v4 v4.0.0-20260423180049-7ff453f9681a // indirect
-	github.com/Psiphon-Labs/psiphon-tls v0.0.0-20260612202619-4944f00a8304 // indirect
+	github.com/Psiphon-Labs/pion-ice/v4 v4.0.0-20261026204224-ea8b9a9ff059 // indirect
+	github.com/Psiphon-Labs/pion-webrtc/v4 v4.0.0-20261026144143-b3b8f4477c88 // indirect
+	github.com/Psiphon-Labs/psiphon-tls v0.0.0-20261215140023-68dec182873d // indirect
 	github.com/Psiphon-Labs/psiphon-tunnel-core v1.0.11-0.20260202154140-a3384a551c62 // indirect
-	github.com/Psiphon-Labs/quic-go v0.0.0-20250527153145-79fe45fb83b1 // indirect
+	github.com/Psiphon-Labs/quic-go v0.0.0-20261123191126-dd96c1dca9f8 // indirect
 	github.com/Psiphon-Labs/utls v1.1.1-0.20260729134728-7a1fc711853d // indirect
 	github.com/RyuaNerin/go-krypto v1.3.0 // indirect
 	github.com/ajg/form v1.5.1 // indirect
@@ -90,7 +89,6 @@ require (
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
 	github.com/cespare/xxhash v1.1.0 // indirect
 	github.com/cheekybits/genny v0.0.0-20170328200008-9127e812e1e9 // indirect
-	github.com/cognusion/go-cache-lru v0.0.0-20170419142635-f73e2280ecea // indirect
 	github.com/coreos/go-iptables v0.8.0 // indirect
 	github.com/coreos/go-oidc/v3 v3.17.0 // indirect
 	github.com/cosmos/gorocksdb v1.2.0 // indirect
@@ -110,7 +108,8 @@ require (
 	github.com/dunglas/httpsfv v1.0.2 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
-	github.com/enfein/mieru/v3 v3.38.2 // indirect
+	github.com/emmansun/gmsm v0.45.6 // indirect
+	github.com/enfein/mieru/v3 v3.41.0 // indirect
 	github.com/florianl/go-nfqueue/v2 v2.1.0 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -126,7 +125,7 @@ require (
 	github.com/go4org/hashtriemap v0.0.0-20260925222741-44e5305f85d9 // indirect
 	github.com/gobwas/httphead v0.1.0 // indirect
 	github.com/gobwas/pool v0.2.1 // indirect
-	github.com/gobwas/ws v1.4.0 // indirect
+	github.com/gobwas/ws v1.5.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect
@@ -151,10 +150,10 @@ require (
 	github.com/kamstrup/intmap v0.5.2 // indirect
 	github.com/kianmhz/GooseRelayVPN v0.0.0-20260429125124-0e68c2a3ae4c // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
-	github.com/klauspost/reedsolomon v1.13.0 // indirect
+	github.com/klauspost/reedsolomon v1.14.2 // indirect
 	github.com/koron/go-ssdp v0.9.2 // indirect
 	github.com/kr/fs v0.1.0 // indirect
-	github.com/kulikov0/headless-client v0.1.0 // indirect
+	github.com/kulikov0/headless-client v0.1.1-0.20261029092622-a63a0e177d6b // indirect
 	github.com/libdns/acmedns v0.5.0 // indirect
 	github.com/libdns/alidns v1.0.6 // indirect
 	github.com/libdns/cloudflare v0.2.2 // indirect
@@ -184,18 +183,18 @@ require (
 	github.com/oschwald/maxminddb-golang v1.13.1 // indirect
 	github.com/pelletier/go-toml v1.9.5 // indirect
 	github.com/pierrec/lz4/v4 v4.1.26 // indirect
-	github.com/pion/datachannel v1.6.0 // indirect
+	github.com/pion/datachannel v1.6.2 // indirect
 	github.com/pion/dtls/v2 v2.2.7 // indirect
 	github.com/pion/dtls/v3 v3.1.16 // indirect
-	github.com/pion/interceptor v0.1.44 // indirect
+	github.com/pion/interceptor v0.1.48 // indirect
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/mdns/v2 v2.1.0 // indirect
 	github.com/pion/randutil v0.1.0 // indirect
-	github.com/pion/rtcp v1.2.16 // indirect
-	github.com/pion/rtp v1.10.1 // indirect
-	github.com/pion/sctp v1.9.4 // indirect
+	github.com/pion/rtcp v1.2.21 // indirect
+	github.com/pion/rtp v1.10.6 // indirect
+	github.com/pion/sctp v1.11.1 // indirect
 	github.com/pion/sdp/v3 v3.0.18 // indirect
-	github.com/pion/srtp/v3 v3.0.10 // indirect
+	github.com/pion/srtp/v3 v3.0.15 // indirect
 	github.com/pion/stun v0.6.1 // indirect
 	github.com/pion/stun/v3 v3.1.7 // indirect
 	github.com/pion/transport/v2 v2.2.4 // indirect
@@ -205,6 +204,7 @@ require (
 	github.com/pires/go-proxyproto v0.16.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/pkg/sftp v1.13.10 // indirect
+	github.com/puzpuzpuz/xsync/v4 v4.5.2 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/refraction-networking/conjure v0.7.11-0.20240130155008-c8df96195ab2 // indirect
 	github.com/refraction-networking/ed25519 v0.1.2 // indirect
@@ -247,31 +247,31 @@ require (
 	github.com/sagernet/cronet-go/lib/windows_amd64 v0.0.0-20261219120536-6931229edef8 // indirect
 	github.com/sagernet/cronet-go/lib/windows_arm64 v0.0.0-20261219120536-6931229edef8 // indirect
 	github.com/sagernet/fswatch v0.1.3-0.20261206004412-0f3da2cc8c36 // indirect
-	github.com/sagernet/gliderssh v0.3.4-0.20261023092853-e0cad6d28647 // indirect
+	github.com/sagernet/gliderssh v0.3.4-0.20261220033922-3c435f70482b // indirect
 	github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.3 // indirect
 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
 	github.com/sagernet/quic-go v0.66.0-sing-box-mod.1.0.20261130042949-65dfae751cb1 // indirect
 	github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1 // indirect
-	github.com/sagernet/sing-cloudflared v0.1.4-0.20261215151234-52a3a5dde868 // indirect
+	github.com/sagernet/sing-cloudflared v0.1.4-0.20261222102955-90d26f53df6a // indirect
 	github.com/sagernet/sing-ffi v0.1.0-beta.5 // indirect
-	github.com/sagernet/sing-ikev2 v0.0.0-20261217042009-10b5bf01520b // indirect
-	github.com/sagernet/sing-mux v0.3.10-0.20261218213903-3bbfeb3d261e // indirect
+	github.com/sagernet/sing-ikev2 v0.0.0-20261222092754-9048c43ef92e // indirect
+	github.com/sagernet/sing-mux v0.3.10-0.20261223024355-29cb9368ad34 // indirect
 	github.com/sagernet/sing-openconnect v0.1.1-0.20261219010209-a3fcf367a93b // indirect
 	github.com/sagernet/sing-openvpn v0.1.1-0.20261217042010-ab47cee6201b // indirect
-	github.com/sagernet/sing-quic v0.7.2-0.20261207120018-5d931954bd65 // indirect
-	github.com/sagernet/sing-shadowsocks v0.2.9-0.20261213145502-4f499931b16e // indirect
-	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261130040933-46f0d2cda3d6 // indirect
+	github.com/sagernet/sing-quic v0.7.2-0.20261223024356-8f876198ea59 // indirect
+	github.com/sagernet/sing-shadowsocks v0.2.9-0.20261222105445-c2a6315dad87 // indirect
+	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261222105445-5a07ac6276e6 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
-	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496 // indirect
-	github.com/sagernet/sing-sstp v0.0.0-20261219002605-1b06ff5a4363 // indirect
-	github.com/sagernet/sing-usbip v0.0.0-20261215065319-9b98aa2e5327 // indirect
-	github.com/sagernet/sing-vmess v0.2.9-0.20261215040148-b26a184b5b73 // indirect
+	github.com/sagernet/sing-snell v0.0.0-20261222102955-6be4ed9421fb // indirect
+	github.com/sagernet/sing-sstp v0.0.0-20261222094048-e0309992b8c5 // indirect
+	github.com/sagernet/sing-usbip v0.0.0-20261221003954-546702904739 // indirect
+	github.com/sagernet/sing-vmess v0.2.9-0.20261223024356-cfd88b812f47 // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
 	github.com/sagernet/tailscale v1.106.3-sing-box-1.15-mod.1 // indirect
 	github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 // indirect
 	github.com/sergeyfrolov/bsbuffer v0.0.0-20180903213811-94e85abb8507 // indirect
 	github.com/shadowsocks/go-shadowsocks2 v0.1.5 // indirect
-	github.com/shtorm-7/rmux v1.0.1 // indirect
+	github.com/shtorm-7/rmux v1.0.2 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
 	github.com/smallstep/pkcs7 v0.1.1 // indirect
 	github.com/songgao/water v0.0.0-20200317203138-2b4b6d7c09d8 // indirect
@@ -294,8 +294,9 @@ require (
 	github.com/vishvananda/netns v0.0.5 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	github.com/xchacha20-poly1305/sing-trusttunnel v0.4.0-beta.1.0.20261203104253-3bafeabed757 // indirect
-	github.com/xtaci/kcp-go/v5 v5.6.70 // indirect
-	github.com/xtaci/smux v1.5.50 // indirect
+	github.com/xtaci/kcp-go/v5 v5.7.13-0.20261224035550-fe90ad41402b // indirect
+	github.com/xtaci/smux v1.5.63 // indirect
+	github.com/xtaci/xlib-go v1.0.9 // indirect
 	github.com/xtls/reality v0.0.0-20261108101329-4bb46b2afd8b // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 // indirect
@@ -358,16 +359,11 @@ replace github.com/sagernet/quic-go => ./hiddify-sing-box/replace/quic-go
 
 replace github.com/Psiphon-Labs/psiphon-tls => ./hiddify-sing-box/replace/psiphon-tls
 
-replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/hiddify/psiphon-tunnel-core v0.0.0-20261222001200-e8d22aefae0f
+replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/hiddify/psiphon-tunnel-core v0.0.0-20261224103623-aa969f728c1c
 
-replace github.com/net2share/vaydns => github.com/hiddify/vaydns v0.0.0-20260401180616-890dc987a6a9
+replace github.com/net2share/vaydns => github.com/hiddify/vaydns v0.3.1-0.20261224075852-8126d24f98bd
 
-// vaydns needs its kcp-go fork (accepts KCP MTU below 50)
-replace github.com/xtaci/kcp-go/v5 => github.com/net2share/kcp-go/v5 v5.0.0-20260325165956-416ba9d3856d
-
-replace github.com/kianmhz/GooseRelayVPN => github.com/hiddify/GooseRelayVPN v0.0.0-20260429125124-0e68c2a3ae4c
-
-replace github.com/Diniboy1123/connect-ip-go => github.com/shtorm-7/connect-ip-go v1.0.0-extended-1.1.1
+replace github.com/kianmhz/GooseRelayVPN => github.com/hiddify/GooseRelayVPN v1.3.1-0.20261224080511-55c8a01862d3
 
 replace github.com/amnezia-vpn/amneziawg-go/v3 => ./hiddify-sing-box/replace/amneziawg-go
 
@@ -377,7 +373,7 @@ replace github.com/sagernet/gvisor => ./hiddify-sing-box/replace/gvisor
 
 replace github.com/sagernet/sing-mux => ./hiddify-sing-box/replace/sing-mux
 
-replace github.com/metacubex/utls => github.com/Leadaxe/utls-lx v1.8.8-0.20261011005638-ad69b191e2f8
+replace github.com/metacubex/utls => github.com/hiddify/utls v0.0.0-20261224081737-11a7d9fefb38
 
 replace masterdnsvpn-go => ./hiddify-sing-box/replace/MasterDnsVPN
 
