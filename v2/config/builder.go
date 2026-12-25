@@ -360,10 +360,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 		Options: balanceGroupOptions(opt, balancerTags), // the user's goal, see auto_mode.go
 	}
 	if len(tags) == 0 {
-		if tailscaleEndpointTag(endpoints) != "" {
-			if !tailscaleIncluded {
-				return errNoTailscale
-			}
+		if tailnetTag(endpoints) != "" {
 			return fmt.Errorf("profile has no usable outbound: its Tailscale endpoint has no exit_node, so it reaches only the tailnet; add a proxy or set exit_node")
 		}
 		return fmt.Errorf("profile has no usable outbound")

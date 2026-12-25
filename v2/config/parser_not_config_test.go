@@ -63,10 +63,6 @@ func TestParseRefusesAConfigWithoutProxies(t *testing.T) {
 		"tailnet, no exit node": `{"endpoints":[{"type":"tailscale","tag":"ts"}]}`,
 		"a link":                "trojan://p@203.0.113.2:443?type=tcp#a",
 	} {
-		if name == "tailnet, no exit node" && !tailscaleIncluded {
-			require.ErrorContains(t, parse(content), "Tailscale is not included", name)
-			continue
-		}
 		require.NoError(t, parse(content), name)
 	}
 }
