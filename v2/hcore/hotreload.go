@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/hiddify/hiddify-core/v2/config"
@@ -22,7 +23,7 @@ func (s *CoreService) HotReload(ctx context.Context, in *StartRequest) (*CoreInf
 // HotReload applies the request's config to the running core without restarting it, or starts
 // the core when it is stopped. A request that builds the config the core already runs changes
 // nothing, its state included. When the config cannot be hot reloaded (a TUN inbound or a
-// setting outside outbounds/inbounds/DNS/route changed), HOT_RELOAD_FAILED is returned and the
+// setting outside outbounds/inbounds/DNS/route changed), or needs more memory than an iOS VPN has, HOT_RELOAD_FAILED is returned and the
 // core keeps running unchanged: restart it to apply the config.
 func HotReload(ctx context.Context, in *StartRequest) (*CoreInfoResponse, error) {
 	queue.Lock()
@@ -46,6 +47,9 @@ func hotReloadLocked(ctx context.Context, in *StartRequest) (*CoreInfoResponse, 
 	case CoreStates_STOPPED:
 		return startServiceLocked(ctx, in)
 	case CoreStates_WAITING, CoreStates_STARTED, CoreStates_NO_AVAILABLE_PROXIES, CoreStates_HOT_RELOADING:
+		if needsRoomToReload(in) {
+			return hotReloadError(MessageType_HOT_RELOAD_FAILED, errNoRoomToReload)
+		}
 		response, err := hotReloadService(ctx, in)
 		if err != nil {
 			// config unchanged: restore whatever the current pings say
@@ -157,11 +161,40 @@ func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err er
 // not an error.
 var errTunChanged = errors.New("tun inbound has changed, hot reload can not be applied")
 
+// errNoRoomToReload: the app restarts the core instead; expected, not an error.
+var errNoRoomToReload = errors.New("not enough memory for the old and the new profile at once, hot reload can not be applied")
+
+// longProfile is the size of a profile's file from which a reload of it needs the memory of a second
+// one: a few hundred proxies.
+const longProfile = 128 << 10
+
+// needsRoomToReload says that a hot reload could pass the memory limit of an iOS VPN, which the system
+// then ends. A hot reload builds the new config while the old one runs, and keeps both until it is
+// applied: a switch from a profile with Psiphon to 1,500 proxies went over 50 MB. A restart closes the
+// old one first. Changes to a profile of normal length are reloaded, without closing connections.
+func needsRoomToReload(in *StartRequest) bool {
+	if !oomKillerEnabled() {
+		return false
+	}
+	running := static.previousStartRequest
+	if in == nil || running == nil {
+		return false
+	}
+	if in.ConfigPath != "" && in.ConfigPath != running.ConfigPath {
+		return true
+	}
+	if len(in.ConfigContent) >= longProfile {
+		return true
+	}
+	info, err := os.Stat(running.ConfigPath)
+	return err == nil && info.Size() >= longProfile
+}
+
 // hotReloadError reports a failed hot reload; the core keeps running unchanged.
 func hotReloadError(messageType MessageType, err error) (*CoreInfoResponse, error) {
 	err = redact.Error(err)
 	level := LogLevel_ERROR
-	if errors.Is(err, errTunChanged) {
+	if errors.Is(err, errTunChanged) || errors.Is(err, errNoRoomToReload) {
 		level = LogLevel_INFO
 	}
 	Log(level, LogType_CORE, "hot reload: ", err.Error())
