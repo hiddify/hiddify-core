@@ -117,9 +117,8 @@ func (b *uploadBody) Read(p []byte) (int, error) {
 // (proxyIdentity).
 var runningProxyIdentities atomic.Pointer[map[string]string]
 
-// rememberProxyIdentities keeps the identities of the config the engine runs now: after a start,
-// or a hot reload, that applied it.
-func rememberProxyIdentities(options *option.Options) {
+// proxyIdentities are the identities of the proxies of options, by tag.
+func proxyIdentities(options *option.Options) map[string]string {
 	identities := make(map[string]string)
 	if options != nil {
 		for _, out := range options.Outbounds {
@@ -129,7 +128,7 @@ func rememberProxyIdentities(options *option.Options) {
 			identities[end.Tag] = proxyIdentity(end.Type, end.Options)
 		}
 	}
-	runningProxyIdentities.Store(&identities)
+	return identities
 }
 
 // proxyIdentity is a short hash of a proxy's type and options: its server, port, transport and

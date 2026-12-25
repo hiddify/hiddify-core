@@ -166,6 +166,9 @@ type ChainWarpMasqueOptions struct {
 	UDPKeepalivePeriod   int    `json:"udp-keepalive,omitempty"`
 	UDPInitialPacketSize uint16 `json:"udp-initial-packet-size,omitempty"`
 	ReconnectDelay       int    `json:"reconnect-delay,omitempty"`
+	// DisableConnectionID connects over HTTP/3 without a QUIC connection ID. Cloudflare ends some
+	// connections without one, so it is only for a network that blocks those that have it.
+	DisableConnectionID bool `json:"disable-connection-id,omitempty"`
 
 	TLSInsecure bool `json:"tls-insecure,omitempty"`
 	TLSFragment bool `json:"tls-fragment,omitempty"`
@@ -622,6 +625,7 @@ func chainWarpMasque(masque *ChainWarpMasqueOptions, detour string) *option.WARP
 	options.UDPKeepalivePeriod = badoption.Duration(time.Duration(masque.UDPKeepalivePeriod) * time.Second)
 	options.UDPInitialPacketSize = masque.UDPInitialPacketSize
 	options.ReconnectDelay = badoption.Duration(time.Duration(masque.ReconnectDelay) * time.Second)
+	options.DisableConnectionID = masque.DisableConnectionID
 	options.TLS = chainWarpMasqueTLS(masque)
 	if detour != "" {
 		options.VHTTP = "h2"

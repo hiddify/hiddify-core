@@ -68,6 +68,8 @@ const (
 	DNSTestTag = "dns-test-group"
 	// DoH on 443 through the profile alone (past the extra security hop): the remote group's last resort
 	DNSRemoteViaProfileTag = "dns-remote-via-profile"
+	// DNSHopTag is the user's remote server past the extra security hop, for the hop's own name
+	DNSHopTag = "dns-hop"
 
 	OutboundDirectTag = "direct §hide§"
 	OutboundBypassTag = "bypass §hide§"

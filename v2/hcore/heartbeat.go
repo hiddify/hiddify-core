@@ -1,16 +1,20 @@
 package hcore
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime/metrics"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/sagernet/sing-box/daemon"
+	"github.com/sagernet/sing-box/service/oomkiller"
 	"github.com/sagernet/sing/common/memory"
 )
 
@@ -48,6 +52,8 @@ type heartbeatRecord struct {
 	BootID string `json:"boot_id,omitempty"`
 	// Rebooted: the system was restarted after the last heartbeat, which ended the run
 	Rebooted bool `json:"rebooted,omitempty"`
+	// OutOfMemory: iOS most likely ended the run for its memory, of which it had almost none left
+	OutOfMemory bool `json:"out_of_memory,omitempty"`
 }
 
 var heartbeat struct {
@@ -198,6 +204,10 @@ func archiveUncleanExit(workingPath, path string) string {
 	}
 	current := bootID()
 	record.Rebooted = record.BootID != "" && current != "" && record.BootID != current
+	if !record.Rebooted {
+		lastMemorySeen(workingPath, &record)
+	}
+	record.OutOfMemory = endedForMemory(record)
 	record.BootID = "" // the reports leave the device: nothing that names it
 	if archived, err := json.Marshal(record); err == nil {
 		content = archived
@@ -210,6 +220,8 @@ func archiveUncleanExit(workingPath, path string) string {
 	how := "without a stop"
 	if record.Rebooted {
 		how = "as the device was turned off or restarted"
+	} else if record.OutOfMemory {
+		how = "without a stop, most likely by iOS for its memory"
 	}
 	line := fmt.Sprintf("the previous run ended %s, %ds after its start (last seen %s): ", how, record.UpSeconds, record.SeenAt)
 	if record.FootprintMB > 0 {
@@ -218,14 +230,92 @@ func archiveUncleanExit(workingPath, path string) string {
 	return line + fmt.Sprintf("Go %.1f MB (heap %.1f MB), %d goroutines, %d connections", record.GoTotalMB, record.GoHeapMB, record.Goroutines, record.Connections)
 }
 
-// endedByReboot reports whether the archived unclean exit in directory ended with the system.
-func endedByReboot(directory string) bool {
-	content, err := os.ReadFile(filepath.Join(directory, heartbeatReportName))
+// oomDraftDirectory is where the OOM killer records the run (oomkiller.Recorder): while memory is short it
+// writes every second, so it knows more of the end than the last heartbeat.
+const oomDraftDirectory = oomkiller.DraftDirectoryName
+
+// lastMemorySeen brings the memory of record up to date with what the OOM killer wrote after the last
+// heartbeat: a run may be at 40 MB there and ended at 50 seconds later.
+func lastMemorySeen(workingPath string, record *heartbeatRecord) {
+	seen, err := time.Parse(time.RFC3339, record.SeenAt)
 	if err != nil {
-		return false
+		return
 	}
-	var record heartbeatRecord
-	return json.Unmarshal(content, &record) == nil && record.Rebooted
+	for _, name := range []string{"timeline.jsonl", "events.jsonl"} {
+		content, err := os.ReadFile(filepath.Join(workingPath, oomDraftDirectory, name))
+		if err != nil {
+			continue
+		}
+		var row struct {
+			At             time.Time `json:"at"`
+			MemoryBytes    uint64    `json:"memoryBytes"`
+			AvailableBytes uint64    `json:"availableBytes"`
+		}
+		lines := strings.Split(strings.TrimSpace(string(content)), "\n")
+		// the process may have ended in the middle of the last line
+		for i := len(lines) - 1; i >= max(0, len(lines)-2); i-- {
+			if json.Unmarshal([]byte(lines[i]), &row) == nil {
+				break
+			}
+		}
+		if row.MemoryBytes == 0 || row.At.Before(seen) {
+			continue
+		}
+		seen = row.At
+		record.SeenAt = row.At.UTC().Format(time.RFC3339)
+		record.FootprintMB, record.LeftMB = megabytes(row.MemoryBytes), megabytes(row.AvailableBytes)
+	}
+}
+
+// endedForMemory reports whether the run of record had less than a tenth of its memory left when it was
+// last seen. Only iOS limits the process and says what is left of it.
+func endedForMemory(record heartbeatRecord) bool {
+	return !record.Rebooted && record.FootprintMB > 0 && record.LeftMB > 0 && record.LeftMB < (record.FootprintMB+record.LeftMB)/10
+}
+
+// archiveDeadRun archives the run of the VPN's process that iOS ended, in the app's own process: the VPN's does so
+// only when it starts again, so somebody who opened the app because the VPN was gone was told nothing. A
+// process that runs writes its heartbeat every heartbeatEvery, so one whose file stays the same for longer, while
+// this process runs too, is gone.
+func archiveDeadRun(ctx context.Context, workingPath string, wait time.Duration) {
+	for _, mode := range []SetupMode{SetupMode_GRPC_BACKGROUND, SetupMode_GRPC_BACKGROUND_INSECURE} {
+		path := heartbeatPath(workingPath, mode)
+		before, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		same := true
+		for step := wait / 10; same && wait > 0; wait -= step {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(step):
+			}
+			now, err := os.ReadFile(path)
+			same = err == nil && bytes.Equal(now, before)
+		}
+		// taken out first: a VPN that starts meanwhile archives it as well
+		taken := path + ".ended"
+		if !same || os.Rename(path, taken) != nil {
+			continue
+		}
+		if now, err := os.ReadFile(taken); err == nil && !bytes.Equal(now, before) {
+			os.Rename(taken, path) // it started just then
+			continue
+		}
+		if line := archiveUncleanExit(workingPath, taken); line != "" {
+			Log(LogLevel_WARNING, LogType_CORE, "VPN: ", line)
+		}
+	}
+}
+
+// deadRunWait is how long the file of a running VPN may stay the same.
+const deadRunWait = heartbeatEvery + 5*time.Second
+
+// uncleanExitOf reads the archived unclean exit in directory.
+func uncleanExitOf(directory string) (record heartbeatRecord, found bool) {
+	content, err := os.ReadFile(filepath.Join(directory, heartbeatReportName))
+	return record, err == nil && json.Unmarshal(content, &record) == nil
 }
 
 // pruneReports keeps the newest keep report directories in directory.

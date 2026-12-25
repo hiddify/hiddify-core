@@ -191,6 +191,28 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 		remoteMembers = nil
 		viaProfileServers = nil
 	}
+	// The name of the extra security hop itself can not be looked up through that hop. It is asked of the
+	// user's server as well, through the profile alone (see extraSecurityHopRule).
+	var hopServers []option.DNSServerOptions
+	if resolvesHopByItself(opt) {
+		hopResolver := ""
+		if host, _ := getHostnameIfNotIP(remoteAddr); host != "" && remoteAddr != C.DNSTypeLocal {
+			hopResolver = viaProfileResolver
+		}
+		server, err := getDNSServerOptions(DNSHopTag, remoteAddr, hopResolver, OutboundSelectTag)
+		if err != nil {
+			return err
+		}
+		hopServers = append(hopServers, *server)
+		if hopResolver != "" {
+			// that server's own name, and nothing else
+			google, err := getDNSServerOptions(viaProfileResolver, remoteViaProfileServers[0].address, "", OutboundSelectTag)
+			if err != nil {
+				return err
+			}
+			hopServers = append(hopServers, *google)
+		}
+	}
 	for _, fallback := range viaProfileServers {
 		server, err := getDNSServerOptions(DNSRemoteViaProfileTag+"-"+fallback.name, fallback.address, viaProfileResolver, OutboundSelectTag)
 		if err != nil {
@@ -214,12 +236,15 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// test of a tunnel that worked (hiddify-app#3060). All are asked at once, as a test has only
 	// seconds: the direct ones, which need no proxy, and the remote ones, through the main proxy and
 	// through the profile alone, past an extra security hop that is not up.
-	directTags := directGroup.Options.(*option.GroupDNSServerOptions).Servers
+	testTags := append(slices.Clone(directGroup.Options.(*option.GroupDNSServerOptions).Servers), DNSRemoteTag)
+	if !opt.RemoteDnsOnly { // there is no such server then
+		testTags = append(testTags, viaProfileResolver)
+	}
 	testGroup := option.DNSServerOptions{
 		Tag:  DNSTestTag,
 		Type: C.DNSTypeGroup,
 		Options: &option.GroupDNSServerOptions{
-			Servers:      append(slices.Clone(directTags), DNSRemoteTag, viaProfileResolver),
+			Servers:      testTags,
 			Mode:         C.DNSGroupModeParallel,
 			IgnoreRanges: dnsGroupIgnoreRanges,
 		},
@@ -279,6 +304,7 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	}
 	dnsOptions.Servers = append(dnsOptions.Servers, remoteMembers...)
 	dnsOptions.Servers = append(dnsOptions.Servers, directMembers...)
+	dnsOptions.Servers = append(dnsOptions.Servers, hopServers...)
 	if tag := tailnetTag(options.Endpoints); tag != "" {
 		dnsOptions.Servers = append(dnsOptions.Servers, tailnetDNSServer(tag))
 	}
@@ -297,6 +323,70 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// options.DNS.StaticIPs["api.ip.sb"] = []string{"www.speedtest.net", "cloudflare.com"}
 	return nil
 }
+
+// resolvesHopByItself says whether the name of the extra security hop needs a server of its own. With
+// remote-dns-only the remote group has none that goes past the hop: when the profile's proxy is an IP
+// tunnel (WireGuard, OpenVPN, ...), which looks names up here, the hop waited for itself for good.
+func resolvesHopByItself(opt *HiddifyOptions) bool {
+	return opt.RemoteDnsOnly && opt.ChainStatus == ChainStatusExtraSecurity
+}
+
+// extraSecurityHopRule has the names of the hop's servers looked up past the hop.
+func extraSecurityHopRule(options *option.Options, hopt *HiddifyOptions) (option.DefaultDNSRule, bool) {
+	if !resolvesHopByItself(hopt) {
+		return option.DefaultDNSRule{}, false
+	}
+	var names []string
+	add := func(server string) {
+		host, _ := getHostnameIfNotIP(server)
+		if host = strings.ToLower(host); host != "" && !slices.Contains(names, host) {
+			names = append(names, host)
+		}
+	}
+	addServer := func(tag string, options any) {
+		if !IsChainExtraSecurityTag(tag) {
+			return
+		}
+		switch options := options.(type) {
+		case *option.WARPEndpointOptions:
+			add(options.Server)
+		case *option.WireGuardEndpointOptions:
+			for _, peer := range options.Peers {
+				add(peer.Address)
+			}
+		case *option.OpenVPNClientEndpointOptions:
+			add(options.Server)
+			for _, server := range options.Servers {
+				add(server.Server)
+			}
+		case option.ServerOptionsWrapper:
+			add(options.TakeServerOptions().Server)
+		}
+	}
+	for _, outbound := range options.Outbounds {
+		addServer(outbound.Tag, outbound.Options)
+	}
+	for _, endpoint := range options.Endpoints {
+		addServer(endpoint.Tag, endpoint.Options)
+	}
+	if len(names) == 0 {
+		return option.DefaultDNSRule{}, false
+	}
+	sort.Strings(names) // the same settings must build the same config
+	return option.DefaultDNSRule{
+		RawDefaultDNSRule: option.RawDefaultDNSRule{Domain: names},
+		DNSRuleAction: option.DNSRuleAction{
+			Action: C.RuleActionTypeRoute,
+			RouteOptions: option.DNSRouteActionOptions{
+				Server: DNSHopTag,
+				AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
+					Strategy: dnsStrategy(hopt.RemoteDnsDomainStrategy, hopt.IPv6Mode),
+				},
+			},
+		},
+	}, true
+}
+
 func getAllOutboundsOptions(options *option.Options) []any {
 	outbounds := []any{}
 	for _, o := range options.Outbounds {
@@ -461,6 +551,9 @@ func addForceDirect(options *option.Options, hopt *HiddifyOptions) ([]option.Def
 		// 		},
 		// 	},
 		// )
+	}
+	if rule, needed := extraSecurityHopRule(options, hopt); needed {
+		forceDirectRules = append(forceDirectRules, rule)
 	}
 	return forceDirectRules, nil
 

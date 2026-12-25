@@ -205,20 +205,20 @@ func TestSpeedResultsAreOfTheProxyNotItsName(t *testing.T) {
 		return speed, cached
 	}
 
-	rememberProxyIdentities(profile("a.example"))
+	rememberProxyDetails(profile("a.example"))
 	keyOfA := speedKey("name § 1")
 	speedTests.Lock()
 	setSpeedLocked(download, keyOfA, 1000)
 	speedTests.Unlock()
 
 	// the other profile: its proxy of the same name was never tested
-	rememberProxyIdentities(profile("b.example"))
+	rememberProxyDetails(profile("b.example"))
 	require.NotEqual(t, keyOfA, speedKey("name § 1"))
 	speed, _ := speedOf()
 	require.Zero(t, speed, "the speed of a.example shown on b.example")
 
 	// back to the first profile, and after a restart: its own speed, from an earlier run
-	rememberProxyIdentities(profile("a.example"))
+	rememberProxyDetails(profile("a.example"))
 	speed, cached := speedOf()
 	require.Equal(t, int64(1000), speed)
 	require.False(t, cached)
@@ -229,13 +229,13 @@ func TestSpeedResultsAreOfTheProxyNotItsName(t *testing.T) {
 	require.True(t, cached)
 
 	// a third profile with the same server: the same proxy
-	rememberProxyIdentities(profile("a.example"))
+	rememberProxyDetails(profile("a.example"))
 	require.Equal(t, keyOfA, speedKey("name § 1"))
 
 	// the file of an earlier version, by tag alone
 	require.NoError(t, os.WriteFile(speedTestsFile(), []byte(`{"download":{"name § 1":2000}}`), 0o644))
 	reset()
-	rememberProxyIdentities(profile("b.example"))
+	rememberProxyDetails(profile("b.example"))
 	speed, _ = speedOf()
 	require.Zero(t, speed, "a speed kept by tag alone was read")
 	speed, _, _, _ = speedInfo(download, "name § 1")

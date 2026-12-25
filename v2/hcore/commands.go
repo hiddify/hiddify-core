@@ -23,6 +23,15 @@ import (
 	"google.golang.org/grpc"
 )
 
+// trafficSince is the traffic between two totals. A core that started again counts from zero, and the
+// difference to the previous core's total was shown as a negative speed.
+func trafficSince(previous, current int64) int64 {
+	if current < previous {
+		return current
+	}
+	return current - previous
+}
+
 func (h *HiddifyInstance) readStatus(prev *SystemInfo) *SystemInfo {
 	var message SystemInfo
 	message.Memory = int64(memory.Inuse())
@@ -37,8 +46,8 @@ func (h *HiddifyInstance) readStatus(prev *SystemInfo) *SystemInfo {
 		message.ConnectionsOut = status.ConnectionsOut
 
 		if prev != nil {
-			message.Uplink = message.UplinkTotal - prev.UplinkTotal
-			message.Downlink = message.DownlinkTotal - prev.DownlinkTotal
+			message.Uplink = trafficSince(prev.UplinkTotal, message.UplinkTotal)
+			message.Downlink = trafficSince(prev.DownlinkTotal, message.DownlinkTotal)
 		}
 		if box := h.Box(); box != nil {
 			current := ""

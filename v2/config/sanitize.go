@@ -13,7 +13,7 @@ import (
 
 // sensitiveConfigKey matches the keys whose values are replaced. A key that ends in _port is
 // kept: a port says nothing without its server.
-var sensitiveConfigKey = regexp.MustCompile(`(?i)(^|_)(server|host|hosts|sni|address|addresses|password|passwd|secret|token|auth|auth_str|user|users|username|uuid|key|keys|cert|certificate|path|short_id|obfs|reserved|cookie|license|dns_stamp|url)($|_)`)
+var sensitiveConfigKey = regexp.MustCompile(`(?i)(^|_)(server|host|hosts|sni|address|addresses|password|passwd|secret|token|auth|auth_str|user|users|username|uuid|key|keys|cert|certificate|path|short_id|obfs|reserved|cookie|cookies|join_link|license|dns_stamp|url)($|_)`)
 
 const redactedConfigValue = "<redacted>"
 

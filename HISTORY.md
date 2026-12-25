@@ -7,8 +7,12 @@ Changelog
 
 Added
 ~~~~~
+- `disable-connection-id` for a WARP over MASQUE hop: WARP sends a QUIC connection ID now, as Cloudflare's
+  own client does, and this turns it off.
 - `remote-dns-only` (off by default): only the user's remote DNS server answers the names of what goes
   through the proxy, with no fallback server (hiddify-app #3058).
+- `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
+  certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 
 Changed
 ~~~~~~~
@@ -20,6 +24,45 @@ Changed
 
 Fixed
 ~~~~~
+- Uploads through our own TrustTunnel, XHTTP, HTTP and h2mux servers are no longer held to about 140 Mbit/s at 60 ms.
+- KCP and AmneziaWG need a third and an eighth of the memory in fast uploads.
+- An AmneziaWG server accepts its peers' connections without a system interface.
+- A connection that died without a word (smux, gRPC, TrustTunnel) is left after 15 to 30 seconds.
+- WARP through Psiphon no longer uses a whole CPU core when a Psiphon tunnel ends.
+- iOS: when the VPN was ended for its memory, the report says so with the last numbers, and the app offers it also when the VPN
+  did not start again. A device that restarted while memory was short is no longer reported as out of memory.
+- iOS tells how much memory the VPN may have; it is no longer a constant.
+- iOS no longer ends the VPN at 50 MB with a list of about 1,500 servers, and the core collects its memory
+  far less often there, which cost battery.
+- iOS no longer ends the VPN when another profile is chosen while connected: the core restarts with it instead
+  of keeping both in memory. So does a changed profile of a few hundred proxies or more.
+- A core that was stopped no longer keeps its proxies in memory, and a start makes them once instead of twice.
+- A core that was stopped does not stay in memory: about 30 MB after 20 starts and stops.
+- An SSTP server is tested as soon as its tunnel is up; it was shown as failed although it worked.
+- AmneziaWG with a system tunnel (`useIntegratedTun`) works on Linux.
+- An `ssh://` link without a host key (`hk=`) works: its server was refused with "parse host key"
+  (hiddify-core #256).
+- WARP registers on Android 7.0 and older, which do not know the issuer of the certificate its API has now.
+- The link and the cookies of a call are encrypted in a config protected field by field, and left out of
+  diagnostics.
+- The fixes of the projects the core builds on, up to December 2026: the list is in
+  hiddify-sing-box/docs/hiddify/bugfix/v5.en.md.
+- `remote-dns-only` with an extra security hop given by name, behind a WireGuard or OpenVPN proxy, connects:
+  the hop waited for itself. Its own name is asked of the user's DNS server through the profile alone.
+- A change of the DNS servers while connected takes effect at once: names looked up before kept the answers
+  of the old server for up to a day, also after `remote-dns-only` was turned on.
+- iOS and routers: with little memory, a download was closed after a short network outage, and downloads
+  that nobody read could stop all others for good. A paused download through smux is closed only
+  when it holds up another one.
+- A connection to your own MASQUE server is no longer dropped when that server can not reach public DNS.
+- macOS: uploads through XHTTP `packet-up` are no longer held at posts of 64 KB.
+- A subscription with few proxies is there at once again when the panel does not answer one of the
+  user agents: it was held for 10 seconds.
+- Onion sites open through a Tor proxy: a SOCKS or HTTP proxy may take two minutes to reach a site, not 15 seconds.
+- Over QUIC, an allowed site is no longer refused after a blocked one on the same address, and a download
+  that was cut is an error for the app, not an end.
+- gRPC with a browser fingerprint dials again when the server, or a firewall, went silent after TLS.
+- Calls are joined again after half a minute or more without a network.
 - An OpenVPN server that allows one session per account no longer refuses the right password after a hot
   reload or a quick reconnect: the client says goodbye (`explicit_exit_notify`), and a login refused
   while the server may still have the old session is tried again (hiddify-app #3060).
@@ -81,6 +124,17 @@ Fixed
   follows its speed and the free memory.
 - Four downloads that an app did not read no longer stop all other connections over the
   HTTP transport and HTTP/2 proxies.
+- gRPC takes much less memory and is faster: ten uploads held 90 MB, now 26, which could end the
+  VPN on iOS.
+- Uploads through XHTTP `packet-up` take only the memory that makes them faster, and share it with
+  the downloads. With the limits of iOS, fifty at once took 104 MB and kept breaking; now they
+  take 38 and are faster.
+- iOS and routers: a download no longer fills a slow line with more than it can carry, and an app
+  that stops reading no longer keeps the memory of the others.
+- iOS and routers: paused videos no longer stop the downloads that go on through Hysteria2, TUIC,
+  smux (on every device) or WireGuard, and these stay within the memory. With 15 paused, ten
+  Hysteria2 downloads went from about 10 to 470 Mbit/s. On other Linux devices and Android,
+  WireGuard also needs less memory.
 - iOS: when memory runs out, the connections whose app takes nothing are closed first,
   not every connection.
 - iOS: a new download is no longer slow (16 Mbit/s instead of about 140) while two others

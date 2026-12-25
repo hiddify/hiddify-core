@@ -23,6 +23,8 @@ PROTOCOL_TAGS=with_embedded_tor,with_openvpn,with_openconnect,with_masque,with_k
 # Tailscale: a profile's tailscale endpoint joins the tailnet inside the one VPN (Android has a
 # single VPN slot, hiddify-app#2839). The ts_omit_* tags drop what a client never uses, as
 # upstream's libbox build does, to keep the size and memory down.
+# On iOS 15 its tables take 1.7 MB of the 50 the VPN has, used or not. From iOS 16 on the system loads
+# such tables only when they are read and does not count them, so it stays in the iOS build.
 TAILSCALE_TAGS=with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird
 SERVICE_TAGS=with_v2ray_api,$(TAILSCALE_TAGS)
 # Naive (cronet) is part of every build unless disabled explicitly: `make NAIVE=0 <target>`
@@ -179,6 +181,9 @@ android: prepare kotlinc
 
 # Before Go 1.28, Go uses no AES and SHA-2 instructions on iOS; our sing-ffi turns them on (go.mod). It
 # can not when go downloaded its toolchain by itself, so the last line checks the library.
+# No heap sampling in the VPN's 50 MB: Go samples the first allocation there is, for which it makes a table of
+# 1.4 MB, so only the link can turn it off. The rest are the settings go.mod's Go version gives by itself.
+ios: LDFLAGS+=-X runtime.godebugDefault=$(shell go list -tags "$(TAGS)" -f '{{with .DefaultGODEBUG}}{{.}},{{end}}' ./cmd/main)memprofilerate=0
 ios: prepare
 	mkdir -p $(BINDIR)
 	$(FFI_BUILD) --platform ios && \
