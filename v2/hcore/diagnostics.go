@@ -22,6 +22,7 @@ import (
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/hiddify/hiddify-core/v2/hcommon/constants"
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	E "github.com/sagernet/sing/common/exceptions"
 )
@@ -139,11 +140,26 @@ const (
 )
 
 func (s *CoreService) ListCrashReports(ctx context.Context, req *hcommon.Empty) (*CrashReportList, error) {
+	if C.IsIos && !inNetworkExtension(C.IsIos, static.globalPlatformInterface) {
+		archiveDeadRun(ctx, sWorkingPath, deadRunWait)
+	}
 	return &CrashReportList{Reports: listCrashReports(sWorkingPath)}, nil
 }
 
 func listCrashReports(workingPath string) []*CrashReport {
 	var reports []*CrashReport
+	// a run that ended while its core ran, with no stop (heartbeat.go): ended by the system or
+	// crashed, which the report has to tell; one that ended as the device restarted is no crash
+	var exits []heartbeatRecord
+	if entries, err := os.ReadDir(filepath.Join(workingPath, uncleanExitsDirectory)); err == nil {
+		for _, entry := range entries {
+			if entry.IsDir() {
+				record, _ := uncleanExitOf(filepath.Join(workingPath, uncleanExitsDirectory, entry.Name()))
+				exits = append(exits, record)
+				reports = append(reports, &CrashReport{Name: entry.Name(), Source: uncleanExitsDirectory, IsCrash: !record.Rebooted, CrashedAt: reportTime(entry.Name())})
+			}
+		}
+	}
 	for _, directory := range reportDirectories[:2] { // power reports are not crashes
 		entries, err := os.ReadDir(filepath.Join(workingPath, directory))
 		if err != nil {
@@ -155,18 +171,14 @@ func listCrashReports(workingPath string) []*CrashReport {
 			}
 			report := &CrashReport{Name: entry.Name(), Source: directory, CrashedAt: reportTime(entry.Name())}
 			content, _ := os.ReadFile(filepath.Join(workingPath, directory, entry.Name(), "go.log"))
-			report.IsCrash = directory == "oom_reports" || crashMarker.Match(content)
-			reports = append(reports, report)
-		}
-	}
-	// a run that ended while its core ran, with no stop (heartbeat.go): ended by the system or
-	// crashed, which the report has to tell; one that ended as the device restarted is no crash
-	if entries, err := os.ReadDir(filepath.Join(workingPath, uncleanExitsDirectory)); err == nil {
-		for _, entry := range entries {
-			if entry.IsDir() {
-				isCrash := !endedByReboot(filepath.Join(workingPath, uncleanExitsDirectory, entry.Name()))
-				reports = append(reports, &CrashReport{Name: entry.Name(), Source: uncleanExitsDirectory, IsCrash: isCrash, CrashedAt: reportTime(entry.Name())})
+			if directory == "oom_reports" {
+				// it says that memory was short in a run that ended without a stop, not that this ended
+				// it: the device may have restarted. The run's unclean exit tells, when there is one
+				report.IsCrash = !hasUncleanExit(exits, filepath.Join(workingPath, directory, entry.Name()))
+			} else {
+				report.IsCrash = crashMarker.Match(content)
 			}
+			reports = append(reports, report)
 		}
 	}
 	for _, name := range liveCrashFiles {
@@ -184,6 +196,24 @@ func listCrashReports(workingPath string) []*CrashReport {
 	}
 	sort.SliceStable(reports, func(i, j int) bool { return reports[i].CrashedAt < reports[j].CrashedAt })
 	return reports
+}
+
+// hasUncleanExit reports whether one of exits is of the run the OOM report in directory is of. The recorder
+// starts with the process and the heartbeat with the first service in it, which may be seconds later.
+func hasUncleanExit(exits []heartbeatRecord, directory string) bool {
+	var metadata struct {
+		StartedAt  time.Time `json:"startedAt"`
+		RecordedAt time.Time `json:"recordedAt"`
+	}
+	content, err := os.ReadFile(filepath.Join(directory, "metadata.json"))
+	if err != nil || json.Unmarshal(content, &metadata) != nil || metadata.StartedAt.IsZero() {
+		return false
+	}
+	return slices.ContainsFunc(exits, func(exit heartbeatRecord) bool {
+		started, startErr := time.Parse(time.RFC3339, exit.StartedAt)
+		seen, seenErr := time.Parse(time.RFC3339, exit.SeenAt)
+		return startErr == nil && seenErr == nil && !seen.Before(metadata.StartedAt) && !started.After(metadata.RecordedAt.Add(heartbeatEvery))
+	})
 }
 
 // appSummarySections are the sections of the app's app-info.json that metadata.json repeats, so

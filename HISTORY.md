@@ -29,6 +29,8 @@ Fixed
 - An AmneziaWG server accepts its peers' connections without a system interface.
 - A connection that died without a word (smux, gRPC, TrustTunnel) is left after 15 to 30 seconds.
 - WARP through Psiphon no longer uses a whole CPU core when a Psiphon tunnel ends.
+- iOS: when the VPN was ended for its memory, the report says so with the last numbers, and the app offers it also when the VPN
+  did not start again. A device that restarted while memory was short is no longer reported as out of memory.
 - iOS tells how much memory the VPN may have; it is no longer a constant.
 - iOS no longer ends the VPN at 50 MB with a list of about 1,500 servers, and the core collects its memory
   far less often there, which cost battery.
