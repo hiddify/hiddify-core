@@ -28,6 +28,8 @@ Changed
 
 Fixed
 ~~~~~
+- On a network that blocks the public DNS servers, proxies given by name connect: the network's own DNS is asked when no
+  other direct DNS server answers (hiddify-app #3081). Not yet on desktop Linux in VPN mode.
 - Linux: the kill switch's firewall no longer blocks all apps while the TUN has auto_redirect, its default:
   it did not know what auto_redirect sends to its own port and marks for the TUN (hiddify-app #3076).
 - Uploads through our own TrustTunnel, XHTTP, HTTP and h2mux servers are no longer held to about 140 Mbit/s at 60 ms.
