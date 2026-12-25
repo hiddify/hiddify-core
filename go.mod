@@ -333,7 +333,7 @@ require (
 
 // replace github.com/sagernet/sing-box => github.com/hiddify/hiddify-sing-box v1.13.0-rc.2.0.20260209222802-dd10a2129de7
 
-// replace github.com/xtls/xray-core => github.com/hiddify/xray-core v0.0.0-20260124181826-59e6569c13e9
+replace github.com/xtls/xray-core => github.com/hiddify/xray-core v0.0.0-20261225112841-03dfb66a3b4f
 
 replace github.com/bepass-org/warp-plus => github.com/hiddify/warp-plus v0.0.0-20240717223357-4f3122e0d11d
 
@@ -359,7 +359,7 @@ replace github.com/sagernet/quic-go => ./hiddify-sing-box/replace/quic-go
 
 replace github.com/Psiphon-Labs/psiphon-tls => ./hiddify-sing-box/replace/psiphon-tls
 
-replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/hiddify/psiphon-tunnel-core v0.0.0-20261224103623-aa969f728c1c
+replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/hiddify/psiphon-tunnel-core v0.0.0-20261225021640-08f5dc1a8c67
 
 replace github.com/net2share/vaydns => github.com/hiddify/vaydns v0.3.1-0.20261224075852-8126d24f98bd
 

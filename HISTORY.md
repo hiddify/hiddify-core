@@ -24,6 +24,12 @@ Changed
 
 Fixed
 ~~~~~
+- Uploads through our own TrustTunnel, XHTTP, HTTP and h2mux servers are no longer held to about 140 Mbit/s at 60 ms.
+- KCP and AmneziaWG need a third and an eighth of the memory in fast uploads.
+- An AmneziaWG server accepts its peers' connections without a system interface.
+- A connection that died without a word (smux, gRPC, TrustTunnel) is left after 15 to 30 seconds.
+- WARP through Psiphon no longer uses a whole CPU core when a Psiphon tunnel ends.
+- iOS tells how much memory the VPN may have; it is no longer a constant.
 - iOS no longer ends the VPN at 50 MB with a list of about 1,500 servers, and the core collects its memory
   far less often there, which cost battery.
 - iOS no longer ends the VPN when another profile is chosen while connected: the core restarts with it instead
