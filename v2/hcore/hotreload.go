@@ -119,6 +119,8 @@ func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err er
 		Log(LogLevel_INFO, LogType_CORE, "hot reload: the config did not change")
 		return MessageType_EMPTY, nil
 	}
+	// read before the check, which may rewrite an option: a start reads them from the same config
+	rememberDetails := proxyDetailsToRemember(options)
 	if err := libbox.CheckConfigOptions(options); err != nil {
 		return MessageType_ERROR_BUILDING_CONFIG, err
 	}
@@ -149,7 +151,7 @@ func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err er
 	redact.Set(newHidden)
 	appliedConfig = key
 	recordDelegatedSystemProxy(delegatedProxy)
-	rememberProxyDetails(options)
+	rememberDetails()
 	static.previousStartRequest = in
 	saveLastStartRequest(in)
 	saveCurrentConfig(ctx, filepath.Join(sWorkingPath, "data/current-config.json"), *options)
