@@ -1,6 +1,9 @@
 package project
 
 import (
+	"encoding/json"
+	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,11 +44,12 @@ type Platform struct {
 }
 
 type Flags struct {
-	Tags     []string `json:"tags,omitempty"`
-	LDFlags  string   `json:"ldflags,omitempty"`
-	GCFlags  string   `json:"gcflags,omitempty"`
-	Trimpath bool     `json:"trimpath"`
-	BuildVCS *bool    `json:"buildvcs,omitempty"`
+	Tags     []string          `json:"tags,omitempty"`
+	LDFlags  string            `json:"ldflags,omitempty"`
+	GCFlags  string            `json:"gcflags,omitempty"`
+	Trimpath bool              `json:"trimpath"`
+	BuildVCS *bool             `json:"buildvcs,omitempty"`
+	Overlay  map[string]string `json:"overlay,omitempty"`
 }
 
 type Override struct {
@@ -61,11 +65,12 @@ type Match struct {
 }
 
 type Changes struct {
-	TagsAppend    []string `json:"tags_append,omitempty"`
-	TagsRemove    []string `json:"tags_remove,omitempty"`
-	LDFlagsAppend string   `json:"ldflags_append,omitempty"`
-	GCFlagsAppend string   `json:"gcflags_append,omitempty"`
-	Trimpath      *bool    `json:"trimpath,omitempty"`
+	TagsAppend    []string          `json:"tags_append,omitempty"`
+	TagsRemove    []string          `json:"tags_remove,omitempty"`
+	LDFlagsAppend string            `json:"ldflags_append,omitempty"`
+	GCFlagsAppend string            `json:"gcflags_append,omitempty"`
+	Trimpath      *bool             `json:"trimpath,omitempty"`
+	Overlay       map[string]string `json:"overlay,omitempty"`
 }
 
 type Job struct {
@@ -135,6 +140,7 @@ func (f *Flags) apply(c Changes) {
 	if c.Trimpath != nil {
 		f.Trimpath = *c.Trimpath
 	}
+	maps.Copy(f.Overlay, c.Overlay)
 }
 
 func (f Flags) BuildFlags() []string {
@@ -155,6 +161,14 @@ func (f Flags) BuildFlags() []string {
 		args = append(args, "-ldflags="+f.LDFlags)
 	}
 	return args
+}
+
+func WriteOverlay(path string, replace map[string]string) error {
+	content, err := json.Marshal(map[string]map[string]string{"Replace": replace})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, content, 0o644)
 }
 
 func (p Platform) Binding() string {

@@ -6,6 +6,7 @@ import (
 	"go/format"
 	"go/types"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -76,7 +77,17 @@ type value struct {
 }
 
 func Generate(ctx context.Context, job *project.Job, env ...string) (*Sources, error) {
-	flags := append(job.Builds[0].BuildFlags(), "-buildmode="+job.BuildMode())
+	work, err := os.MkdirTemp("", "sing-ffi-bind-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
+	overlayPath := filepath.Join(work, "overlay.json")
+	err = project.WriteOverlay(overlayPath, job.Builds[0].Overlay)
+	if err != nil {
+		return nil, err
+	}
+	flags := append(job.Builds[0].BuildFlags(), "-buildmode="+job.BuildMode(), "-overlay="+overlayPath)
 	pkgs, err := packages.Load(&packages.Config{
 		Context:    ctx,
 		BuildFlags: flags,

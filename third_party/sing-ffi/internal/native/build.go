@@ -2,6 +2,7 @@ package native
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,6 +29,7 @@ func BuildTarget(ctx context.Context, output string, src *bind.Sources, index in
 	if err != nil {
 		return err
 	}
+	maps.Copy(replace, selected.Overlay)
 	for i, filename := range files {
 		path := filepath.Join(work, filename)
 		if err = os.WriteFile(path, append([]byte("//go:build ignore\n\n"), sources[i]...), 0o644); err != nil {
