@@ -46,6 +46,10 @@ const KillSwitchMark uint32 = 0x4869
 // core fell back without it.
 var KillSwitchMarks = []uint32{KillSwitchMark, tun.DefaultAutoRedirectOutputMark}
 
+// KillSwitchTunnelMark is the mark sing-tun's auto_redirect puts on what it sends into the TUN on
+// Linux. The firewall sees such a packet before it is routed there, so it knows it by the mark.
+const KillSwitchTunnelMark uint32 = tun.DefaultAutoRedirectInputMark
+
 // killSwitchFirewall says whether the TUN built for hopts runs behind the kill switch's firewall,
 // which then needs a fixed TUN name and marked sockets on Linux.
 func killSwitchFirewall(hopts *HiddifyOptions) bool {

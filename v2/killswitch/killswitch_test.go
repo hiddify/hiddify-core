@@ -18,6 +18,7 @@ var testOptions = Options{
 	},
 	TunInterface: "hiddify-tun",
 	Marks:        []uint32{0x4869, 0x2024},
+	TunnelMark:   0x2023,
 }
 
 func TestPfRules(t *testing.T) {
@@ -62,17 +63,24 @@ func TestPfParsing(t *testing.T) {
 }
 
 func TestNftRuleset(t *testing.T) {
-	var output, forward []string
+	var output, forward, postrouting []string
 	for _, rule := range nftRules(testOptions) {
-		if rule.chain == "output" {
+		switch rule.chain {
+		case "output":
 			output = append(output, rule.String())
-		} else {
+		case "forward":
 			forward = append(forward, rule.String())
+		case "postrouting":
+			postrouting = append(postrouting, rule.String())
 		}
 	}
 	wantOutput := []string{
 		`oifname "lo" accept`,
+		// what auto_redirect sent to its port or marked, whose first route was by another interface
+		`meta nfproto ipv4 ip daddr 127.0.0.0/8 accept`,
+		`meta nfproto ipv6 ip6 daddr ::1/128 accept`,
 		`oifname "hiddify-tun" accept`,
+		`meta mark 0x2023 accept`,
 		`meta mark 0x4869 accept`,
 		`meta mark 0x2024 accept`,
 		`meta nfproto ipv4 meta l4proto udp th sport 68 th dport 67 accept`,
@@ -98,13 +106,21 @@ func TestNftRuleset(t *testing.T) {
 	if len(forward) != 2+len(lanPrefixes) || forward[0] != `iifname "hiddify-tun" accept` || forward[1] != `oifname "hiddify-tun" accept` {
 		t.Fatalf("forward chain:\n%s", strings.Join(forward, "\n"))
 	}
+	// what auto_redirect marked for the TUN leaves by no other interface, once the TUN is gone
+	if len(postrouting) != 1 || postrouting[0] != `oifname != "hiddify-tun" oifname != "lo" meta mark 0x2023 drop` {
+		t.Fatalf("postrouting chain:\n%s", strings.Join(postrouting, "\n"))
+	}
 	ruleset := nftRuleset(Options{})
 	if !strings.Contains(ruleset, "type filter hook output priority filter; policy drop;") ||
-		!strings.Contains(ruleset, "type filter hook forward priority filter; policy drop;") {
+		!strings.Contains(ruleset, "type filter hook forward priority filter; policy drop;") ||
+		!strings.Contains(ruleset, "type filter hook postrouting priority filter; policy accept;") {
 		t.Fatalf("chains do not drop:\n%s", ruleset)
 	}
 	// no LAN, no TUN name: only loopback, DHCP and neighbour discovery pass, nothing is forwarded
-	if strings.Contains(ruleset, "daddr") || strings.Contains(ruleset, "iifname") {
+	for _, prefix := range loopbackPrefixes {
+		ruleset = strings.Replace(ruleset, "daddr "+prefix.String(), "", 1)
+	}
+	if strings.Contains(ruleset, "daddr") || strings.Contains(ruleset, "iifname") || strings.Contains(ruleset, "mark") {
 		t.Fatalf("passes nothing asked for:\n%s", ruleset)
 	}
 }

@@ -10,26 +10,50 @@ import (
 // what no rule of theirs accepts. A drop in any base chain is final, so other tables (sing-tun's
 // auto_redirect, firewalld, Docker) cannot let out what this one drops, and its accepts let
 // nothing past theirs.
+//
+// The output chain sees the interface of a packet's first route. auto_redirect sends an app's
+// packet elsewhere in the same hook, which does not change that interface: TCP to its port on
+// loopback, and the rest into the TUN by a mark. So the output chain also lets out what goes to
+// a loopback address or carries the mark, and the postrouting chain, which sees the interface the
+// packet really leaves by, drops what carries the mark and leaves by another one than the TUN:
+// after a crash auto_redirect's rules still mark, with no TUN left to route to.
 const nftTable = "hiddify-killswitch"
 
-// nftRule is one accept rule of the table. Every field set must match.
-type nftRule struct {
-	chain           string
-	family          int
-	inInterface     string
-	outInterface    string
-	mark            uint32
-	protocol        uint8
-	sourcePort      uint16
-	destinationPort uint16
-	icmpType        uint8
-	destination     netip.Prefix
-	comment         string
+// nftChains are the table's chains, each on the hook of its name, and whether it drops what no
+// rule of it accepts.
+var nftChains = []struct {
+	name string
+	drop bool
+}{{"output", true}, {"forward", true}, {"postrouting", false}}
+
+// loopbackPrefixes are the addresses that never leave the computer.
+var loopbackPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("127.0.0.0/8"),
+	netip.MustParsePrefix("::1/128"),
 }
 
-// nftRules is the table's accept rules for options. The output chain is this computer's own
+// nftRule is one rule of the table, which accepts, or drops with drop set. Every field set must
+// match.
+type nftRule struct {
+	chain        string
+	family       int
+	inInterface  string
+	outInterface string
+	// notOutInterfaces are the interfaces the packet must not leave by.
+	notOutInterfaces []string
+	mark             uint32
+	protocol         uint8
+	sourcePort       uint16
+	destinationPort  uint16
+	icmpType         uint8
+	destination      netip.Prefix
+	drop             bool
+	comment          string
+}
+
+// nftRules is the table's rules for options. The output chain is this computer's own
 // traffic; the forward chain is what it routes for others (a router, containers, VMs), which may
-// leave through the TUN or to the local network only.
+// leave through the TUN or to the local network only; the postrouting chain is both (see nftTable).
 func nftRules(options Options) []nftRule {
 	var rules []nftRule
 	for _, item := range passes(options) {
@@ -38,10 +62,16 @@ func nftRules(options Options) []nftRule {
 		case item.loopback:
 			rule.outInterface = "lo"
 			rules = append(rules, rule)
+			for _, prefix := range loopbackPrefixes {
+				rules = append(rules, nftRule{chain: "output", family: familyOf(prefix), destination: prefix, comment: item.name})
+			}
 		case item.tunnel:
 			if options.TunInterface != "" {
 				rule.outInterface = options.TunInterface
 				rules = append(rules, rule)
+				if options.TunnelMark != 0 {
+					rules = append(rules, nftRule{chain: "output", mark: options.TunnelMark, comment: item.name})
+				}
 			}
 		case item.core:
 			for _, mark := range options.Marks {
@@ -74,14 +104,24 @@ func nftRules(options Options) []nftRule {
 	}
 	if options.AllowLAN {
 		for _, prefix := range lanPrefixes {
-			family := 6
-			if prefix.Addr().Is4() {
-				family = 4
-			}
-			rules = append(rules, nftRule{chain: "forward", family: family, destination: prefix, comment: "local network"})
+			rules = append(rules, nftRule{chain: "forward", family: familyOf(prefix), destination: prefix, comment: "local network"})
 		}
 	}
+	if options.TunInterface != "" && options.TunnelMark != 0 {
+		rules = append(rules, nftRule{
+			chain: "postrouting", mark: options.TunnelMark, notOutInterfaces: []string{options.TunInterface, "lo"},
+			drop: true, comment: "tunnel",
+		})
+	}
 	return rules
+}
+
+// familyOf is 4 or 6, the address family of prefix.
+func familyOf(prefix netip.Prefix) int {
+	if prefix.Addr().Is4() {
+		return 4
+	}
+	return 6
 }
 
 // String is the rule in nft's syntax, for the logs and the tests.
@@ -98,6 +138,9 @@ func (r nftRule) String() string {
 	}
 	if r.outInterface != "" {
 		parts = append(parts, fmt.Sprintf("oifname %q", r.outInterface))
+	}
+	for _, name := range r.notOutInterfaces {
+		parts = append(parts, fmt.Sprintf("oifname != %q", name))
 	}
 	if r.mark != 0 {
 		parts = append(parts, fmt.Sprintf("meta mark 0x%x", r.mark))
@@ -123,7 +166,11 @@ func (r nftRule) String() string {
 			parts = append(parts, "ip6 daddr "+r.destination.String())
 		}
 	}
-	parts = append(parts, "accept")
+	if r.drop {
+		parts = append(parts, "drop")
+	} else {
+		parts = append(parts, "accept")
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -131,10 +178,14 @@ func (r nftRule) String() string {
 func nftRuleset(options Options) string {
 	var ruleset strings.Builder
 	fmt.Fprintf(&ruleset, "table inet %s {\n", nftTable)
-	for _, chain := range []string{"output", "forward"} {
-		fmt.Fprintf(&ruleset, "\tchain %s {\n\t\ttype filter hook %s priority filter; policy drop;\n", chain, chain)
+	for _, chain := range nftChains {
+		policy := "accept"
+		if chain.drop {
+			policy = "drop"
+		}
+		fmt.Fprintf(&ruleset, "\tchain %s {\n\t\ttype filter hook %s priority filter; policy %s;\n", chain.name, chain.name, policy)
 		for _, rule := range nftRules(options) {
-			if rule.chain == chain {
+			if rule.chain == chain.name {
 				fmt.Fprintf(&ruleset, "\t\t%s comment %q\n", rule, rule.comment)
 			}
 		}
