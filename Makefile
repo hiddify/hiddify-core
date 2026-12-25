@@ -181,6 +181,9 @@ android: prepare kotlinc
 
 # Before Go 1.28, Go uses no AES and SHA-2 instructions on iOS; our sing-ffi turns them on (go.mod). It
 # can not when go downloaded its toolchain by itself, so the last line checks the library.
+# No heap sampling in the VPN's 50 MB: Go samples the first allocation there is, for which it makes a table of
+# 1.4 MB, so only the link can turn it off. The rest are the settings go.mod's Go version gives by itself.
+ios: LDFLAGS+=-X runtime.godebugDefault=$(shell go list -tags "$(TAGS)" -f '{{with .DefaultGODEBUG}}{{.}},{{end}}' ./cmd/main)memprofilerate=0
 ios: prepare
 	mkdir -p $(BINDIR)
 	$(FFI_BUILD) --platform ios && \
