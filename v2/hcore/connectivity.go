@@ -142,14 +142,13 @@ func (h *HiddifyInstance) proxiesConnectivity() CoreStates {
 		return CoreStates_WAITING
 	}
 	monitor := monitoring.Get(ctx)
-	histories := monitor.OutboundsHistory("")
 	lowest, ok := box.Outbound().Outbound(config.OutboundURLTestTag)
 	if !ok {
-		return decideConnectivity(0, true, selectProxyLeaves(box, histories, monitor.Parked))
+		return decideConnectivity(0, true, selectProxyLeaves(box, monitor.OutboundHistory, monitor.Parked))
 	}
 	group, isGroup := lowest.(adapter.OutboundGroup)
 	if !isGroup {
-		return decideConnectivity(historyDelay(histories[config.OutboundURLTestTag]), false, nil)
+		return decideConnectivity(historyDelay(monitor.OutboundHistory(config.OutboundURLTestTag)), false, nil)
 	}
 	var leaves []int32
 	for _, tag := range group.All() {
@@ -157,14 +156,14 @@ func (h *HiddifyInstance) proxiesConnectivity() CoreStates {
 		if !isProxyTag(tag) || isGroupTag(box, tag) || monitor.Parked(tag) {
 			continue
 		}
-		leaves = append(leaves, historyDelay(histories[tag]))
+		leaves = append(leaves, historyDelay(monitor.OutboundHistory(tag)))
 	}
-	return decideConnectivity(historyDelay(histories[config.OutboundURLTestTag]), true, leaves)
+	return decideConnectivity(historyDelay(monitor.OutboundHistory(config.OutboundURLTestTag)), true, leaves)
 }
 
 // selectProxyLeaves are delays of non-group proxy members of "select" (the one proxy when
 // "lowest" was not built).
-func selectProxyLeaves(box *sbox.Box, histories map[string]*adapter.URLTestHistory, rests func(string) bool) []int32 {
+func selectProxyLeaves(box *sbox.Box, history func(string) *adapter.URLTestHistory, rests func(string) bool) []int32 {
 	sel, ok := box.Outbound().Outbound(config.OutboundSelectTag)
 	if !ok {
 		return nil
@@ -172,7 +171,7 @@ func selectProxyLeaves(box *sbox.Box, histories map[string]*adapter.URLTestHisto
 	group, isGroup := sel.(adapter.OutboundGroup)
 	if !isGroup {
 		if isProxyTag(sel.Tag()) {
-			return []int32{historyDelay(histories[sel.Tag()])}
+			return []int32{historyDelay(history(sel.Tag()))}
 		}
 		return nil
 	}
@@ -181,7 +180,7 @@ func selectProxyLeaves(box *sbox.Box, histories map[string]*adapter.URLTestHisto
 		if !isProxyTag(tag) || isGroupTag(box, tag) || rests(tag) {
 			continue
 		}
-		leaves = append(leaves, historyDelay(histories[tag]))
+		leaves = append(leaves, historyDelay(history(tag)))
 	}
 	return leaves
 }

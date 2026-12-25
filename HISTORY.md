@@ -24,6 +24,11 @@ Changed
 
 Fixed
 ~~~~~
+- iOS no longer ends the VPN at 50 MB with a list of about 1,500 servers, and the core collects its memory
+  far less often there, which cost battery.
+- A core that was stopped does not stay in memory: about 30 MB after 20 starts and stops.
+- An SSTP server is tested as soon as its tunnel is up; it was shown as failed although it worked.
+- AmneziaWG with a system tunnel (`useIntegratedTun`) works on Linux.
 - An `ssh://` link without a host key (`hk=`) works: its server was refused with "parse host key"
   (hiddify-core #256).
 - WARP registers on Android 7.0 and older, which do not know the issuer of the certificate its API has now.
