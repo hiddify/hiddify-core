@@ -74,7 +74,8 @@ func TestBuildConfigDNSGroups(t *testing.T) {
 	}{
 		// and ends with DoH on 443, all a proxy that carries only ports 80 and 443 can reach
 		DNSMultiRemoteTag: {2, []string{C.DNSTypeTCP, C.DNSTypeTCP, C.DNSTypeUDP, C.DNSTypeUDP, C.DNSTypeTLS, C.DNSTypeTLS, C.DNSTypeHTTPS, C.DNSTypeHTTPS, C.DNSTypeHTTPS}},
-		DNSMultiDirectTag: {0, []string{C.DNSTypeUDP, C.DNSTypeTCP, C.DNSTypeTLS, C.DNSTypeUDP, C.DNSTypeTCP, C.DNSTypeTLS}},
+		// and ends with the system resolver (hiddify-app#3081)
+		DNSMultiDirectTag: {0, []string{C.DNSTypeUDP, C.DNSTypeTCP, C.DNSTypeTLS, C.DNSTypeUDP, C.DNSTypeTCP, C.DNSTypeTLS, C.DNSTypeLocal}},
 	}
 	selectedTags := map[string]string{DNSMultiRemoteTag: DNSRemoteTag, DNSMultiDirectTag: DNSDirectTag}
 	for tag, want := range groups {

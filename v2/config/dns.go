@@ -231,12 +231,18 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	if err != nil {
 		return err
 	}
+	directServers := directGroup.Options.(*option.GroupDNSServerOptions).Servers
+	if asksSystemDNSLast(opt, C.IsLinux && !C.IsAndroid) {
+		directGroup.Options.(*option.GroupDNSServerOptions).Servers = append(slices.Clone(directServers), DNSLocalTag)
+	}
 	// A test of a proxy that is an IP tunnel (OpenVPN, WireGuard, ...) looks the test host up here,
 	// not at the proxy's exit. By the direct servers alone, a network that blocks them failed the
 	// test of a tunnel that worked (hiddify-app#3060). All are asked at once, as a test has only
 	// seconds: the direct ones, which need no proxy, and the remote ones, through the main proxy and
 	// through the profile alone, past an extra security hop that is not up.
-	testTags := append(slices.Clone(directGroup.Options.(*option.GroupDNSServerOptions).Servers), DNSRemoteTag)
+	// The system resolver is left out: asked at once with the others, a forged answer of the network
+	// would come first.
+	testTags := append(slices.Clone(directServers), DNSRemoteTag)
 	if !opt.RemoteDnsOnly { // there is no such server then
 		testTags = append(testTags, viaProfileResolver)
 	}
@@ -322,6 +328,23 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// options.DNS.StaticIPs["ipapi.co"] = []string{"www.speedtest.net", "cloudflare.com"}
 	// options.DNS.StaticIPs["api.ip.sb"] = []string{"www.speedtest.net", "cloudflare.com"}
 	return nil
+}
+
+// asksSystemDNSLast says whether the direct DNS group ends with the system resolver. The names of the
+// proxies' servers are looked up by that group alone, so on a network that blocks both the user's
+// direct server and the public fallback no proxy connected, while the network's own DNS worked
+// (hiddify-app#3081). It is the last one asked: the network may forge its answers.
+//
+// Not on desktop Linux with a TUN: there resolv.conf names systemd-resolved, which sends the query
+// back into our own TUN. The answer is a fake IP, which the core would keep as the proxy's address.
+// (Ignoring the fake ranges in the group is no way out: a router that runs a proxy with fake IPs of
+// its own answers from the same range, and there they work.) Android asks the network under the VPN,
+// Windows and macOS the physical interface's servers.
+func asksSystemDNSLast(opt *HiddifyOptions, desktopLinux bool) bool {
+	if getDnsAddress(opt.DirectDnsAddress) == C.DNSTypeLocal {
+		return false // it is the first one already
+	}
+	return !(desktopLinux && opt.EnableTun)
 }
 
 // resolvesHopByItself says whether the name of the extra security hop needs a server of its own. With

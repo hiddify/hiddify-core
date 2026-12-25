@@ -39,6 +39,9 @@ type Options struct {
 	TunInterface string `json:"tun_interface,omitempty"`
 	// Marks are the routing marks of the core's sockets, which pass (Linux).
 	Marks []uint32 `json:"marks,omitempty"`
+	// TunnelMark is the mark auto_redirect puts on the packets it sends into the TUN (Linux): they
+	// pass, and only through the TUN. It needs TunInterface.
+	TunnelMark uint32 `json:"tunnel_mark,omitempty"`
 	// Executable is the program whose connections pass, the core's (Windows): empty for this
 	// process's own.
 	Executable string `json:"executable,omitempty"`
