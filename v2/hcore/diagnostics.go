@@ -99,7 +99,7 @@ func writeGoroutineSnapshots(ctx context.Context, workingPath string, mode Setup
 			return
 		case <-ticker.C:
 		}
-		if !slices.Contains(running, static.CoreState) {
+		if !slices.Contains(running, currentCoreState()) {
 			continue
 		}
 		os.MkdirAll(filepath.Join(workingPath, "data"), 0o755)
@@ -403,7 +403,7 @@ func writeDiagnostics(workingPath, staging, destination string, req *ExportDiagn
 		"coreVersion": constants.Version,
 		"coreCommit":  constants.Commit(),
 		"goVersion":   runtime.Version(),
-		"coreState":   static.CoreState.String(),
+		"coreState":   currentCoreState().String(),
 		"reports":     listCrashReports(workingPath),
 		"workingPath": appRelativePath(workingPath),
 		"encrypted":   encrypt,

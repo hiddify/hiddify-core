@@ -47,7 +47,7 @@ func recordDelegatedSystemProxy(target *config.SystemProxyTarget) {
 func DelegatedSystemProxy() *config.SystemProxyTarget {
 	systemProxyState.access.Lock()
 	defer systemProxyState.access.Unlock()
-	if static.CoreState != CoreStates_STARTED {
+	if currentCoreState() != CoreStates_STARTED {
 		return nil
 	}
 	return systemProxyState.delegated
