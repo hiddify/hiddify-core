@@ -22,9 +22,10 @@ PROTOCOL_TAGS=with_embedded_tor,with_openvpn,with_openconnect,with_masque,with_k
 # grpcnotrace: gRPC without golang.org/x/net/trace, whose HTML templates keep unused code in the core.
 # Tailscale: a profile's tailscale endpoint joins the tailnet inside the one VPN (Android has a
 # single VPN slot, hiddify-app#2839). The ts_omit_* tags drop what a client never uses, as
-# upstream's libbox build does, to keep the size and memory down.
+# upstream's libbox build does, to keep the size and memory down. Not on iOS, where the VPN has 50 MB in
+# all: Tailscale takes 1.7 MB of it in every run, used or not (Go sets up every package at the start).
 TAILSCALE_TAGS=with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird
-SERVICE_TAGS=with_v2ray_api,$(TAILSCALE_TAGS)
+SERVICE_TAGS=$(call tags,with_v2ray_api $(TAILSCALE_TAGS))
 # Naive (cronet) is part of every build unless disabled explicitly: `make NAIVE=0 <target>`
 # (targets with no cronet library, e.g. CLI for mips/s390x and purego variants).
 NAIVE ?= 1
@@ -179,6 +180,7 @@ android: prepare kotlinc
 
 # Before Go 1.28, Go uses no AES and SHA-2 instructions on iOS; our sing-ffi turns them on (go.mod). It
 # can not when go downloaded its toolchain by itself, so the last line checks the library.
+ios: TAILSCALE_TAGS=
 ios: prepare
 	mkdir -p $(BINDIR)
 	$(FFI_BUILD) --platform ios && \

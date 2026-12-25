@@ -16,6 +16,8 @@ Added
 
 Changed
 ~~~~~~~
+- iOS: Tailscale is no longer in the core, whose VPN has 50 MB in all: it took 1.7 MB in every run, used or
+  not. The other proxies of a profile that has a Tailscale endpoint work as before.
 - The core library is smaller with the same features: 102 MB instead of 135 MB on Android
   arm64, 38 MB instead of 47 MB compressed, and as fast as before (docs/small-core.md)
 - The app key pair is new. Configs and links encrypted for the old public key do not

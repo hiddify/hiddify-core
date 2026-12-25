@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/json/badoption"
@@ -19,6 +21,8 @@ const DNSTailnetTag = "dns-tailnet"
 // TailnetDomainSuffix holds the MagicDNS names: every tailnet's are <machine>.<tailnet>.ts.net.
 var TailnetDomainSuffix = []string{"ts.net"}
 
+var errNoTailscale = errors.New("profile has no usable outbound: Tailscale is not in the iOS version of Hiddify, where it takes too much of the memory of the VPN")
+
 // isTailnet says whether end is a Tailscale endpoint.
 func isTailnet(end option.Endpoint) bool {
 	return end.Type == C.TypeTailscale
@@ -36,7 +40,17 @@ func isProxyEndpoint(end option.Endpoint) bool {
 
 // tailnetTag is the tag of the profile's first Tailscale endpoint, the one the tailnet is routed
 // to, or "" when it has none. A device is in one tailnet at a time, so a second one gets no routes.
+// Neither does any in a build without Tailscale: such an endpoint is an invalid proxy there, and the
+// other proxies of the profile work, while a MagicDNS server without Tailscale would fail the start.
 func tailnetTag(endpoints []option.Endpoint) string {
+	if !tailscaleIncluded {
+		return ""
+	}
+	return tailscaleEndpointTag(endpoints)
+}
+
+// tailscaleEndpointTag is the tag of the first Tailscale endpoint, "" when there is none.
+func tailscaleEndpointTag(endpoints []option.Endpoint) string {
 	for _, end := range endpoints {
 		if isTailnet(end) {
 			return end.Tag
