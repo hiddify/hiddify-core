@@ -28,6 +28,7 @@ Fixed
   far less often there, which cost battery.
 - iOS no longer ends the VPN when another profile is chosen while connected: the core restarts with it instead
   of keeping both in memory. So does a changed profile of a few hundred proxies or more.
+- A core that was stopped no longer keeps its proxies in memory, and a start makes them once instead of twice.
 - A core that was stopped does not stay in memory: about 30 MB after 20 starts and stops.
 - An SSTP server is tested as soon as its tunnel is up; it was shown as failed although it worked.
 - AmneziaWG with a system tunnel (`useIntegratedTun`) works on Linux.
