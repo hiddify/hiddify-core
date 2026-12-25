@@ -16,8 +16,8 @@ func filternetCacheDir() string {
 	return filepath.Join(sWorkingPath, "data", "filternet")
 }
 
-// filternetReportTimeout bounds a whole run: the probes take about half a minute and the speed
-// tests a few seconds each, but a network that drops packets makes every probe wait its timeout.
+// filternetReportTimeout bounds a whole run: on an open network it takes some seconds, but one that
+// drops packets makes every probe wait its timeout, about four minutes in all.
 const filternetReportTimeout = 5 * time.Minute
 
 // FilternetReport runs FilterNet (github.com/v7lthronyx1/filternet, by Aiden Azad) with no proxy,
@@ -62,7 +62,7 @@ func runFilternetReport(
 			if sendErr != nil || p.Stage == "done" {
 				return
 			}
-			if err := send(&FilternetReportEvent{Stage: p.Stage, Percent: int32(p.Percent), Detail: p.Detail}); err != nil {
+			if err := send(&FilternetReportEvent{Stage: filternetStage(p.Stage), Percent: int32(p.Percent), Detail: p.Detail}); err != nil {
 				sendErr = err
 				cancel()
 			}
@@ -95,4 +95,15 @@ func runFilternetReport(
 // has a config for works without a new Hiddify release.
 func filternetRegion(region string) string {
 	return filternet.NormalizeRegion(region)
+}
+
+// filternetStage is the stage the app is told. FilterNet reports the parts of its probes as stages
+// of their own (dpi, cloud); in the API they are all "probes", which the app has a text for. The
+// event's detail still names the part.
+func filternetStage(stage string) string {
+	switch stage {
+	case "dpi", "cloud":
+		return "probes"
+	}
+	return stage
 }

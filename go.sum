@@ -948,8 +948,8 @@ github.com/ugorji/go/codec v1.1.7 h1:2SvQaVZ1ouYrrKKwoSk2pzd4A9evlKJb9oTL+OaLUSs
 github.com/ugorji/go/codec v1.1.7/go.mod h1:Ax+UKWsSmolVDwsd+7N3ZtXu+yMGCf907BLYF3GoBXY=
 github.com/urfave/cli v1.20.0/go.mod h1:70zkFmudgCuE/ngEzBv17Jvp/497gISqfk5gWijbERA=
 github.com/urfave/cli v1.22.1/go.mod h1:Gos4lmkARVdJ6EkW0WaNv/tZAAMe9V7XWyB60NtXRu0=
-github.com/v7lthronyx1/filternet v0.0.0-20261220043510-cef50880f877 h1:HUVGJ7GhtOqvcfLHJMslJEg3L7RmtXL5umS4AdAmhSg=
-github.com/v7lthronyx1/filternet v0.0.0-20261220043510-cef50880f877/go.mod h1:ix+DJbZd32yh7DUZcCFuZoCsBIcJBmvAPRWlrkIkBfE=
+github.com/v7lthronyx1/filternet v0.0.0-20261225010355-0b0054c1835a h1:Zi66wcevFoo0iywEsi4AKxHWrJ1Dl76V7LHA/JykpjA=
+github.com/v7lthronyx1/filternet v0.0.0-20261225010355-0b0054c1835a/go.mod h1:ix+DJbZd32yh7DUZcCFuZoCsBIcJBmvAPRWlrkIkBfE=
 github.com/vishvananda/netlink v1.3.1 h1:3AEMt62VKqz90r0tmNhog0r/PpWKmrEShJU0wJW6bV0=
 github.com/vishvananda/netlink v1.3.1/go.mod h1:ARtKouGSTGchR8aMwmkzC0qiNPrrWO5JS/XMVl45+b4=
 github.com/vishvananda/netns v0.0.0-20200728191858-db3c7e526aae/go.mod h1:DD4vA1DwXk04H54A1oHXtwZmA0grkVMdPxx/VGLCah0=

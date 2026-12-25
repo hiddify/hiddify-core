@@ -250,7 +250,11 @@ New
   data/filternet; a stale cache, then its built-in global servers, are used
   when that fails. Region names such as `other`, `auto` or `world` mean
   `global`, and an unknown region (HTTP 404) is remembered for a day as the
-  global config instead of being fetched again on every report.
+  global config instead of being fetched again on every report. It also tests
+  aggressive TLS/SNI evasion modes (including anti-fragmentation RST traps on
+  CDN endpoints) and multi-resolver TCP/53, includes a copy-ready circumvention
+  playbook in the HTML report, and runs probes in phases to avoid mobile-network
+  timeouts.
 - The route test (TestRoute) takes the program a connection comes from
   (RouteTestRequest.process: a process name or path, or an Android package),
   so the rules by app match as for its real connection.
