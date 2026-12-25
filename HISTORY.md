@@ -26,6 +26,8 @@ Changed
 
 Fixed
 ~~~~~
+- Linux: the kill switch's firewall no longer blocks all apps while the TUN has auto_redirect, its default:
+  it did not know what auto_redirect sends to its own port and marks for the TUN (hiddify-app #3076).
 - Uploads through our own TrustTunnel, XHTTP, HTTP and h2mux servers are no longer held to about 140 Mbit/s at 60 ms.
 - KCP and AmneziaWG need a third and an eighth of the memory in fast uploads.
 - An AmneziaWG server accepts its peers' connections without a system interface.

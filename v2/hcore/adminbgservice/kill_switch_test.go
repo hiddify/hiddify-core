@@ -222,7 +222,8 @@ func TestKillSwitchRestore(t *testing.T) {
 	if in, engages, _ := firewall.counts(); !in || engages != 1 {
 		t.Fatalf("not set again: in=%v engages=%d", in, engages)
 	}
-	if state, _ := firewall.Saved(); !state.Options.AllowLAN || state.Options.TunInterface != config.KillSwitchTunName {
+	if state, _ := firewall.Saved(); !state.Options.AllowLAN || state.Options.TunInterface != config.KillSwitchTunName ||
+		state.Options.TunnelMark != config.KillSwitchTunnelMark {
 		t.Fatalf("set again with %+v", state.Options)
 	}
 	// the user stopped just before the service ended: released
