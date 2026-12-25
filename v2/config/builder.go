@@ -1224,8 +1224,10 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	}
 	// block-quic: after every rule that sends traffic direct, so only the QUIC bound for the proxy
 	// is rejected (the app's list rejects its own proxy rules' QUIC, see appRouteRules.add); none
-	// when the rest goes direct (default-outbound)
-	if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == OutboundMainDetour {
+	// when the rest goes direct or is refused whole (default-outbound)
+	if rule, ok := blockUnmatchedRule(hopt); ok {
+		routeRules = append(routeRules, rule)
+	} else if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == OutboundMainDetour {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
 	routeRules = withResolveDestination(routeRules, userRulesAt, hopt)

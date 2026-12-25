@@ -265,7 +265,8 @@ type RouteOptions struct {
 	UnownedTun string `json:"unowned-tun,omitempty"`
 	// DefaultOutbound is where the traffic no rule matches goes (route.final): "" or "proxy" for
 	// the main proxy, "direct" to send it out directly, so only the rules' traffic uses the proxy,
-	// e.g. a few apps by process name (hiddify-app#2979). Names are still resolved by the remote
+	// e.g. a few apps by process name (hiddify-app#2979), "block" to refuse it, so only the rules'
+	// traffic connects (hiddify-app#3079; see blockUnmatchedRule). Names are still resolved by the remote
 	// DNS: the system resolver asks for every app, so a DNS rule cannot tell the apps apart, and a
 	// poisoned direct answer would break the apps sent through the proxy. Not overridable.
 	DefaultOutbound string `json:"default-outbound,omitempty"`

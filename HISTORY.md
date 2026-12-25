@@ -13,6 +13,8 @@ Added
   own client does, and this turns it off.
 - `remote-dns-only` (off by default): only the user's remote DNS server answers the names of what goes
   through the proxy, with no fallback server (hiddify-app #3058).
+- `default-outbound`: `block` refuses the traffic no routing rule matches, so only what the rules send to
+  the proxy or direct connects (hiddify-app #3079).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 
