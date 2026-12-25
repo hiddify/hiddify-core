@@ -26,6 +26,22 @@ Changed
 
 Fixed
 ~~~~~
+- Uploads through our own TrustTunnel, XHTTP, HTTP and h2mux servers are no longer held to about 140 Mbit/s at 60 ms.
+- KCP and AmneziaWG need a third and an eighth of the memory in fast uploads.
+- An AmneziaWG server accepts its peers' connections without a system interface.
+- A connection that died without a word (smux, gRPC, TrustTunnel) is left after 15 to 30 seconds.
+- WARP through Psiphon no longer uses a whole CPU core when a Psiphon tunnel ends.
+- iOS: when the VPN was ended for its memory, the report says so with the last numbers, and the app offers it also when the VPN
+  did not start again. A device that restarted while memory was short is no longer reported as out of memory.
+- iOS tells how much memory the VPN may have; it is no longer a constant.
+- iOS no longer ends the VPN at 50 MB with a list of about 1,500 servers, and the core collects its memory
+  far less often there, which cost battery.
+- iOS no longer ends the VPN when another profile is chosen while connected: the core restarts with it instead
+  of keeping both in memory. So does a changed profile of a few hundred proxies or more.
+- A core that was stopped no longer keeps its proxies in memory, and a start makes them once instead of twice.
+- A core that was stopped does not stay in memory: about 30 MB after 20 starts and stops.
+- An SSTP server is tested as soon as its tunnel is up; it was shown as failed although it worked.
+- AmneziaWG with a system tunnel (`useIntegratedTun`) works on Linux.
 - An `ssh://` link without a host key (`hk=`) works: its server was refused with "parse host key"
   (hiddify-core #256).
 - WARP registers on Android 7.0 and older, which do not know the issuer of the certificate its API has now.

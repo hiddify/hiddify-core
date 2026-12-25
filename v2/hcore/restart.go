@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"context"
+	"runtime/debug"
 	"time"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -35,6 +36,10 @@ func queueRestartLocked(ctx context.Context, in *StartRequest) <-chan operationR
 		log.Debug("[Service] Restarting")
 		if response, err := stopLocked(); err != nil {
 			return response, err
+		}
+		if oomKillerEnabled() {
+			// what the old engine held goes back before the new one needs it (needsRoomToReload)
+			debug.FreeOSMemory()
 		}
 		if C.IsAndroid && static.HiddifyOptions.EnableTun {
 			sleepContext(ctx, time.Second)

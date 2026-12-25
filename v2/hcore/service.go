@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/hiddify/hiddify-core/v2/config"
 
@@ -17,7 +18,6 @@ import (
 	"github.com/sagernet/sing-box/daemon"
 	"github.com/sagernet/sing-box/experimental/clashapi"
 	"github.com/sagernet/sing-box/experimental/clashapi/trafficontrol"
-	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/json"
 	"github.com/sagernet/sing/service"
@@ -120,7 +120,7 @@ func NewService(ctx context.Context, options option.Options, stop <-chan struct{
 
 // buildService creates the service, stores it in created (when given) as soon as it can be
 // interrupted, and starts it, unless abandoned (when given) is set by then: a start left behind
-// in the config check never starts its service.
+// before that never starts its service.
 func buildService(ctx context.Context, options option.Options, created *atomic.Pointer[daemon.StartedService], abandoned *atomic.Bool) (*daemon.StartedService, error) {
 	// ctx = filemanager.WithDefault(ctx, sWorkingPath, sTempPath, sUserID, sGroupID)
 	logInterface := LogInterface{}
@@ -134,11 +134,8 @@ func buildService(ctx context.Context, options option.Options, created *atomic.P
 	}
 	withOOMKiller(ctx, &bopts)
 	watch := newStopwatch("start/service")
-	err := libbox.CheckConfigOptions(&options)
-	if err != nil {
-		return nil, err
-	}
-	watch.step("checking the config")
+	// no check of the config before: it makes every outbound once, only to close it, and the start
+	// itself fails with the same error
 	instance := daemon.NewStartedService(bopts)
 	if created != nil {
 		created.Store(instance)
@@ -154,7 +151,7 @@ func buildService(ctx context.Context, options option.Options, created *atomic.P
 		closeService(instance)
 		return nil, errStartAbandoned
 	}
-	if err := instance.StartOrReloadService(ctx, string(content), nil); err != nil {
+	if err := instance.StartOrReloadService(ctx, unsafe.String(unsafe.SliceData(content), len(content)), nil); err != nil {
 		closeService(instance)
 		return nil, err
 	}
