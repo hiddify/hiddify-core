@@ -34,7 +34,7 @@ func TestDefaultOutboundBlock(t *testing.T) {
 			if !options.Route.Rules[at[0]].DefaultOptions.RejectOptions.NoDrop {
 				t.Fatal("the reject turns into a drop, which keeps the apps waiting")
 			}
-			if options.Route.Final != OutboundMainDetour {
+			if options.Route.Final.Tag != OutboundMainDetour {
 				t.Fatalf("final is %q", options.Route.Final)
 			}
 			// the catch-all covers QUIC: only the proxy rule's own QUIC reject may be there
@@ -54,7 +54,7 @@ func TestDefaultOutboundProxyAndDirect(t *testing.T) {
 		if at := ruleIndex(options, isCatchAllReject); len(at) != 0 {
 			t.Fatalf("%q: catch-all reject at %v", value, at)
 		}
-		if options.Route.Final != final {
+		if options.Route.Final.Tag != final {
 			t.Fatalf("%q: final is %q", value, options.Route.Final)
 		}
 	}
