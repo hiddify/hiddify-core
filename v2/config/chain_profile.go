@@ -159,7 +159,7 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 		*outbounds = append(*outbounds, option.Outbound{
 			Type:    C.TypeSelector,
 			Tag:     tag,
-			Options: &option.SelectorOutboundOptions{Outbounds: members, Default: members[0], InterruptExistConnections: true},
+			Options: &option.SelectorOutboundOptions{Outbounds: option.OutboundReferences(members...), Default: option.OutboundReference{Tag: members[0]}, InterruptExistConnections: true},
 		})
 		return nil
 	}
@@ -185,8 +185,8 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 			Type: C.TypeSelector,
 			Tag:  tag,
 			Options: &option.SelectorOutboundOptions{
-				Outbounds:                 append([]string{lowest}, members...),
-				Default:                   lowest,
+				Outbounds:                 option.OutboundReferences(append([]string{lowest}, members...)...),
+				Default:                   option.OutboundReference{Tag: lowest},
 				InterruptExistConnections: true,
 			},
 		},
@@ -223,10 +223,10 @@ func chainProfileDetour(options any, detour string, renames map[string]string) {
 		return
 	}
 	dialer := wrapper.TakeDialerOptions()
-	if renamed, ok := renames[dialer.Detour]; ok && dialer.Detour != "" {
-		dialer.Detour = renamed
+	if renamed, ok := renames[dialer.Detour.Tag]; ok && dialer.Detour.Tag != "" {
+		dialer.Detour.Tag = renamed
 	} else {
-		dialer.Detour = detour
+		dialer.Detour = option.OutboundReference{Tag: detour}
 	}
 	wrapper.ReplaceDialerOptions(dialer)
 }

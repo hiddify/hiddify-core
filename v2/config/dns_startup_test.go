@@ -216,7 +216,7 @@ func assertIsolatedDNSStartupRuntimeSurface(t *testing.T, options *option.Option
 func assertDNSDetour(t *testing.T, options *option.Options, tag string, expected string) {
 	t.Helper()
 	actual := dnsDialerOptions(t, dnsServerByTag(t, options, tag)).Detour
-	if actual != expected {
+	if actual.Tag != expected {
 		t.Errorf("DNS server %q detour = %q, want %q", tag, actual, expected)
 	}
 }
@@ -265,7 +265,7 @@ func assertNoDNSDetourTargetsEmptyDirectOutbound(t *testing.T, options *option.O
 			continue
 		}
 		detour := dialerOptions.TakeDialerOptions().Detour
-		if _, targetsEmptyDirect := emptyDirectTags[detour]; targetsEmptyDirect {
+		if _, targetsEmptyDirect := emptyDirectTags[detour.Tag]; targetsEmptyDirect {
 			t.Errorf("DNS server %q detours through semantically empty direct outbound %q", server.Tag, detour)
 		}
 	}
@@ -275,7 +275,7 @@ func setDNSDetour(t *testing.T, options *option.Options, tag string, detour stri
 	t.Helper()
 	server := dnsServerByTag(t, options, tag)
 	dialerOptions := dnsDialerOptions(t, server)
-	dialerOptions.Detour = detour
+	dialerOptions.Detour = option.OutboundReference{Tag: detour}
 	server.Options.(option.DialerOptionsWrapper).ReplaceDialerOptions(dialerOptions)
 }
 

@@ -104,13 +104,13 @@ func TestBuildConfigDNSGroups(t *testing.T) {
 		}
 	}
 	// remote members dial through the main selector, the DoH on 443 too (hiddify-app#2634)
-	if d := servers[DNSMultiRemoteTag+"-1"].Options.(*option.RemoteDNSServerOptions).Detour; d != OutboundSelectTag {
+	if d := servers[DNSMultiRemoteTag+"-1"].Options.(*option.RemoteDNSServerOptions).Detour; d.Tag != OutboundSelectTag {
 		t.Fatalf("remote tcp member detour = %q, want %q", d, OutboundSelectTag)
 	}
 	// the DoH members too, on 443, with extra security off (hiddify-app#2634)
 	for _, name := range []string{"google", "rethinkdns", "cloudflare"} {
 		doh := servers[DNSRemoteViaProfileTag+"-"+name].Options.(*option.RemoteHTTPSDNSServerOptions)
-		if doh.Detour != OutboundSelectTag {
+		if doh.Detour.Tag != OutboundSelectTag {
 			t.Fatalf("remote DoH member %s detour = %q, want %q", name, doh.Detour, OutboundSelectTag)
 		}
 		if doh.ServerPort != 0 && doh.ServerPort != 443 {
@@ -183,7 +183,7 @@ func TestBuildConfigRemoteDNSNameResolvedThroughProxy(t *testing.T) {
 		for _, server := range options.DNS.Servers {
 			dialer := dnsDialer(server)
 			// the WARP config's own lookup goes its own way, before any proxy is up
-			if dialer == nil || dialer.Detour == "" || server.Tag == DNSRemoteNoWarpTag {
+			if dialer == nil || dialer.Detour.Tag == "" || server.Tag == DNSRemoteNoWarpTag {
 				continue
 			}
 			if dialer.DomainResolver == nil || dialer.DomainResolver.Server == "" {
@@ -193,7 +193,7 @@ func TestBuildConfigRemoteDNSNameResolvedThroughProxy(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: %s resolves its name with %q, which is not a server", remote, server.Tag, dialer.DomainResolver.Server)
 			}
-			if d := dnsDialer(resolver); d == nil || d.Detour == "" {
+			if d := dnsDialer(resolver); d == nil || d.Detour.Tag == "" {
 				t.Fatalf("%s: %s dials through %q but resolves its name with %s, outside the tunnel", remote, server.Tag, dialer.Detour, resolver.Tag)
 			}
 		}

@@ -10,8 +10,8 @@ import (
 
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-wireguard/hiddify"
 	"github.com/sagernet/sing/common/json/badoption"
-	"github.com/sagernet/wireguard-go/hiddify"
 )
 
 // Chain hops ("extra security" / "unblocker") configured in the app settings.
@@ -438,8 +438,8 @@ func chainSelectableHop(status string, hop ChainHopOptions, tag, detour string, 
 			Type: C.TypeSelector,
 			Tag:  tag,
 			Options: &option.SelectorOutboundOptions{
-				Outbounds:                 append([]string{lowest}, members...),
-				Default:                   lowest,
+				Outbounds:                 option.OutboundReferences(append([]string{lowest}, members...)...),
+				Default:                   option.OutboundReference{Tag: lowest},
 				InterruptExistConnections: true,
 			},
 		},
@@ -469,10 +469,10 @@ func chainDialer(options any, outboundTag, hopTag string, resolver *option.Domai
 		return
 	}
 	dialer := wrapper.TakeDialerOptions()
-	if dialer.Detour != "" && !directs[dialer.Detour] {
+	if dialer.Detour.Tag != "" && !directs[dialer.Detour.Tag] {
 		return
 	}
-	dialer.Detour = hopTag
+	dialer.Detour = option.OutboundReference{Tag: hopTag}
 	if dialer.DomainResolver == nil || dialer.DomainResolver.Server == "" {
 		dialer.DomainResolver = resolver
 	}
@@ -505,7 +505,7 @@ func chainWarpEndpoint(tag, chainStatus string, warp ChainWarpOptions, detour, m
 		Noise: chainWarpNoise(warp),
 		Mode:  warpMode,
 	}
-	options.Detour = detour
+	options.Detour = option.OutboundReference{Tag: detour}
 	switch chainWarpEndpointSource(chainStatus, warp, detour, warpMode) {
 	case WarpEndpointCustom:
 		// In masque mode the endpoint reads this as the MASQUE peer, not the WireGuard one; in
@@ -707,7 +707,7 @@ func chainPsiphonOutbound(tag, chainStatus string, psiphon ChainPsiphonOptions, 
 	}
 	// "hiddify": the Psiphon config embedded at build time (falls back to the defaults without it)
 	options := &option.PsiphonOutboundOptions{Config: "hiddify", EgressRegion: region}
-	options.Detour = detour
+	options.Detour = option.OutboundReference{Tag: detour}
 	if chainStatus == ChainStatusUnblocker { // behind a detour the core does not scan
 		options.Scanner = chainPsiphonScanner(chainStatus, psiphon.Scanner)
 	}
@@ -754,10 +754,10 @@ func redirectRemovedPsiphon(outbounds []option.Outbound, endpoints []option.Endp
 			return
 		}
 		dialer := wrapper.TakeDialerOptions()
-		if !removed[dialer.Detour] {
+		if !removed[dialer.Detour.Tag] {
 			return
 		}
-		dialer.Detour = kept
+		dialer.Detour = option.OutboundReference{Tag: kept}
 		wrapper.ReplaceDialerOptions(dialer)
 	}
 	// the MASQUE handshake_detour (a link's handshake_via) names its helper the same way; without

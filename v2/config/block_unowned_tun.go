@@ -28,7 +28,7 @@ func unownedTunRule(hopt *HiddifyOptions) (option.Rule, bool) {
 	case unownedTunBypass:
 		action = option.RuleAction{
 			Action:       C.RuleActionTypeRoute,
-			RouteOptions: option.RouteActionOptions{Outbound: OutboundDirectTag},
+			RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: OutboundDirectTag}},
 		}
 	default:
 		return option.Rule{}, false

@@ -16,9 +16,9 @@ import (
 	"github.com/bepass-org/warp-plus/warp"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/hiddify/warpscan"
+	"github.com/sagernet/sing-wireguard/hiddify"
 	"github.com/sagernet/sing/common/json/badoption"
 	M "github.com/sagernet/sing/common/metadata"
-	"github.com/sagernet/wireguard-go/hiddify"
 
 	// "github.com/bepass-org/wireguard-go/warp"
 	"github.com/hiddify/hiddify-core/v2/db"
@@ -238,7 +238,7 @@ func patchWarp(base *option.Endpoint, configOpt *HiddifyOptions, final bool, sta
 			if family, auto := wireGuardAutoFamily(*base, opts); auto {
 				base.Type = C.TypeWARP
 				base.Options = wireGuardToWarpEndpoint(opts, family)
-			} else if opts.Detour != "" {
+			} else if opts.Detour.Tag != "" {
 				opts.Noise = hiddify.NoiseOptions{} // the detour carries the packets, not the network
 			}
 		}
@@ -398,7 +398,7 @@ func wireGuardToWarpEndpoint(opts *option.WireGuardEndpointOptions, family strin
 	if opts.MTU != 0 {
 		warpOpts.MTU = max(opts.MTU, minWarpMTU)
 	}
-	if opts.Detour != "" {
+	if opts.Detour.Tag != "" {
 		warpOpts.Noise = hiddify.NoiseOptions{} // the detour carries the packets, not the network
 	}
 	return warpOpts

@@ -210,7 +210,7 @@ func run() error {
 }
 
 func closeMonitor(ctx context.Context) {
-	time.Sleep(C.FatalStopTimeout)
+	time.Sleep(C.StopTimeout)
 	select {
 	case <-ctx.Done():
 		return

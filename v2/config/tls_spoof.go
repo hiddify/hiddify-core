@@ -72,7 +72,7 @@ func patchOutboundTLSSpoof(base option.Outbound, configOpt HiddifyOptions, canSp
 	ownConn := true
 	if dialerWrapper, hasDialer := base.Options.(option.DialerOptionsWrapper); hasDialer {
 		dialer := dialerWrapper.TakeDialerOptions()
-		ownConn = dialer.Detour == "" && !dialer.TCPFastOpen && !dialer.TLSFragment.Enabled &&
+		ownConn = dialer.Detour.Tag == "" && !dialer.TCPFastOpen && !dialer.TLSFragment.Enabled &&
 			(dialer.FinalMask == nil || len(dialer.FinalMask.TCP) == 0)
 	}
 	applyTLSSpoof(wrapper.TakeOutboundTLSOptions(), server, configOpt.TLSTricks, canSpoof, overTCP, ownConn, skips)

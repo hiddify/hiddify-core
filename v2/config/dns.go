@@ -95,7 +95,7 @@ func remoteDNSRouteRule(opt *HiddifyOptions, detour string) (option.Rule, bool) 
 			},
 			RuleAction: option.RuleAction{
 				Action:       C.RuleActionTypeRoute,
-				RouteOptions: option.RouteActionOptions{Outbound: detour},
+				RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: detour}},
 			},
 		},
 	}, true
@@ -680,7 +680,7 @@ func getDNSServerOptions(tag string, dnsurl string, domain_resolver string, deto
 	remoteOptions := option.RemoteDNSServerOptions{
 		RawLocalDNSServerOptions: option.RawLocalDNSServerOptions{
 			DialerOptions: option.DialerOptions{
-				Detour: dialDetour(detour),
+				Detour: option.OutboundReference{Tag: dialDetour(detour)},
 				AbstractDialerOptions: option.AbstractDialerOptions{
 					DomainResolver: &option.DomainResolveOptions{
 						Server:   domain_resolver,

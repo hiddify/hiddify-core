@@ -65,10 +65,10 @@ func TestStableProxyTagsKeepTheOldTagsOfUnchangedProxies(t *testing.T) {
 	require.Equal(t, []string{"n § 0", "a § 0", "b § 1", "c § 3"}, itemTags(items), "the items for the next time carry the tags as they are now")
 	require.Equal(t, []string{"n § 0", "a § 0", "b § 1", "c § 3", "g"}, tagsOf(input))
 	selector := input.Outbounds[4].Options.(*option.SelectorOutboundOptions)
-	require.Equal(t, []string{"n § 0", "a § 0", "b § 1", "c § 3"}, selector.Outbounds)
-	require.Equal(t, "b § 1", selector.Default)
-	require.Equal(t, "a § 0", input.Route.Rules[0].DefaultOptions.RouteOptions.Outbound)
-	require.Equal(t, "b § 1", input.Route.Final)
+	require.Equal(t, []string{"n § 0", "a § 0", "b § 1", "c § 3"}, option.OutboundTags(selector.Outbounds))
+	require.Equal(t, "b § 1", selector.Default.Tag)
+	require.Equal(t, "a § 0", input.Route.Rules[0].DefaultOptions.RouteOptions.Outbound.Tag)
+	require.Equal(t, "b § 1", input.Route.Final.Tag)
 
 	// nothing changed: nothing renamed
 	again := parseOptions(t, ctx, `{"outbounds": [`+ss("a § 0", "a.example.com", 443)+`]}`)
@@ -86,7 +86,7 @@ func TestStableProxyTagsFollowTheDetourOfAChain(t *testing.T) {
 	_, _, err := StableProxyTags(ctx, input, previousItems(t, ctx, previous))
 	require.NoError(t, err)
 	require.Equal(t, []string{"new § 0", "first § 0", "second § 0"}, tagsOf(input))
-	require.Equal(t, "first § 0", input.Outbounds[2].Options.(*option.ShadowsocksOutboundOptions).DialerOptions.Detour)
+	require.Equal(t, "first § 0", input.Outbounds[2].Options.(*option.ShadowsocksOutboundOptions).DialerOptions.Detour.Tag)
 }
 
 // A new proxy that got the tag an unchanged one had takes a free number instead.
@@ -98,4 +98,19 @@ func TestStableProxyTagsGiveANewProxyAFreeNumber(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, renamed)
 	require.Equal(t, []string{"x § 2", "x § 0"}, tagsOf(input))
+}
+
+// References with parameters are renamed too, and keep the parameters.
+func TestStableProxyTagsRenameReferencesWithParameters(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	const wireGuard = `{"type": "wireguard", "tag": %q, "address": ["10.0.0.2/32"], "private_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=", "peers": [{"tag": "home", "address": "192.0.2.1", "port": 51820, "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI="}]}`
+	previous := parseOptions(t, ctx, `{"endpoints": [`+fmt.Sprintf(wireGuard, "wg § 0")+`]}`)
+	input := parseOptions(t, ctx, `{"endpoints": [`+fmt.Sprintf(wireGuard, "wg § 1")+`], "outbounds": [{"type": "selector", "tag": "g", "outbounds": [{"tag": "wg § 1", "peer": "home"}]}], "route": {"final": {"tag": "wg § 1", "peer": "home"}}}`)
+	_, renamed, err := StableProxyTags(ctx, input, previousItems(t, ctx, previous))
+	require.NoError(t, err)
+	require.Equal(t, 1, renamed)
+	for _, reference := range []option.OutboundReference{input.Route.Final, input.Outbounds[0].Options.(*option.SelectorOutboundOptions).Outbounds[0]} {
+		require.Equal(t, "wg § 0", reference.Tag)
+		require.JSONEq(t, `{"peer": "home"}`, string(reference.Parameters))
+	}
 }

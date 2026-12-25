@@ -11,7 +11,7 @@ import (
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/hiddify/warpscan"
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/wireguard-go/hiddify"
+	"github.com/sagernet/sing-wireguard/hiddify"
 )
 
 const testPrivateKey = "aGlkZGlmeS1oaWRkaWZ5LWhpZGRpZnktaGlkZGlmeT0="
@@ -125,7 +125,7 @@ func TestPatchWarpAutoConfigIsValid(t *testing.T) {
 	endpoint := testWireGuardEndpoint("auto4", 0, warpPublicKey, 0)
 	patchTestEndpoint(t, &endpoint)
 	opts := endpoint.Options.(*option.WARPEndpointOptions)
-	opts.Detour = "direct"
+	opts.Detour = option.OutboundReference{Tag: "direct"}
 	warpBehindDetour(nil, []option.Endpoint{endpoint})
 	if len(opts.FallbackAddress) != 1 || !opts.FallbackAddress[0].Is4() {
 		t.Fatalf("fallback %v, want one IPv4 address", opts.FallbackAddress)
@@ -213,7 +213,7 @@ func TestFixedWarpServerNoise(t *testing.T) {
 			}
 			hops++
 			want := test.first
-			if opts.Detour != "" {
+			if opts.Detour.Tag != "" {
 				want = none
 			}
 			if !reflect.DeepEqual(opts.Noise, want) {

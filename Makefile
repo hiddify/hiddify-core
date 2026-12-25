@@ -21,11 +21,10 @@ PROTOCOL_TAGS=with_embedded_tor,with_openvpn,with_openconnect,with_masque,with_k
 # with_usbip, with_ccm and with_ocm.
 # grpcnotrace: gRPC without golang.org/x/net/trace, whose HTML templates keep unused code in the core.
 # Tailscale: a profile's tailscale endpoint joins the tailnet inside the one VPN (Android has a
-# single VPN slot, hiddify-app#2839). The ts_omit_* tags drop what a client never uses, as
-# upstream's libbox build does, to keep the size and memory down.
+# single VPN slot, hiddify-app#2839).
 # On iOS 15 its tables take 1.7 MB of the 50 the VPN has, used or not. From iOS 16 on the system loads
 # such tables only when they are read and does not count them, so it stays in the iOS build.
-TAILSCALE_TAGS=with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird
+TAILSCALE_TAGS=with_tailscale
 SERVICE_TAGS=with_v2ray_api,$(TAILSCALE_TAGS)
 # Naive (cronet) is part of every build unless disabled explicitly: `make NAIVE=0 <target>`
 # (targets with no cronet library, e.g. CLI for mips/s390x and purego variants).

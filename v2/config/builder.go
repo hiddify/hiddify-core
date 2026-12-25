@@ -393,8 +393,8 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 		Type: C.TypeSelector,
 		Tag:  OutboundSelectTag,
 		Options: &option.SelectorOutboundOptions{
-			Outbounds:                 selectorTags,
-			Default:                   defaultSelect,
+			Outbounds:                 option.OutboundReferences(selectorTags...),
+			Default:                   option.OutboundReference{Tag: defaultSelect},
 			InterruptExistConnections: true,
 		},
 	}
@@ -870,7 +870,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 					RawDefaultRule: option.RawDefaultRule{IPVersion: 6, IPIsPrivate: true},
 					RuleAction: option.RuleAction{
 						Action:       C.RuleActionTypeRoute,
-						RouteOptions: option.RouteActionOptions{Outbound: OutboundDirectTag},
+						RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: OutboundDirectTag}},
 					},
 				},
 			})
@@ -936,7 +936,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RuleAction: option.RuleAction{
 				Action: C.RuleActionTypeRoute,
 				RouteOptions: option.RouteActionOptions{
-					Outbound: OutboundMainDetour,
+					Outbound: option.OutboundReference{Tag: OutboundMainDetour},
 				},
 			},
 		},
@@ -975,7 +975,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 					RuleAction: option.RuleAction{
 						Action: C.RuleActionTypeRoute,
 						RouteOptions: option.RouteActionOptions{
-							Outbound: OutboundDirectTag,
+							Outbound: option.OutboundReference{Tag: OutboundDirectTag},
 						},
 					},
 				},
@@ -1041,7 +1041,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/block/geosite-category-ads-all.srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 		rulesets = append(rulesets, option.RuleSet{
@@ -1051,7 +1051,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/block/geosite-malware.srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 		rulesets = append(rulesets, option.RuleSet{
@@ -1061,7 +1061,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/block/geosite-phishing.srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 		rulesets = append(rulesets, option.RuleSet{
@@ -1071,7 +1071,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/block/geosite-cryptominers.srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 		rulesets = append(rulesets, option.RuleSet{
@@ -1081,7 +1081,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/block/geoip-phishing.srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 		rulesets = append(rulesets, option.RuleSet{
@@ -1091,7 +1091,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/block/geoip-malware.srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 
@@ -1156,7 +1156,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 				RuleAction: option.RuleAction{
 					Action: C.RuleActionTypeRoute,
 					RouteOptions: option.RouteActionOptions{
-						Outbound: OutboundDirectTag,
+						Outbound: option.OutboundReference{Tag: OutboundDirectTag},
 					},
 				},
 			},
@@ -1190,7 +1190,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/country/geoip-" + hopt.Region + ".srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 		rulesets = append(rulesets, option.RuleSet{
@@ -1200,7 +1200,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RemoteOptions: option.RemoteRuleSet{
 				URL:            "https://raw.githubusercontent.com/hiddify/hiddify-geo/rule-set/country/geosite-" + hopt.Region + ".srs",
 				UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-				DownloadDetour: OutboundSelectTag,
+				DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 			},
 		})
 
@@ -1216,7 +1216,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 				RuleAction: option.RuleAction{
 					Action: C.RuleActionTypeRoute,
 					RouteOptions: option.RouteActionOptions{
-						Outbound: OutboundDirectTag,
+						Outbound: option.OutboundReference{Tag: OutboundDirectTag},
 					},
 				},
 			},
@@ -1237,7 +1237,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	routeRules = append(guard, routeRules...)
 	options.Route = &option.RouteOptions{
 		Rules:               routeRules,
-		Final:               defaultOutbound(hopt),
+		Final:               option.OutboundReference{Tag: defaultOutbound(hopt)},
 		IPv6Fallback:        ipv6ForClients(hopt.IPv6Mode), // see ipv6ForClients
 		AutoDetectInterface: (!C.IsAndroid && !C.IsIos) && (hopt.EnableTun || hopt.EnableTunService),
 		DefaultDomainResolver: &option.DomainResolveOptions{

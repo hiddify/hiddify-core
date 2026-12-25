@@ -209,9 +209,9 @@ func renameReferences(tree map[string]any, rename map[string]string) {
 		if !referenceKeys[key] {
 			return true
 		}
-		if tag, ok := field.(string); ok {
+		if tag := referenceTag(field); tag != "" {
 			if to, renamed := rename[tag]; renamed {
-				object[key] = to
+				object[key] = withReferenceTag(field, to)
 			}
 			return false
 		}
@@ -228,10 +228,10 @@ func renameMembers(field any, rename map[string]string) bool {
 	}
 	tags := false
 	for i, item := range list {
-		if tag, ok := item.(string); ok {
+		if tag := referenceTag(item); tag != "" {
 			tags = true
 			if to, renamed := rename[tag]; renamed {
-				list[i] = to
+				list[i] = withReferenceTag(item, to)
 			}
 		}
 	}

@@ -393,7 +393,7 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 		Route: &option.RouteOptions{
 			AutoDetectInterface: true,
 			DefaultInterface:    routedVPNInterface(),
-			Final:               "socks-out",
+			Final:               option.OutboundReference{Tag: "socks-out"},
 			Rules: []option.Rule{
 				{
 					Type: C.RuleTypeDefault,
@@ -410,7 +410,7 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 						RuleAction: option.RuleAction{
 							Action: C.RuleActionTypeRoute,
 							RouteOptions: option.RouteActionOptions{
-								Outbound: "direct-out",
+								Outbound: option.OutboundReference{Tag: "direct-out"},
 							},
 						},
 					},

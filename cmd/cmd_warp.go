@@ -9,7 +9,7 @@ import (
 
 	"github.com/hiddify/hiddify-core/v2/config"
 	T "github.com/sagernet/sing-box/option"
-	"github.com/sagernet/wireguard-go/hiddify"
+	"github.com/sagernet/sing-wireguard/hiddify"
 	"github.com/spf13/cobra"
 )
 
