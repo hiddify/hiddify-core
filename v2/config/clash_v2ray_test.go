@@ -92,8 +92,8 @@ proxies:
 	if xhttp.Mode != "stream-up" || xhttp.Path != "/assets" || xhttp.Host != "example.com" || xhttp.Headers["X-Test"] != "1" {
 		t.Errorf("X xhttp: %+v", xhttp)
 	}
-	if xhttp.XPaddingBytes.From != 100 || xhttp.XPaddingBytes.To != 1000 || xhttp.UplinkChunkSize != 4096 {
-		t.Errorf("X padding %+v, chunk %d", xhttp.XPaddingBytes, xhttp.UplinkChunkSize)
+	if xhttp.XPaddingBytes.From != 100 || xhttp.XPaddingBytes.To != 1000 || xhttp.UplinkChunkSize.From != 4096 || xhttp.UplinkChunkSize.To != 4096 {
+		t.Errorf("X padding %+v, chunk %+v", xhttp.XPaddingBytes, xhttp.UplinkChunkSize)
 	}
 	if xhttp.Xmux == nil || xhttp.Xmux.MaxConnections.From != 16 || xhttp.Xmux.MaxConnections.To != 32 || xhttp.Xmux.HKeepAlivePeriod != 30 {
 		t.Errorf("X xmux: %+v", xhttp.Xmux)
