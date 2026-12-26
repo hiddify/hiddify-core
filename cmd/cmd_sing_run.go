@@ -150,63 +150,78 @@ func create() (*box.Box, context.CancelFunc, error) {
 		cancel()
 		return nil, nil, E.Cause(err, "create service")
 	}
-
-	osSignals := make(chan os.Signal, 1)
-	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer func() {
-		signal.Stop(osSignals)
-		close(osSignals)
-	}()
-	startCtx, finishStart := context.WithCancel(context.Background())
-	go func() {
-		_, loaded := <-osSignals
-		if loaded {
-			cancel()
-			closeMonitor(startCtx)
-		}
-	}()
-	err = instance.Start()
-	finishStart()
-	if err != nil {
-		cancel()
-		return nil, nil, E.Cause(err, "start service")
-	}
 	return instance, cancel, nil
 }
 
 func run() error {
-	osSignals := make(chan os.Signal, 1)
-	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	defer signal.Stop(osSignals)
+	// Two channels: a reload that waits must not take the place of the signal to stop.
+	stopSignals := make(chan os.Signal, 1)
+	signal.Notify(stopSignals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(stopSignals)
+	reloadSignals := make(chan os.Signal, 1)
+	signal.Notify(reloadSignals, syscall.SIGHUP)
+	defer signal.Stop(reloadSignals)
 	for {
+		select {
+		case <-reloadSignals: // the config is read now anyway
+		default:
+		}
 		instance, cancel, err := create()
 		if err != nil {
 			return err
 		}
-		runtimeDebug.FreeOSMemory()
-		for {
-			osSignal := <-osSignals
-			if osSignal == syscall.SIGHUP {
-				err = check()
-				if err != nil {
-					log.Error(E.Cause(err, "reload service"))
-					continue
-				}
-			}
-			cancel()
-			closeCtx, closed := context.WithCancel(context.Background())
-			go closeMonitor(closeCtx)
-			err = instance.Close()
-			closed()
-			if osSignal != syscall.SIGHUP {
-				if err != nil {
-					log.Error(E.Cause(err, "sing-box did not closed properly"))
-				}
-				return nil
-			}
-			break
+		reload, err := serve(instance, cancel, stopSignals, reloadSignals)
+		if err != nil || !reload {
+			return err
 		}
 	}
+}
+
+// serve starts instance and runs it until it is told to stop or to reload, also while it starts: a start that hangs is
+// given up for the new config.
+func serve(instance *box.Box, cancel context.CancelFunc, stopSignals <-chan os.Signal, reloadSignals <-chan os.Signal) (reload bool, err error) {
+	defer cancel()
+	started := make(chan error, 1)
+	go func() { started <- instance.Start() }() // it closes the instance when it fails
+	starting := true
+	for !reload {
+		select {
+		case err = <-started:
+			starting = false
+			if err != nil {
+				select {
+				case <-reloadSignals: // a newer config may be the one that works
+					log.Error(E.Cause(err, "start service"))
+					return true, nil
+				default:
+					return false, E.Cause(err, "start service")
+				}
+			}
+			runtimeDebug.FreeOSMemory()
+			continue
+		case <-reloadSignals:
+			err = check()
+			if err != nil {
+				log.Error(E.Cause(err, "reload service"))
+				continue
+			}
+			reload = true
+		case <-stopSignals:
+		}
+		break
+	}
+	cancel()
+	closeCtx, closed := context.WithCancel(context.Background())
+	defer closed()
+	go closeMonitor(closeCtx)
+	if starting && <-started != nil {
+		return reload, nil
+	}
+	err = instance.Close()
+	if err != nil && !reload {
+		log.Error(E.Cause(err, "sing-box did not closed properly"))
+	}
+	return reload, nil
 }
 
 func closeMonitor(ctx context.Context) {
