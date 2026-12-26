@@ -12,7 +12,6 @@ func TestAReportOfARunAnUpdateEndedIsNoCrash(t *testing.T) {
 	withBootID(t, "boot-1")
 	previous := programID
 	t.Cleanup(func() { programID = previous })
-	require.NotEmpty(t, programID())
 	for before, crash := range map[string]bool{"build-1": false, "build-2": true, "": true} {
 		working := t.TempDir()
 		path := heartbeatPath(working, SetupMode_GRPC_NORMAL)
@@ -30,4 +29,17 @@ func TestAReportOfARunAnUpdateEndedIsNoCrash(t *testing.T) {
 		require.Equal(t, crash, record.OutOfMemory, "nor was it ended for its memory")
 		require.Empty(t, record.ProgramID, "the report leaves the device")
 	}
+}
+
+// The app reads what the VPN's extension left. Its own path is another one, and each run that iOS ended was an update.
+func TestTheAppAndItsExtensionAreOneInstall(t *testing.T) {
+	const first, second = "/containers/Bundle/Application/11111111-AAAA/Hiddify.app", "/containers/Bundle/Application/22222222-BBBB/Hiddify.app"
+	extension := installID("ios", "/private/var"+first+"/PlugIns/HiddifyPacketTunnel.appex/HiddifyPacketTunnel")
+	require.NotEmpty(t, extension)
+	require.Equal(t, extension, installID("ios", "/var"+first+"/Hiddify"))
+	require.NotEqual(t, extension, installID("ios", "/var"+second+"/Hiddify"))
+	require.Empty(t, installID("ios", "/usr/libexec/other"))
+	// an AppImage is mounted anew at each start, and no update ends the VPN there
+	require.Empty(t, installID("linux", "/tmp/.mount_Hiddifab12/hiddify"))
+	require.Empty(t, installID("darwin", "/Applications/Hiddify.app/Contents/MacOS/Hiddify"))
 }
