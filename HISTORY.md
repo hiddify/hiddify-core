@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- `mend` on a proxy and on its server repairs what the line loses, over UDP and TCP. Off unless it is set
+  (hiddify-sing-box/docs/hiddify/features/transports/mend.en.md).
 - `aether://` links take `ifpm`, `ifp`, `ifps` and `ifpd`, as `warp://` ones do: the noise of the WireGuard hop
   that the network sees (hiddify-app #3069).
 - `disable-connection-id` for a WARP over MASQUE hop: WARP sends a QUIC connection ID now, as Cloudflare's
@@ -20,6 +22,7 @@ Added
 
 Changed
 ~~~~~~~
+- BBR is used for everything that is sent, on systems that have it and in every QUIC protocol, unless a config says otherwise.
 - The core library is smaller with the same features: 102 MB instead of 135 MB on Android
   arm64, 38 MB instead of 47 MB compressed, and as fast as before (docs/small-core.md)
 - The app key pair is new. Configs and links encrypted for the old public key do not
@@ -28,6 +31,14 @@ Changed
 
 Fixed
 ~~~~~
+- WARP connects by itself in about 10 seconds on lines that cut its tunnels, and downloads there several times as fast.
+- iOS: many fast uploads at once no longer break off, and KCP and XHTTP over HTTP/1.1 no longer use up the VPN's memory.
+- iOS 15: Hysteria2, TUIC, Juicity and HTTP/3 connect.
+- Smux and rmux: on a busy line a download no longer begins with a byte that nobody sent. Servers need the update too.
+- After a cut of the network, Hysteria2, WireGuard and AmneziaWG are back within 5 to 22 seconds instead of 30 to 150.
+- The first connections after a start wait for the tunnel instead of failing.
+- DNS tunnels work on lines that filter DNS by flow or by name; `masterdns://` links take `name_encoding=base32` for the
+  latter, and `smart_pool=0` turns the pool off for every DNS tunnel.
 - On a network that blocks the public DNS servers, proxies given by name connect: the network's own DNS is asked when no
   other direct DNS server answers (hiddify-app #3081). Not yet on desktop Linux in VPN mode.
 - Linux: the kill switch's firewall no longer blocks all apps while the TUN has auto_redirect, its default:
