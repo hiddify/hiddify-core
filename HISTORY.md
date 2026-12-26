@@ -33,7 +33,7 @@ Fixed
 ~~~~~
 - WARP over WireGuard and AmneziaWG works on lines that cut each connection to it off after some 100 KB: the session moves
   between many of WARP's addresses.
-- gRPC needs half of the memory in fast transfers, and VLESS encryption over XHTTP 40 % less in uploads.
+- gRPC and KCP need half of the memory in fast transfers, KCP with xdns a third, and VLESS encryption over XHTTP 40 % less in uploads.
 - REALITY has ML-DSA-65 keys, as Xray's; links carry them as `pqv`.
 - WARP connects by itself in about 10 seconds on lines that cut its tunnels, and downloads there several times as fast.
 - iOS: many fast uploads at once no longer break off, and KCP and XHTTP over HTTP/1.1 no longer use up the VPN's memory.
