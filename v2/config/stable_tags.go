@@ -17,13 +17,19 @@ import (
 // update that adds, removes or reorders a link renumbers every link after it, so every proxy
 // looked changed: the hot reload replaced them all, their pings went back to cached, and the
 // whole list was tested again, which also made keep top pick anew. StableProxyTags gives a proxy
-// of the new profile the tag it had in the previous one when its options are the same (the tag
-// and the detour aside, the detour being the previous link of a chain, renamed with it), so the
-// hot reload keeps its instance and its ping. A new proxy whose tag an old one took gets a free
-// number. References follow the renaming: detours, group members, route and selector targets.
+// of the new profile the tag it had in the previous one when it is the same proxy: the same name
+// (its number aside) and the same options (the tag and the detour aside, the detour being the
+// previous link of a chain, renamed with it), so the hot reload keeps its instance and its ping.
+// A proxy the panel renamed is not the same one by name and keeps its new name. A plain,
+// unnumbered tag (a helper the profile does not number) is known by its options alone. A new
+// proxy whose tag an old one took gets a free number. References follow the renaming: detours,
+// group members, route and selector targets.
 
 // StableProxyTags renames the profile's proxies in input to the tags they had in previous (the
-// ProxyItems of the profile as last built, nil the first time), when their options are the same.
+// ProxyItems of the profile as last built, nil the first time), when they are the same proxy: a
+// numbered proxy ("name § N") when its name (the number aside) and its options are the same, a
+// plain one when its options are. A proxy the panel renamed keeps the name of the new profile:
+// the options alone do not make it the old proxy, the name is the user's label for the server.
 // It returns input's proxies with their tags as they are now, for the next time, and how many
 // were renamed.
 func StableProxyTags(ctx context.Context, input *option.Options, previous []ProxyItem) ([]ProxyItem, int, error) {
@@ -121,20 +127,54 @@ func ProxyItems(tree map[string]any) []ProxyItem {
 	return items
 }
 
+// proxyKey is what makes a proxy the same one across profile updates: its fingerprint (its
+// options, the tag and the detour aside) and, for a numbered tag ("name § 12", how a profile
+// numbers its share links), the name the profile gives it. A proxy the panel renamed has another
+// name, so it is a new proxy here and keeps the tag of the new profile, its new name. A plain
+// tag has no name in its key: it is known by its options alone.
+type proxyKey struct {
+	Fingerprint string
+	Name        string
+}
+
+// proxyKeyOf is the key of item: its fingerprint and, when its tag is numbered, its display name
+// (the part before "§", without the number and the marks after it).
+func proxyKeyOf(item ProxyItem) proxyKey {
+	if name, ok := numberedDisplayName(item.Tag); ok {
+		return proxyKey{Fingerprint: item.Fingerprint, Name: name}
+	}
+	return proxyKey{Fingerprint: item.Fingerprint}
+}
+
+// numberedDisplayName is the display name of a numbered tag ("name § 12", also with a mark
+// before the number as in "name §default§ § 1") and whether the tag is numbered at all.
+func numberedDisplayName(tag string) (string, bool) {
+	i := strings.LastIndex(tag, " § ")
+	if i < 0 {
+		return "", false
+	}
+	if _, err := strconv.Atoi(strings.TrimSpace(tag[i+len(" § "):])); err != nil {
+		return "", false
+	}
+	return ProxyDisplayName(tag), true
+}
+
 // stableRenaming maps the new tags to the old ones of the same proxies, in order of appearance
 // for repeated ones, and a new proxy whose tag an old one takes to a free one.
 func stableRenaming(oldItems, newItems []ProxyItem) map[string]string {
-	oldByFingerprint := make(map[string][]string)
+	oldByProxy := make(map[proxyKey][]string)
 	for _, item := range oldItems {
-		oldByFingerprint[item.Fingerprint] = append(oldByFingerprint[item.Fingerprint], item.Tag)
+		key := proxyKeyOf(item)
+		oldByProxy[key] = append(oldByProxy[key], item.Tag)
 	}
 	rename := make(map[string]string)
 	taken := make(map[string]bool)
 	var unmatched []string
 	for _, item := range newItems {
-		if tags := oldByFingerprint[item.Fingerprint]; len(tags) > 0 {
+		key := proxyKeyOf(item)
+		if tags := oldByProxy[key]; len(tags) > 0 {
 			oldTag := tags[0]
-			oldByFingerprint[item.Fingerprint] = tags[1:]
+			oldByProxy[key] = tags[1:]
 			taken[oldTag] = true
 			if oldTag != item.Tag {
 				rename[item.Tag] = oldTag

@@ -99,3 +99,39 @@ func TestStableProxyTagsGiveANewProxyAFreeNumber(t *testing.T) {
 	require.Equal(t, 2, renamed)
 	require.Equal(t, []string{"x § 2", "x § 0"}, tagsOf(input))
 }
+
+// A server the panel renamed is not renamed back: its options are the same, its name is not. The
+// links that did not change keep the tags they had, so only the renamed one shows its new name.
+func TestStableProxyTagsKeepTheNameAPanelGaveAServer(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	previous := parseOptions(t, ctx, `{"outbounds": [`+ss("Germany § 0", "a.example.com", 443)+", "+ss("Netherlands § 1", "b.example.com", 443)+`, {"type": "selector", "tag": "g", "outbounds": ["Germany § 0", "Netherlands § 1"], "default": "Germany § 0"}]}`)
+	// Germany is now Frankfurt and a new first link moved the numbers up
+	input := parseOptions(t, ctx, `{"outbounds": [`+ss("New § 0", "n.example.com", 443)+", "+ss("Frankfurt § 1", "a.example.com", 443)+", "+ss("Netherlands § 2", "b.example.com", 443)+`, {"type": "selector", "tag": "g", "outbounds": ["New § 0", "Frankfurt § 1", "Netherlands § 2"], "default": "Frankfurt § 1"}]}`)
+	items, renamed, err := StableProxyTags(ctx, input, previousItems(t, ctx, previous))
+	require.NoError(t, err)
+	require.Equal(t, 1, renamed, "only Netherlands takes its old tag")
+	require.Equal(t, []string{"New § 0", "Frankfurt § 1", "Netherlands § 1"}, itemTags(items))
+	require.Equal(t, []string{"New § 0", "Frankfurt § 1", "Netherlands § 1", "g"}, tagsOf(input))
+	selector := input.Outbounds[3].Options.(*option.SelectorOutboundOptions)
+	require.Equal(t, []string{"New § 0", "Frankfurt § 1", "Netherlands § 1"}, selector.Outbounds)
+	require.Equal(t, "Frankfurt § 1", selector.Default)
+
+	// the next update starts from the new name, which is the tag it had this time
+	next := parseOptions(t, ctx, `{"outbounds": [`+ss("New § 0", "n.example.com", 443)+", "+ss("Frankfurt § 1", "a.example.com", 443)+", "+ss("Netherlands § 2", "b.example.com", 443)+`]}`)
+	_, renamed, err = StableProxyTags(ctx, next, items)
+	require.NoError(t, err)
+	require.Equal(t, 1, renamed)
+	require.Equal(t, []string{"New § 0", "Frankfurt § 1", "Netherlands § 1"}, tagsOf(next))
+}
+
+// Renaming a server and nothing else: nothing is renamed at all.
+func TestStableProxyTagsKeepTheNewNameOfARenamedProxy(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	previous := parseOptions(t, ctx, `{"outbounds": [`+ss("Old § 0", "a.example.com", 443)+`]}`)
+	input := parseOptions(t, ctx, `{"outbounds": [`+ss("New § 0", "a.example.com", 443)+`]}`)
+	items, renamed, err := StableProxyTags(ctx, input, previousItems(t, ctx, previous))
+	require.NoError(t, err)
+	require.Equal(t, 0, renamed)
+	require.Equal(t, []string{"New § 0"}, tagsOf(input))
+	require.Equal(t, []string{"New § 0"}, itemTags(items))
+}
