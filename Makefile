@@ -97,7 +97,9 @@ EMBED_LDFLAGS+=-X github.com/hiddify/hiddify-core/v2/hcore/buildid.ID=$(strip $(
 # the commit, 7 characters as git abbreviates it, for the diagnostics report (constants.Commit)
 HIDDIFY_COMMIT ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null)
 EMBED_LDFLAGS+=-X github.com/hiddify/hiddify-core/v2/hcommon/constants.commit=$(strip $(HIDDIFY_COMMIT))
-LDFLAGS=-w -s -checklinkname=0 -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
+# What the tag tfogo_checklinkname0 in CORE_TAGS promises the code: every build with those tags has to pass it.
+LINKNAME_LDFLAGS=-checklinkname=0
+LDFLAGS=-w -s $(LINKNAME_LDFLAGS) -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
 
 # Small build (docs/small-core.md): the same features and protocols in a smaller library.
 #   overlay   text/template without open-ended method lookup, so the linker drops unused methods
@@ -122,7 +124,7 @@ GOBUILDSRV=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -ldflags="$(LDFLAGS)" -trimpa
 # Symbol-less, fully stripped Go PE files are a classic feature of ML/heuristic AV
 # verdicts (Webroot W32.Trojan.Gen, Bkav W32.Malware.*, DeepInstinct) on VirusTotal.
 # The size cost is a few percent; the app logic is unchanged.
-WINDOWS_LDFLAGS=-w -checklinkname=0 -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
+WINDOWS_LDFLAGS=-w $(LINKNAME_LDFLAGS) -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
 GOBUILDLIB_WINDOWS=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(WINDOWS_LDFLAGS)" -buildmode=c-shared
 GOBUILDSRV_WINDOWS=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -ldflags="$(WINDOWS_LDFLAGS)" -trimpath -tags $(TAGS)
 
@@ -336,9 +338,9 @@ linux-custom: prepare  install_cronet
 	make webui
 
 macos-amd64:
-	env GOOS=darwin GOARCH=amd64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-amd64.dylib ./platform/desktop
+	env GOOS=darwin GOARCH=amd64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(LINKNAME_LDFLAGS) $(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-amd64.dylib ./platform/desktop
 macos-arm64:
-	env GOOS=darwin GOARCH=arm64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-arm64.dylib ./platform/desktop
+	env GOOS=darwin GOARCH=arm64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(LINKNAME_LDFLAGS) $(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-arm64.dylib ./platform/desktop
 
 # Packet-tunnel / system-extension bind: the macOS VPN mode, so the same tags as the macOS dylib.
 .PHONY: macos-tunnel
