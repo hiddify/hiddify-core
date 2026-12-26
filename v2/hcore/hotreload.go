@@ -52,7 +52,11 @@ func hotReloadLocked(ctx context.Context, in *StartRequest) (*CoreInfoResponse, 
 				return hotReloadError(MessageType_HOT_RELOAD_FAILED, errNoRoomToReload)
 			}
 			// an update of a long subscription that brought nothing new: a restart would only close
-			// every connection
+			// every connection. The request may still name the profile anew
+			if request, err := loadLastStartRequestIfNeeded(in); err == nil {
+				static.previousStartRequest = request
+				saveLastStartRequest(request)
+			}
 			setCoreStatusIf([]CoreStates{CoreStates_HOT_RELOADING}, static.connectedState(), MessageType_EMPTY, "")
 			Log(LogLevel_INFO, LogType_CORE, "hot reload: neither the profile nor the settings changed")
 			return &CoreInfoResponse{CoreState: currentCoreState(), MessageType: MessageType_EMPTY}, nil

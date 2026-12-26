@@ -20,7 +20,8 @@ var appliedConfig []byte
 // appliedRequest is the startRequestKey of what appliedConfig was built from. static.lock guards it.
 var appliedRequest []byte
 
-// startRequestKey tells what a config is built from, the profile and the settings, from another one,
+// startRequestKey tells what a config is built from, the profile, the profile of the chain hop and the
+// settings, from another one,
 // without building it: for a reload that has no room for a second config (needsRoomToReload). Taken
 // before the build, which may change the settings. Nil where no reload needs it, or when it can not be
 // told, which counts as changed.
@@ -44,6 +45,12 @@ func startRequestKey(in *StartRequest) []byte {
 			return nil
 		}
 	}
+	hop, err := config.ChainProfileContent(static.BaseContext, static.HiddifyOptions)
+	if err != nil {
+		return nil
+	}
+	fmt.Fprintf(hash, "\n%d\n", len(hop))
+	hash.Write(hop)
 	return hash.Sum(nil)
 }
 
