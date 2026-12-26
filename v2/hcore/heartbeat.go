@@ -52,6 +52,10 @@ type heartbeatRecord struct {
 	BootID string `json:"boot_id,omitempty"`
 	// Rebooted: the system was restarted after the last heartbeat, which ended the run
 	Rebooted bool `json:"rebooted,omitempty"`
+	// ProgramID names the installed program (programID); as BootID, only in the running file.
+	ProgramID string `json:"program_id,omitempty"`
+	// Updated: another build was installed after the last heartbeat, which ends a VPN that runs
+	Updated bool `json:"updated,omitempty"`
 	// OutOfMemory: iOS most likely ended the run for its memory, of which it had almost none left
 	OutOfMemory bool `json:"out_of_memory,omitempty"`
 }
@@ -166,6 +170,7 @@ func heartbeatNow(started time.Time, connections int) heartbeatRecord {
 		Goroutines:  value(2),
 		Connections: connections,
 		BootID:      bootID(),
+		ProgramID:   programID(),
 	}
 	if memory.TotalAvailable() {
 		record.FootprintMB = megabytes(memory.Total())
@@ -188,6 +193,8 @@ func megabytes(bytes uint64) float64 {
 // crash, and the app must not offer it as one. The system's boot ID tells it, kept as Rebooted: the
 // device may restart again before the list of reports is asked for. Without a boot ID (a file of an
 // older version, a system that does not tell) the run counts as before.
+//
+// Nor is an update of the app a crash, which iOS installs while the VPN runs: kept as Updated.
 func archiveUncleanExit(workingPath, path string) string {
 	content, err := os.ReadFile(path)
 	if err != nil {
@@ -204,10 +211,13 @@ func archiveUncleanExit(workingPath, path string) string {
 	}
 	current := bootID()
 	record.Rebooted = record.BootID != "" && current != "" && record.BootID != current
-	if !record.Rebooted {
+	program := programID()
+	record.Updated = !record.Rebooted && record.ProgramID != "" && program != "" && record.ProgramID != program
+	if !record.Rebooted && !record.Updated {
 		lastMemorySeen(workingPath, &record)
 	}
 	record.OutOfMemory = endedForMemory(record)
+	record.ProgramID = ""
 	record.BootID = "" // the reports leave the device: nothing that names it
 	if archived, err := json.Marshal(record); err == nil {
 		content = archived
@@ -220,6 +230,8 @@ func archiveUncleanExit(workingPath, path string) string {
 	how := "without a stop"
 	if record.Rebooted {
 		how = "as the device was turned off or restarted"
+	} else if record.Updated {
+		how = "as the app was updated"
 	} else if record.OutOfMemory {
 		how = "without a stop, most likely by iOS for its memory"
 	}
@@ -270,7 +282,7 @@ func lastMemorySeen(workingPath string, record *heartbeatRecord) {
 // endedForMemory reports whether the run of record had less than a tenth of its memory left when it was
 // last seen. Only iOS limits the process and says what is left of it.
 func endedForMemory(record heartbeatRecord) bool {
-	return !record.Rebooted && record.FootprintMB > 0 && record.LeftMB > 0 && record.LeftMB < (record.FootprintMB+record.LeftMB)/10
+	return !record.Rebooted && !record.Updated && record.FootprintMB > 0 && record.LeftMB > 0 && record.LeftMB < (record.FootprintMB+record.LeftMB)/10
 }
 
 // archiveDeadRun archives the run of the VPN's process that iOS ended, in the app's own process: the VPN's does so

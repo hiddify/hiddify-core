@@ -156,7 +156,7 @@ func listCrashReports(workingPath string) []*CrashReport {
 			if entry.IsDir() {
 				record, _ := uncleanExitOf(filepath.Join(workingPath, uncleanExitsDirectory, entry.Name()))
 				exits = append(exits, record)
-				reports = append(reports, &CrashReport{Name: entry.Name(), Source: uncleanExitsDirectory, IsCrash: !record.Rebooted, CrashedAt: reportTime(entry.Name())})
+				reports = append(reports, &CrashReport{Name: entry.Name(), Source: uncleanExitsDirectory, IsCrash: !record.Rebooted && !record.Updated, CrashedAt: reportTime(entry.Name())})
 			}
 		}
 	}

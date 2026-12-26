@@ -223,6 +223,8 @@ Fixed
 - Turning the device off or restarting it while connected is no longer listed as
   a crash of the core: such a run is archived with `rebooted`, and
   `ListCrashReports` gives it `is_crash: false`.
+- An update of the app while connected is no longer listed as a crash either: iOS
+  ends the VPN to install it. Such a run is archived with `updated`.
 - `HiddifyCli run`: the web UI's control API asks for its secret (`web-secret`,
   `--web-secret`, or one made at each run), as the printed link says. It had
   none, so with connections from LAN allowed anyone on the network could control
