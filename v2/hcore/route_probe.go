@@ -27,7 +27,8 @@ func (s *CoreService) TestRoute(ctx context.Context, req *RouteTestRequest) (*Ro
 	return static.TestRoute(ctx, req), nil
 }
 
-// routeTarget is what the user asked about: a domain or an address, a port and a network.
+// routeTarget is what the user asked about: a domain, an address, or a domain at an address the
+// program already knows, a port and a network.
 type routeTarget struct {
 	domain  string
 	address netip.Addr
@@ -53,6 +54,17 @@ func parseRouteTarget(req *RouteTestRequest) (routeTarget, error) {
 			return target, E.New("port out of range")
 		}
 		port = uint16(req.GetPort())
+	}
+	if address := strings.TrimSpace(req.GetAddress()); address != "" {
+		parsed, err := parseRouteAddress(address)
+		if err != nil {
+			return target, E.New("not an IP address: ", address)
+		}
+		target.address = parsed
+		if text == "" {
+			// an address alone is the target
+			text = parsed.String()
+		}
 	}
 	host := text
 	if strings.Contains(text, "://") {
@@ -86,8 +98,11 @@ func parseRouteTarget(req *RouteTestRequest) (routeTarget, error) {
 		port = 443
 	}
 	target.port = port
-	if address, err := netip.ParseAddr(host); err == nil {
-		target.address = address.Unmap()
+	if address, err := parseRouteAddress(host); err == nil {
+		if target.address.IsValid() && target.address != address {
+			return target, E.New("two IP addresses: ", address, " and ", target.address)
+		}
+		target.address = address
 		return target, nil
 	}
 	domain := strings.ToLower(strings.TrimSuffix(host, "."))
@@ -99,6 +114,31 @@ func parseRouteTarget(req *RouteTestRequest) (routeTarget, error) {
 	}
 	target.domain = domain
 	return target, nil
+}
+
+// parseRouteAddress reads an IP address, an IPv6 one with or without its brackets.
+func parseRouteAddress(text string) (netip.Addr, error) {
+	address, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(text, "["), "]"))
+	return address.Unmap(), err
+}
+
+// probeProtocol is what the sniffer would find in such a connection, for the rules by protocol (the
+// DNS hijack, Block QUIC): there is no traffic to read, so what is usual for the port and network.
+// A name is found only in TLS, HTTP or QUIC. Empty when nothing is usual.
+func probeProtocol(target routeTarget) string {
+	switch {
+	case target.port == 53:
+		return C.ProtocolDNS
+	case target.network == N.NetworkUDP:
+		if target.domain != "" || target.port == 443 {
+			return C.ProtocolQUIC
+		}
+	case target.port == 80:
+		return C.ProtocolHTTP
+	case target.domain != "" || target.port == 443:
+		return C.ProtocolTLS
+	}
+	return ""
 }
 
 // probeProcess is the program a tested connection comes from, as the router would find it for a
@@ -140,7 +180,8 @@ func probeInbound(inbounds []adapter.Inbound) adapter.Inbound {
 
 // TestRoute tells where a program's connection to the target would go, without opening it. For
 // a domain it first asks DNS as the program would (a query the TUN hijacks), then routes the
-// connection to the answer with the domain the sniffer would find.
+// connection to the answer with the domain the sniffer would find. A request that names the address
+// too asks no DNS: the program is taken to know it already.
 func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) *RouteTestResponse {
 	response := &RouteTestResponse{RuleIndex: -1}
 	target, err := parseRouteTarget(req)
@@ -150,6 +191,10 @@ func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) 
 	}
 	response.Domain = target.domain
 	box, boxCtx := h.running()
+	if box == nil && req.GetConfigPath() != "" {
+		h.testRouteOffline(ctx, req, target, response)
+		return response
+	}
 	if box == nil {
 		response.Error = "service not started"
 		return response
@@ -160,7 +205,7 @@ func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) 
 		return response
 	}
 	inbound := probeInbound(box.Inbound().Inbounds())
-	metadata := adapter.InboundContext{Network: target.network, ProcessInfo: probeProcess(req.GetProcess())}
+	metadata := adapter.InboundContext{Network: target.network, Protocol: probeProtocol(target), ProcessInfo: probeProcess(req.GetProcess())}
 	if inbound != nil {
 		metadata.Inbound = inbound.Tag()
 		metadata.InboundType = inbound.Type()
@@ -174,11 +219,13 @@ func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) 
 	ctx, trace := adapter.ContextWithDNSTrace(ctx)
 
 	destination := M.SocksaddrFrom(target.address, target.port)
-	if target.domain != "" && metadata.InboundType != C.TypeTun {
+	if target.address.IsValid() {
+		// tested as it is, beside a domain too
+	} else if metadata.InboundType != C.TypeTun {
 		// a program behind the local proxy sends the domain itself and asks no DNS; a resolve
 		// rule of the route may still ask
 		destination = M.Socksaddr{Fqdn: target.domain, Port: target.port}
-	} else if target.domain != "" {
+	} else {
 		addresses, dnsErr := h.probeDNS(ctx, metadata, target.domain)
 		for _, address := range addresses {
 			response.Addresses = append(response.Addresses, address.String())
@@ -197,8 +244,19 @@ func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) 
 		metadata.Domain = target.domain
 	}
 	metadata.Destination = destination
+	response.setRoute(prober.ProbeRoute(ctx, metadata), destination)
+	for _, rule := range trace.Rules() {
+		response.DnsRules = append(response.DnsRules, &RouteTestDnsRule{Index: int32(rule.Index), Rule: rule.Rule, Action: rule.Action})
+	}
+	for _, server := range trace.Servers() {
+		response.DnsServers = append(response.DnsServers, &RouteTestDnsServer{Tag: server.Tag, Type: server.Type})
+	}
+	return response
+}
+
+// setRoute fills in what the route rules answered for a connection to destination.
+func (response *RouteTestResponse) setRoute(probe adapter.RouteProbe, destination M.Socksaddr) {
 	response.Destination = destination.String()
-	probe := prober.ProbeRoute(ctx, metadata)
 	response.RuleIndex = int32(probe.RuleIndex)
 	if probe.Rule != nil {
 		response.Rule = probe.Rule.String()
@@ -209,13 +267,6 @@ func (h *HiddifyInstance) TestRoute(ctx context.Context, req *RouteTestRequest) 
 	if probe.Err != nil {
 		response.Error = probe.Err.Error()
 	}
-	for _, rule := range trace.Rules() {
-		response.DnsRules = append(response.DnsRules, &RouteTestDnsRule{Index: int32(rule.Index), Rule: rule.Rule, Action: rule.Action})
-	}
-	for _, server := range trace.Servers() {
-		response.DnsServers = append(response.DnsServers, &RouteTestDnsServer{Tag: server.Tag, Type: server.Type})
-	}
-	return response
 }
 
 // probeDNS asks the DNS router for the domain's A and AAAA records as a program's query that the

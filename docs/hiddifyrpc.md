@@ -1761,6 +1761,9 @@ Where a connection to a domain or an address would go, without opening it.
 | port | [uint32](#uint32) |  | the destination port when the target has none; 443 when 0 |
 | network | [string](#string) |  | tcp or udp; tcp when empty |
 | process | [string](#string) |  | the program the connection comes from, for the rules by app: a process name or path (chrome, chrome.exe, /usr/bin/firefox) or an Android package name (com.android.chrome); none when empty |
+| address | [string](#string) |  | the IP address the program connects to: with a domain target it is used instead of asking DNS, with an empty target it is what is tested; none when empty |
+| config_path | [string](#string) |  | while the core is not running, the route is tested on the config of this profile, as a start would build it, with nothing opened and no DNS asked; without it, such a test fails |
+| hiddify_settings_json | [string](#string) |  | with config_path: the settings to build it with, as ChangeHiddifySettings takes them; they are not kept. The current ones when empty |
 
 
 
@@ -1788,6 +1791,8 @@ Where a connection to a domain or an address would go, without opening it.
 | outbound | [string](#string) |  | the outbound the route chose; empty for a reject or a DNS hijack |
 | chain | [string](#string) | repeated | the outbound, then what each group in it selects now |
 | error | [string](#string) |  | why such a connection would fail (rejected, no such outbound), or why the test could not run |
+| offline | [bool](#bool) |  | tested on the config of config_path, with the core not running: DNS was not asked, so a domain with no address given meets no rule by IP address |
+| missing_rule_sets | [string](#string) | repeated | offline: the rule sets the route rules use that could not be downloaded; they matched nothing |
 
 
 

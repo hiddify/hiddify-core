@@ -806,6 +806,15 @@ message RouteTestRequest {
   // the program the connection comes from, for the rules by app: a process name or path (chrome,
   // chrome.exe, /usr/bin/firefox) or an Android package name (com.android.chrome); none when empty
   string process = 4;
+  // the IP address the program connects to: with a domain target it is used instead of asking DNS,
+  // with an empty target it is what is tested; none when empty
+  string address = 5;
+  // while the core is not running, the route is tested on the config of this profile, as a start would
+  // build it, with nothing opened and no DNS asked; without it, such a test fails
+  string config_path = 6;
+  // with config_path: the settings to build it with, as ChangeHiddifySettings takes them; they are not
+  // kept. The current ones when empty
+  string hiddify_settings_json = 7;
 }
 
 message RouteTestDnsRule {
@@ -833,6 +842,11 @@ message RouteTestResponse {
   string outbound = 11; // the outbound the route chose; empty for a reject or a DNS hijack
   repeated string chain = 12; // the outbound, then what each group in it selects now
   string error = 13; // why such a connection would fail (rejected, no such outbound), or why the test could not run
+  // tested on the config of config_path, with the core not running: DNS was not asked, so a domain with
+  // no address given meets no rule by IP address
+  bool offline = 14;
+  // offline: the rule sets the route rules use that could not be downloaded; they matched nothing
+  repeated string missing_rule_sets = 15;
 }
 
 // A command for the running app, from the command line (HiddifyCli app <command> [args]).

@@ -55,7 +55,7 @@ func fitAppleKillSwitch(options *option.Options, platform libbox.PlatformInterfa
 }
 
 func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, error) {
-	options, err := buildConfigToRunUnprotected(ctx, in)
+	options, err := buildConfigToRunUnprotected(ctx, in, static.HiddifyOptions)
 	if err != nil {
 		if isProtectedContent(ctx, in) {
 			err = protectedConfigError(ctx, in, err)
@@ -67,8 +67,7 @@ func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, e
 	return options, nil
 }
 
-func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest) (*option.Options, error) {
-	hopt := static.HiddifyOptions
+func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (*option.Options, error) {
 	if hopt == nil {
 		return nil, errors.New("HiddifyOptions not initialized")
 	}
