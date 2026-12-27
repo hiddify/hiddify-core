@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/sagernet/sing-box/experimental/libbox"
@@ -77,8 +78,8 @@ func TestStableProxyTagsKeepTheOldTagsOfUnchangedProxies(t *testing.T) {
 	require.Equal(t, 0, renamed)
 }
 
-// A chain's links dial through the previous link: the detour is not part of the fingerprint, and
-// it is renamed with the link it names.
+// A chain's links dial through the previous link: the tag of the detour is not part of the
+// fingerprint, and it is renamed with the link it names.
 func TestStableProxyTagsFollowTheDetourOfAChain(t *testing.T) {
 	ctx := libbox.BaseContext(nil)
 	previous := parseOptions(t, ctx, `{"outbounds": [`+ss("first § 0", "1.example.com", 443)+", "+ssVia("second § 0", "2.example.com", 443, "first § 0")+`]}`)
@@ -112,5 +113,28 @@ func TestStableProxyTagsRenameReferencesWithParameters(t *testing.T) {
 	for _, reference := range []option.OutboundReference{input.Route.Final, input.Outbounds[0].Options.(*option.SelectorOutboundOptions).Outbounds[0]} {
 		require.Equal(t, "wg § 0", reference.Tag)
 		require.JSONEq(t, `{"peer": "home"}`, string(reference.Parameters))
+	}
+}
+
+// Two ways to one server: the update that turned their order around, or left one out, gave one the name of
+// the other, and the user's pick went through another hop.
+func TestStableProxyTagsTellTheWaysToOneServerApart(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	de, ir := ss("DE", "de.example.com", 443), ss("IR", "ir.example.com", 443)
+	viaDE, viaIR := ssVia("via DE", "exit.example.com", 443, "DE"), ssVia("via IR", "exit.example.com", 443, "IR")
+	config := func(outbounds ...string) *option.Options {
+		return parseOptions(t, ctx, `{"outbounds": [`+strings.Join(outbounds, ", ")+`]}`)
+	}
+	for name, input := range map[string]*option.Options{
+		"turned around": config(ir, viaIR, viaDE, de),
+		"one left":      config(de, ir, viaIR),
+	} {
+		_, _, err := StableProxyTags(ctx, input, previousItems(t, ctx, config(de, ir, viaDE, viaIR)))
+		require.NoError(t, err)
+		for _, out := range input.Outbounds {
+			if strings.HasPrefix(out.Tag, "via ") {
+				require.Equal(t, strings.TrimPrefix(out.Tag, "via "), out.Options.(*option.ShadowsocksOutboundOptions).Detour.Tag, name)
+			}
+		}
 	}
 }

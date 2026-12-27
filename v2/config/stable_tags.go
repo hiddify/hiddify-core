@@ -17,8 +17,8 @@ import (
 // update that adds, removes or reorders a link renumbers every link after it, so every proxy
 // looked changed: the hot reload replaced them all, their pings went back to cached, and the
 // whole list was tested again, which also made keep top pick anew. StableProxyTags gives a proxy
-// of the new profile the tag it had in the previous one when its options are the same (the tag
-// and the detour aside, the detour being the previous link of a chain, renamed with it), so the
+// of the new profile the tag it had in the previous one when its options are the same, and those of
+// the proxies it connects through (their tags aside: they are renamed too), so the
 // hot reload keeps its instance and its ping. A new proxy whose tag an old one took gets a free
 // number. References follow the renaming: detours, group members, route and selector targets.
 
@@ -62,7 +62,9 @@ func StableProxyTags(ctx context.Context, input *option.Options, previous []Prox
 }
 
 // ProxyItem is a proxy of a profile: its tag and its fingerprint, a hash of its options but the
-// tag and the detour. Keep top keeps its pick by the same fingerprint.
+// tags, with the fingerprint of what it connects through: two ways to one server are two proxies, and
+// one taken for the other gave the user's pick another exit, or another country to pass. Keep top keeps
+// its pick by the same fingerprint.
 type ProxyItem struct {
 	Tag         string
 	Fingerprint string
@@ -80,45 +82,69 @@ func Fingerprints(items []ProxyItem) map[string]string {
 // ProxyItems are the profile's proxies in tree, the profile's options as a JSON tree.
 func ProxyItems(tree map[string]any) []ProxyItem {
 	var items []ProxyItem
+	objects := map[string]map[string]any{}
 	for _, key := range []string{"outbounds", "endpoints"} {
 		list, _ := tree[key].([]any)
 		for _, entry := range list {
-			object, ok := entry.(map[string]any)
-			if !ok {
-				continue
-			}
+			object, _ := entry.(map[string]any)
 			tag, _ := object["tag"].(string)
 			typ, _ := object["type"].(string)
-			if tag == "" || !isUserProxy(tag, typ) {
+			if tag == "" {
 				continue
 			}
-			copied := make(map[string]any, len(object))
-			for k, v := range object {
-				if k != "tag" && k != "detour" && k != "handshake_detour" {
-					copied[k] = v
-				}
+			objects[tag] = object
+			if isUserProxy(tag, typ) {
+				items = append(items, ProxyItem{Tag: tag})
 			}
-			// a warp endpoint's masque.handshake_detour names a numbered helper, as a detour does
-			if masque, ok := copied["masque"].(map[string]any); ok {
-				if _, ok := masque["handshake_detour"]; ok {
-					stripped := make(map[string]any, len(masque))
-					for k, v := range masque {
-						if k != "handshake_detour" {
-							stripped[k] = v
-						}
-					}
-					copied["masque"] = stripped
-				}
-			}
-			content, err := json.Marshal(copied) // encoding/json sorts the keys
-			if err != nil {
-				continue
-			}
-			sum := sha256.Sum256(content)
-			items = append(items, ProxyItem{Tag: tag, Fingerprint: hex.EncodeToString(sum[:])})
 		}
 	}
+	fingerprints := map[string]string{}
+	for i := range items {
+		items[i].Fingerprint = fingerprintOf(items[i].Tag, objects, fingerprints)
+	}
 	return items
+}
+
+// fingerprintOf is the fingerprint of the outbound or endpoint tag (see ProxyItem); done has those made.
+func fingerprintOf(tag string, objects map[string]map[string]any, done map[string]string) string {
+	if tag == "" {
+		return ""
+	}
+	if fingerprint, ok := done[tag]; ok {
+		return fingerprint
+	}
+	object, ok := objects[tag]
+	if !ok {
+		return "missing"
+	}
+	done[tag] = "loop" // for one that comes back to itself, which the engine refuses
+	copied := make(map[string]any, len(object))
+	for k, v := range object {
+		if k != "tag" && k != "detour" && k != "handshake_detour" {
+			copied[k] = v
+		}
+	}
+	hops := []string{referenceTag(object["detour"]), referenceTag(object["handshake_detour"])}
+	// a warp endpoint's masque.handshake_detour names a numbered helper, as a detour does
+	if masque, ok := copied["masque"].(map[string]any); ok && masque["handshake_detour"] != nil {
+		stripped := make(map[string]any, len(masque))
+		for k, v := range masque {
+			if k != "handshake_detour" {
+				stripped[k] = v
+			}
+		}
+		copied["masque"] = stripped
+		hops = append(hops, referenceTag(masque["handshake_detour"]))
+	}
+	hash := sha256.New()
+	content, _ := json.Marshal(copied) // encoding/json sorts the keys; what it made of JSON can be written
+	hash.Write(content)
+	for _, hop := range hops {
+		hash.Write([]byte{0})
+		hash.Write([]byte(fingerprintOf(hop, objects, done)))
+	}
+	done[tag] = hex.EncodeToString(hash.Sum(nil))
+	return done[tag]
 }
 
 // stableRenaming maps the new tags to the old ones of the same proxies, in order of appearance
