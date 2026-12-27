@@ -417,10 +417,13 @@ func blocked(region, detail string) serviceVerdict {
 	return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_BLOCKED, region: strings.ToUpper(region), detail: detail}
 }
 
+// challenged is whether Cloudflare asks the browser to prove it is a person.
+func challenged(page *servicePage) bool { return page.header.Get("Cf-Mitigated") == "challenge" }
+
 // refused is the verdict of an answer that turns the address away outright, or that asks the
 // browser to prove it is a person first, which a browser passes and a check cannot.
 func refused(page *servicePage) (serviceVerdict, bool) {
-	if page.header.Get("Cf-Mitigated") == "challenge" {
+	if challenged(page) {
 		page.keep("cf-mitigated: challenge")
 		return serviceVerdict{status: ServiceStatus_SERVICE_STATUS_UNKNOWN, detail: "Cloudflare asks the browser to prove it is a person"}, true
 	}
@@ -508,6 +511,9 @@ var serviceProbes = []serviceProbe{
 	{"meta_ai", ServiceCategory_SERVICE_CATEGORY_AI,
 		"Opens meta.ai, Meta AI with its Muse models, the site of the Meta AI app, which must answer without turning the address away or saying Meta AI is not available in the region; Meta offers it nowhere in the sanctioned countries, Russia and China (by the country of the address, ipquery.io).",
 		checkMetaAI},
+	{"perplexity", ServiceCategory_SERVICE_CATEGORY_AI,
+		"Opens perplexity.ai, which must answer without turning the address away or saying Perplexity is not available in the region. When Cloudflare first asks the browser to prove it is a person, as it does for many addresses of datacenters, Perplexity's own API (/api/auth/session), which needs no account, must answer instead. No list of countries decides; the country shown is the one Cloudflare places the address in (/cdn-cgi/trace, loc=).",
+		checkPerplexity},
 	{"netflix", ServiceCategory_SERVICE_CATEGORY_STREAMING,
 		"Opens a Netflix original (title 81280792), offered wherever Netflix is, and a licensed title (70143836), offered only where Netflix takes the address for a home. The region is in the path Netflix redirects to (/xx/title/). Only the original: originals only.",
 		checkNetflix},
@@ -764,6 +770,53 @@ func qwenVerdict(page *servicePage, address *ServiceCheckAddress) serviceVerdict
 		return verdict
 	}
 	switch {
+	case page.matches(serviceUnavailable, page.body):
+		return blocked(region, "not offered in this region")
+	case page.code == http.StatusOK:
+		return available(region)
+	}
+	return unexpected(page)
+}
+
+// perplexitySite is Perplexity's site, which its API is on too.
+const perplexitySite = "https://www.perplexity.ai/"
+
+// checkPerplexity opens Perplexity's site. Cloudflare challenges the browser there for many
+// addresses of datacenters, which tells nothing of Perplexity itself: the check then asks the API
+// that tells the site who is signed in, which Cloudflare does not challenge and which answers {}
+// without an account.
+func checkPerplexity(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, perplexitySite, true)
+	if err != nil {
+		return failed(err)
+	}
+	var session *servicePage
+	if challenged(page) {
+		// without an answer the challenge is all that is known; the request's step tells the error
+		session, _ = c.get(ctx, perplexitySite+"api/auth/session", false, "Accept", "application/json")
+	}
+	// the country is only shown, it decides nothing
+	region, _ := cloudflareTrace(ctx, c, "www.perplexity.ai")
+	return perplexityVerdict(page, session, region)
+}
+
+// perplexityVerdict goes by the site's page, or, where Cloudflare challenged it, by session, the
+// API's answer, which is nil when there is none.
+func perplexityVerdict(page, session *servicePage, region string) serviceVerdict {
+	verdict, ok := refused(page)
+	if challenged(page) && session != nil {
+		if session.code == http.StatusOK && json.Valid([]byte(session.body)) {
+			session.keep(session.body)
+			// Perplexity serves the address; the detail still tells that a browser meets the challenge
+			verdict.status = ServiceStatus_SERVICE_STATUS_AVAILABLE
+		} else if refusal, refusedToo := refused(session); refusedToo {
+			verdict = refusal
+		}
+	}
+	switch {
+	case ok:
+		verdict.region = region
+		return verdict
 	case page.matches(serviceUnavailable, page.body):
 		return blocked(region, "not offered in this region")
 	case page.code == http.StatusOK:
