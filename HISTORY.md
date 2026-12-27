@@ -71,6 +71,7 @@ Fixed
 - The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
 - AnyTLS without an ALPN in its profile connects to servers that insist on `h2`, `http/1.1` or `h3`; an ALPN that is set is
   used as it is, now from `anytls://` links too, and `h3` no longer costs the browser fingerprint (hiddify-core #285).
+- The kill switch's firewall stays when the app or the command line stops the service's engine to start it again.
 - A reload (SIGHUP) that came while `srun` still started ended it. The start is given up for the new config now.
 - WARP over WireGuard and AmneziaWG works on lines that cut each connection to it off after some 100 KB: the session moves
   between many of WARP's addresses.
