@@ -17,6 +17,8 @@ Added
   through the proxy, with no fallback server (hiddify-app #3058).
 - `default-outbound`: `block` refuses the traffic no routing rule matches, so only what the rules send to
   the proxy or direct connects (hiddify-app #3079).
+- `openconnect://` links (Cisco AnyConnect, ocserv, GlobalProtect, Fortinet, F5, Pulse, Juniper), and an OpenConnect server
+  tells why it cannot sign in: a wrong or missing password, a group or a one-time code, an untrusted certificate (hiddify-app #3102).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 
