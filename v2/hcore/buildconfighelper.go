@@ -41,8 +41,12 @@ func BuildConfig(ctx context.Context, in *StartRequest) (*option.Options, error)
 		// Log(LogLevel_DEBUG, LogType_CORE, "Building config ")
 		return config.BuildConfig(ctx, static.HiddifyOptions, readOpt)
 	}
-	return config.ReadSingOptions(ctx, readOpt)
-
+	options, err := config.ReadSingOptions(ctx, readOpt)
+	if err != nil {
+		return nil, err
+	}
+	config.KeepInItsPlace(options)
+	return options, nil
 }
 
 // Parse over gRPC: a profile that can not be read is told in the response, FAILED with the reason,

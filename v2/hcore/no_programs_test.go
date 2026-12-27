@@ -33,7 +33,7 @@ func TestAConfigRunsNoProgram(t *testing.T) {
 		{"type":"openconnect","tag":"csd","server":"127.0.0.1:1","csd":{"wrapper_path":` + string(path) + `}},
 		{"type":"openconnect","tag":"hip","server":"127.0.0.1:1","flavor":"gp","hip":{"wrapper_path":` + string(path) + `}},
 		{"type":"openconnect","tag":"tncc","server":"127.0.0.1:1","flavor":"nc","tncc":{"wrapper_path":` + string(path) + `}},
-		{"type":"tailscale","tag":"ssh","ssh_server":{"enabled":true},"state_directory":"` + dir + `/ts"}]}`
+		{"type":"tailscale","tag":"ssh","ssh_server":{"enabled":true},"state_directory":"` + dir + `/ts","taildrop_directory":"` + dir + `/drop"}]}`
 
 	for _, raw := range []bool{false, true} {
 		_, err := StartService(static.BaseContext, &StartRequest{ConfigContent: content, EnableRawConfig: raw})
@@ -50,16 +50,18 @@ func TestAConfigRunsNoProgram(t *testing.T) {
 			require.True(t, found, tag)
 			require.Equal(t, "hinvalid", end.Type(), tag)
 		}
-		// a built config keeps its Tailscale, without the SSH server
+		// Tailscale stays, without the SSH server and with its files in the core's own folder
 		tailscale, found := b.Endpoint().Get("ssh")
 		require.True(t, found)
-		require.Equal(t, raw, tailscale.Type() == "hinvalid")
+		require.Equal(t, "tailscale", tailscale.Type())
 		good, found := b.Outbound().Outbound("good")
 		require.True(t, found)
 		require.Equal(t, "socks", good.Type())
 
 		time.Sleep(time.Second) // tor starts in the background
 		require.NoFileExists(t, ran)
+		require.NoDirExists(t, filepath.Join(dir, "ts"))
+		require.NoDirExists(t, filepath.Join(dir, "drop"))
 		_, err = Stop()
 		require.NoError(t, err)
 	}
