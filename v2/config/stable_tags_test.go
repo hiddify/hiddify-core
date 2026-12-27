@@ -138,3 +138,25 @@ func TestStableProxyTagsTellTheWaysToOneServerApart(t *testing.T) {
 		}
 	}
 }
+
+// The front server of a chain got another address while a new link moved the numbers: the proxy behind it is
+// still the user's pick. Two that could be taken for each other are not guessed at.
+func TestStableProxyTagsKeepAProxyWhoseHopChanged(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	config := func(outbounds ...string) *option.Options {
+		return parseOptions(t, ctx, `{"outbounds": [`+strings.Join(outbounds, ", ")+`]}`)
+	}
+	previous := previousItems(t, ctx, config(ss("front § 0", "old.example.com", 443), ssVia("exit § 1", "exit.example.com", 443, "front § 0")))
+	input := config(ss("new § 0", "new.example.com", 443), ss("front § 1", "moved.example.com", 443), ssVia("exit § 2", "exit.example.com", 443, "front § 1"))
+	_, _, err := StableProxyTags(ctx, input, previous)
+	require.NoError(t, err)
+	require.Equal(t, []string{"new § 0", "front § 1", "exit § 1"}, tagsOf(input)[:3])
+
+	previous = previousItems(t, ctx, config(ss("a § 0", "a.example.com", 443), ssVia("exit § 1", "exit.example.com", 443, "a § 0"),
+		ss("b § 2", "b.example.com", 443), ssVia("exit § 3", "exit.example.com", 443, "b § 2")))
+	input = config(ss("n § 0", "n.example.com", 443), ss("a § 1", "a2.example.com", 443), ssVia("exit § 2", "exit.example.com", 443, "a § 1"),
+		ss("b § 3", "b2.example.com", 443), ssVia("exit § 4", "exit.example.com", 443, "b § 3"))
+	_, _, err = StableProxyTags(ctx, input, previous)
+	require.NoError(t, err)
+	require.Equal(t, []string{"n § 0", "a § 1", "exit § 2", "b § 3", "exit § 4"}, tagsOf(input))
+}

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -68,6 +69,8 @@ func StableProxyTags(ctx context.Context, input *option.Options, previous []Prox
 type ProxyItem struct {
 	Tag         string
 	Fingerprint string
+	// own is the fingerprint without what it connects through
+	own string
 }
 
 // Fingerprints are the items by tag, as keep top keeps them.
@@ -101,9 +104,13 @@ func ProxyItems(tree map[string]any) []ProxyItem {
 	fingerprints := map[string]string{}
 	for i := range items {
 		items[i].Fingerprint = fingerprintOf(items[i].Tag, objects, fingerprints)
+		items[i].own = fingerprints[ownFingerprint+items[i].Tag]
 	}
 	return items
 }
+
+// ownFingerprint is before a tag in the fingerprints made for the one of its options alone.
+const ownFingerprint = "own\x00"
 
 // fingerprintOf is the fingerprint of the outbound or endpoint tag (see ProxyItem); done has those made.
 func fingerprintOf(tag string, objects map[string]map[string]any, done map[string]string) string {
@@ -139,6 +146,7 @@ func fingerprintOf(tag string, objects map[string]map[string]any, done map[strin
 	hash := sha256.New()
 	content, _ := json.Marshal(copied) // encoding/json sorts the keys; what it made of JSON can be written
 	hash.Write(content)
+	done[ownFingerprint+tag] = hex.EncodeToString(hash.Sum(nil))
 	for _, hop := range hops {
 		hash.Write([]byte{0})
 		hash.Write([]byte(fingerprintOf(hop, objects, done)))
@@ -156,7 +164,7 @@ func stableRenaming(oldItems, newItems []ProxyItem) map[string]string {
 	}
 	rename := make(map[string]string)
 	taken := make(map[string]bool)
-	var unmatched []string
+	var unmatched []ProxyItem
 	for _, item := range newItems {
 		if tags := oldByFingerprint[item.Fingerprint]; len(tags) > 0 {
 			oldTag := tags[0]
@@ -167,14 +175,24 @@ func stableRenaming(oldItems, newItems []ProxyItem) map[string]string {
 			}
 			continue
 		}
-		unmatched = append(unmatched, item.Tag)
+		unmatched = append(unmatched, item)
 	}
+	matched := map[string]bool{}
+	sameButTheirHops(unmatched, oldItems, taken, func(item ProxyItem, oldTag string) {
+		taken[oldTag] = true
+		if oldTag != item.Tag {
+			rename[item.Tag] = oldTag
+		}
+		matched[item.Tag] = true
+	})
+	unmatched = slices.DeleteFunc(unmatched, func(item ProxyItem) bool { return matched[item.Tag] })
 	if len(rename) == 0 {
 		return rename
 	}
 	// a new proxy keeps its tag unless a matched one took it
 	highest := highestTagNumber(oldItems, newItems)
-	for _, tag := range unmatched {
+	for _, item := range unmatched {
+		tag := item.Tag
 		if !taken[tag] {
 			taken[tag] = true
 			continue
@@ -186,6 +204,30 @@ func stableRenaming(oldItems, newItems []ProxyItem) map[string]string {
 		_, highest, _ = splitNumberedTag(candidate)
 	}
 	return rename
+}
+
+// sameButTheirHops tells the old tags of the proxies whose hop changed, such as a front server that got
+// another address: the one that is like it in everything else, its name included, when there is no other on
+// either side it could be taken for.
+func sameButTheirHops(unmatched, oldItems []ProxyItem, taken map[string]bool, found func(item ProxyItem, oldTag string)) {
+	like := func(item ProxyItem) string {
+		name, _, _ := splitNumberedTag(item.Tag)
+		return item.own + name
+	}
+	oldTags, newItems := map[string][]string{}, map[string][]ProxyItem{}
+	for _, item := range oldItems {
+		if !taken[item.Tag] {
+			oldTags[like(item)] = append(oldTags[like(item)], item.Tag)
+		}
+	}
+	for _, item := range unmatched {
+		newItems[like(item)] = append(newItems[like(item)], item)
+	}
+	for key, items := range newItems {
+		if tags := oldTags[key]; len(items) == 1 && len(tags) == 1 {
+			found(items[0], tags[0])
+		}
+	}
 }
 
 // splitNumberedTag splits a numbered tag ("x § 12") into its name and number; numbered is false
