@@ -39,8 +39,9 @@ const BalancerFailoverDelay = badoption.Duration(4 * time.Second)
 // keeps as many running for the automatic groups (keepTopSpare).
 const BalancerFailoverMembers = 3
 
-// A server that failed this many connections in a row that the next one then carried is invalid for
-// a while (10 minutes), whatever its pings say: new connections go to the others at once.
+// A server that failed this many connections in a row that the next one then carried is tested again in
+// the background with the sites that failed. Only if that test fails do new connections go to the others,
+// for a while (10 minutes), whatever its pings say.
 const BalancerFailoverInvalidAfter = 5
 
 // A site that failed this many times in a row through its server, which itself works, goes through
@@ -487,6 +488,8 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				Interval:       badoption.Duration(hopt.URLTestInterval.Duration()),
 				DebounceWindow: badoption.Duration(time.Millisecond * 500),
 				IdleTimeout:    badoption.Duration(hopt.URLTestInterval.Duration().Nanoseconds() * 3),
+				// failed connections have a proxy tested at most this often: each used to ask for a ping
+				RetestGap: badoption.Duration(30 * time.Second),
 				// a proxy that answered its last test but whose connections to 5 sites fail within 30s
 				// (do not open, or get no answer) is tested with those sites (at most every 30s), and
 				// sites not known to work with other proxies too, so the groups leave a dead server in

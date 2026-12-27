@@ -30,6 +30,10 @@ Added
 
 Fixed
 ~~~~~
+- The automatic modes no longer leave a server, or show it as lost, because five connections or sites failed through it: it
+  is tested in the background with those sites, stays in use meanwhile, and is left only if that test fails.
+- Failed connections no longer have a server pinged again and again: such tests are at least 30 seconds apart. And a server is
+  shown as not responding only when its test has failed, not while a slow one still runs.
 - Psiphon as the Unblocker searches for a new way when its tunnel is lost and does not come back within 30 seconds. It
   stayed dead until the Unblocker, or the connection, was turned off and on.
 - One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
