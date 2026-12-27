@@ -44,6 +44,7 @@ Fixed
 - The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
 - AnyTLS without an ALPN in its profile connects to servers that insist on `h2`, `http/1.1` or `h3`; an ALPN that is set is
   used as it is, now from `anytls://` links too, and `h3` no longer costs the browser fingerprint (hiddify-core #285).
+- A reload (SIGHUP) that came while `srun` still started ended it. The start is given up for the new config now.
 - WARP over WireGuard and AmneziaWG works on lines that cut each connection to it off after some 100 KB: the session moves
   between many of WARP's addresses.
 - gRPC and KCP need half of the memory in fast transfers, KCP with xdns a third, and VLESS encryption over XHTTP 40 % less in uploads.
