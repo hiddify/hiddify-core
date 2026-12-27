@@ -14,7 +14,12 @@ const (
 	xrayHopMissing  = "the proxy it connects through was not found"
 	xrayHopLoop     = "it connects through itself"
 	xrayHopDownload = "its download connects through another proxy"
+	xrayHopTooMany  = "it connects through too many proxies"
 )
+
+// maxXrayHops bounds the hops of one outbound: each is written behind its link again, so a chain through
+// all of a config's outbounds would make the square of their number.
+const maxXrayHops = 8
 
 // xrayHops returns the proxies outbound connects through, the nearest first, or why they can not be
 // used: without them it would connect another way than the config says, such as straight from the
@@ -25,13 +30,15 @@ func xrayHops(byTag map[string]map[string]any, outbound map[string]any) (hops []
 	if reason != "" {
 		return nil, reason
 	}
-	// an XHTTP download may name a hop of its own; the link has one way for both
-	download, reason := xrayFollowHops(byTag, outbound, xrayDownloadHopTag(outbound))
-	if reason != "" {
-		return nil, reason
-	}
-	if len(download) > 0 && (len(hops) == 0 || download[0]["tag"] != hops[0]["tag"]) {
-		return nil, xrayHopDownload
+	// an XHTTP download may name a hop of its own, also that of a hop; the link has one way for both
+	for i, dialer := range append([]map[string]any{outbound}, hops...) {
+		download, reason := xrayFollowHops(byTag, dialer, xrayDownloadHopTag(dialer))
+		if reason != "" {
+			return nil, reason
+		}
+		if len(download) > 0 && (i == len(hops) || download[0]["tag"] != hops[i]["tag"]) {
+			return nil, xrayHopDownload
+		}
 	}
 	return hops, ""
 }
@@ -49,7 +56,9 @@ func xrayFollowHops(byTag map[string]map[string]any, outbound map[string]any, ta
 		}
 		switch protocol, _ := hop["protocol"].(string); {
 		case xrayShareProtocols[protocol]:
-			hops = append(hops, hop)
+			if hops = append(hops, hop); len(hops) > maxXrayHops {
+				return nil, xrayHopTooMany
+			}
 		case protocol != "freedom" && protocol != "direct":
 			return nil, xrayHopLeft
 		}

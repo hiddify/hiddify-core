@@ -74,3 +74,25 @@ func TestXrayServerWithoutItsHopIsLeftOut(t *testing.T) {
 		require.Equal(t, "vless: "+reason, skipped.FirstReason)
 	}
 }
+
+// The download of a hop has a hop of its own, which the link of the hop can not say.
+func TestXrayHopWhoseDownloadHasAnotherHop(t *testing.T) {
+	good := xrayTestOutbound("vless", "good", "192.0.2.1", "")
+	hop := xrayTestOutbound("vless", "hop", "192.0.2.5",
+		`,"streamSettings":{"network":"xhttp","xhttpSettings":{"path":"/","extra":{"downloadSettings":{"address":"192.0.2.6","port":443,"network":"xhttp","sockopt":{"dialerProxy":"good"}}}}}`)
+	tags, skipped, err := parseSkipping(t, `{"outbounds":[`+strings.Join([]string{good, hop, xrayTestOutbound("vless", "exit", "192.0.2.7", dialerProxy("hop"))}, ",")+`]}`)
+	require.NoError(t, err)
+	require.Equal(t, []string{"good § 0"}, tags)
+	require.Equal(t, 2, skipped.Count)
+}
+
+func TestXrayVeryLongChainIsLeftOut(t *testing.T) {
+	outbounds := []string{xrayTestOutbound("vless", "o0", "192.0.2.1", "")}
+	for i := 1; i < 300; i++ {
+		outbounds = append(outbounds, xrayTestOutbound("vless", fmt.Sprint("o", i), "192.0.2.1", dialerProxy(fmt.Sprint("o", i-1))))
+	}
+	tags, skipped, err := parseSkipping(t, `{"outbounds":[`+strings.Join(outbounds, ",")+`]}`)
+	require.NoError(t, err)
+	require.Len(t, tags, maxXrayHops+1)
+	require.Equal(t, 300-maxXrayHops-1, skipped.Count)
+}
