@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- `keep-top-same-country` (off by default): keep top keeps only the proxies whose server is in the country of
+  their exit, and the automatic modes choose among those (hiddify-app #3092).
 - `mend` on a proxy and on its server repairs what the line loses, over UDP and TCP. Off unless it is set
   (hiddify-sing-box/docs/hiddify/features/transports/mend.en.md).
 - `aether://` links take `ifpm`, `ifp`, `ifps` and `ifpd`, as `warp://` ones do: the noise of the WireGuard hop
