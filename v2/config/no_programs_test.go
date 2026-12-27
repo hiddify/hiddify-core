@@ -1,17 +1,20 @@
 package config
 
 import (
+	"os"
 	"testing"
 
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/service/filemanager"
 	"github.com/stretchr/testify/require"
 )
 
 // The tailnet of a profile's Tailscale is the profile's own, and it sent files into any folder the profile
 // named: as root in the desktop's VPN service.
 func TestAProfileChoosesNoFolderOfTheDevice(t *testing.T) {
-	ctx := libbox.BaseContext(nil)
+	own := t.TempDir()
+	ctx := filemanager.WithDefault(libbox.BaseContext(nil), own, t.TempDir(), os.Getuid(), os.Getgid())
 	build := func(directory string) (*option.TailscaleEndpointOptions, *option.PsiphonOutboundOptions) {
 		options, err := BuildConfig(ctx, DefaultHiddifyOptions(), &ReadOptions{Content: `{"outbounds":[
 			{"type":"psiphon","tag":"p","data_directory":"` + directory + `"},
@@ -34,8 +37,10 @@ func TestAProfileChoosesNoFolderOfTheDevice(t *testing.T) {
 		require.Regexp(t, `^psiphon-[0-9a-f]{8}$`, psiphon.DataDirectory, directory)
 	}
 	// one of the core's own keeps the login that is in it
-	tailscale, psiphon := build("data/work")
-	require.Equal(t, "data/work", tailscale.StateDirectory)
-	require.Equal(t, "data/work", psiphon.DataDirectory)
-	require.Empty(t, tailscale.TaildropDirectory)
+	for _, directory := range []string{"data/work", own + "/data/work"} {
+		tailscale, psiphon := build(directory)
+		require.Equal(t, "data/work", tailscale.StateDirectory)
+		require.Equal(t, "data/work", psiphon.DataDirectory)
+		require.Empty(t, tailscale.TaildropDirectory)
+	}
 }

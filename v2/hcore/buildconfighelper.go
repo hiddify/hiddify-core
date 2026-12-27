@@ -45,7 +45,7 @@ func BuildConfig(ctx context.Context, in *StartRequest) (*option.Options, error)
 	if err != nil {
 		return nil, err
 	}
-	config.KeepInItsPlace(options)
+	config.KeepInItsPlace(ctx, options)
 	return options, nil
 }
 

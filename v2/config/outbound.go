@@ -191,12 +191,10 @@ func patchEndpoint(base *option.Endpoint, configOpt HiddifyOptions, staticIPs *m
 	if err != nil {
 		return nil, formatErr(err)
 	}
-	keepInItsPlace(base)
 	return base, nil
 }
 func patchOutbound(base option.Outbound, configOpt HiddifyOptions, staticIPs *map[string][]string) (*option.Outbound, error) {
 
-	keepOutboundInItsPlace(&base)
 	base = patchOutboundTLSTricks(base, configOpt)
 	patchOutboundDiscoveryCountry(base, configOpt)
 

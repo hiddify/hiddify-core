@@ -131,6 +131,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	if err := setOutbounds(ctx, &options, input, hopts, &staticIPs); err != nil {
 		return nil, err
 	}
+	KeepInItsPlace(ctx, &options)
 	if err := setDns(&options, hopts, &staticIPs); err != nil {
 		return nil, err
 	}
