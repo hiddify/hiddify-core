@@ -1,9 +1,13 @@
 package hcore
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/sagernet/sing-box/option"
@@ -12,6 +16,46 @@ import (
 // appliedConfig is what the running engine was last asked to run, so that a hot reload that asks
 // for the same leaves it alone. static.lock guards it.
 var appliedConfig []byte
+
+// appliedRequest is the startRequestKey of what appliedConfig was built from. static.lock guards it.
+var appliedRequest []byte
+
+// startRequestKey tells what a config is built from, the profile and the settings, from another one,
+// without building it: for a reload that has no room for a second config (needsRoomToReload). Taken
+// before the build, which may change the settings. Nil where no reload needs it, or when it can not be
+// told, which counts as changed.
+func startRequestKey(in *StartRequest) []byte {
+	if in == nil || !oomKillerEnabled() {
+		return nil
+	}
+	settings, err := json.Marshal(static.HiddifyOptions)
+	if err != nil {
+		return nil
+	}
+	hash := sha256.New()
+	fmt.Fprintf(hash, "%s\n%t\n%q\n%d\n%s\n", settings, in.EnableRawConfig, in.ConfigPath, len(in.ConfigContent), in.ConfigContent)
+	if in.ConfigPath != "" {
+		file, err := os.Open(in.ConfigPath)
+		if err != nil {
+			return nil
+		}
+		defer file.Close()
+		if _, err := io.Copy(hash, file); err != nil {
+			return nil
+		}
+	}
+	return hash.Sum(nil)
+}
+
+// asksWhatRuns says whether the request is for what the engine runs already.
+func asksWhatRuns(in *StartRequest) bool {
+	in, err := loadLastStartRequestIfNeeded(in)
+	if err != nil {
+		return false
+	}
+	key := startRequestKey(in)
+	return key != nil && bytes.Equal(key, appliedRequest)
+}
 
 // runningConfigKey tells a built config, and the system proxy taken out of it, from another one; nil
 // when the config can not be written, which counts as changed. It is a hash: the text itself of a long

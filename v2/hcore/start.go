@@ -229,6 +229,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 	}
 
 	watch.step("loading the request")
+	requestKey := startRequestKey(in)
 	options, delegatedProxy, err := buildRunningConfig(ctx, in)
 	if err != nil {
 		return errorWrapper(MessageType_ERROR_BUILDING_CONFIG, err)
@@ -350,7 +351,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest) (coreResponse *Co
 		return errorWrapper(MessageType_START_SERVICE, err)
 	}
 	static.startedService.Store(instance)
-	appliedConfig = key
+	appliedConfig, appliedRequest = key, requestKey
 	beat() // the heartbeat of this run starts with it (heartbeat.go)
 	engineApplied(true)
 	rememberProxyDetails(options)

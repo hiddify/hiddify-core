@@ -173,7 +173,8 @@ type InboundOptions struct {
 	LocalProxyInVpn bool `json:"local-proxy-in-vpn,omitempty"`
 	// AppProxyPort and AppProxySecret open, in VPN mode, a port on loopback for the app itself,
 	// asking for AppProxySecret (user "hiddify"): Android leaves the app outside its VPN, and the
-	// app's own checks (the leak test) go through the core by it. Off unless both are set.
+	// app's own checks (the leak test) go through the core by it. Elsewhere the app sets it with
+	// DefaultOutbound "block", for its downloads (appPortRule). Off unless both are set.
 	AppProxyPort   uint16 `json:"app-proxy-port,omitempty"`
 	AppProxySecret string `json:"app-proxy-secret,omitempty"`
 	MTU            uint32 `json:"mtu,omitempty"`

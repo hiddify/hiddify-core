@@ -48,7 +48,14 @@ func hotReloadLocked(ctx context.Context, in *StartRequest) (*CoreInfoResponse, 
 		return startServiceLocked(ctx, in)
 	case CoreStates_WAITING, CoreStates_STARTED, CoreStates_NO_AVAILABLE_PROXIES, CoreStates_HOT_RELOADING:
 		if needsRoomToReload(in) {
-			return hotReloadError(MessageType_HOT_RELOAD_FAILED, errNoRoomToReload)
+			if !asksWhatRuns(in) {
+				return hotReloadError(MessageType_HOT_RELOAD_FAILED, errNoRoomToReload)
+			}
+			// an update of a long subscription that brought nothing new: a restart would only close
+			// every connection
+			setCoreStatusIf([]CoreStates{CoreStates_HOT_RELOADING}, static.connectedState(), MessageType_EMPTY, "")
+			Log(LogLevel_INFO, LogType_CORE, "hot reload: neither the profile nor the settings changed")
+			return &CoreInfoResponse{CoreState: currentCoreState(), MessageType: MessageType_EMPTY}, nil
 		}
 		response, err := hotReloadService(ctx, in)
 		if err != nil {
@@ -100,6 +107,7 @@ func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err er
 			redact.Set(hidden)
 		}
 	}()
+	requestKey := startRequestKey(in)
 	options, delegatedProxy, err := buildRunningConfig(ctx, in)
 	if err != nil {
 		return MessageType_ERROR_BUILDING_CONFIG, err
@@ -113,6 +121,7 @@ func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err er
 	key := runningConfigKey(ctx, options, delegatedProxy)
 	if key != nil && bytes.Equal(key, appliedConfig) {
 		redact.Set(newHidden)
+		appliedRequest = requestKey
 		// the request may still name another profile or path
 		static.previousStartRequest = in
 		saveLastStartRequest(in)
@@ -141,7 +150,7 @@ func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err er
 	setCoreStatusIf(running, CoreStates_HOT_RELOADING, MessageType_EMPTY, "")
 	engineApplying(options)
 	// a reload that fails part way leaves neither config whole
-	appliedConfig = nil
+	appliedConfig, appliedRequest = nil, nil
 	hidden = redact.Current()
 	result, err := static.startedService.Load().HotReload(serviceContext(ctx), options)
 	engineApplied(err == nil)
@@ -149,7 +158,7 @@ func reloadRunning(ctx context.Context, in *StartRequest) (_ MessageType, err er
 		return MessageType_HOT_RELOAD_FAILED, err
 	}
 	redact.Set(newHidden)
-	appliedConfig = key
+	appliedConfig, appliedRequest = key, requestKey
 	recordDelegatedSystemProxy(delegatedProxy)
 	rememberDetails()
 	static.previousStartRequest = in

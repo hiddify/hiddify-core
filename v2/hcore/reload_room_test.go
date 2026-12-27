@@ -4,7 +4,39 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/hiddify/hiddify-core/v2/config"
 )
+
+// A long profile whose update brought nothing new needs no restart: the request asks for what runs.
+func TestAsksWhatRuns(t *testing.T) {
+	enabled, applied, settings := oomKillerEnabled, appliedRequest, static.HiddifyOptions
+	defer func() { oomKillerEnabled, appliedRequest, static.HiddifyOptions = enabled, applied, settings }()
+	oomKillerEnabled = func() bool { return true }
+	static.HiddifyOptions = config.DefaultHiddifyOptions()
+	profile := filepath.Join(t.TempDir(), "long.json")
+	os.WriteFile(profile, make([]byte, longProfile), 0o600)
+	request := &StartRequest{ConfigPath: profile}
+	appliedRequest = startRequestKey(request)
+
+	if !asksWhatRuns(&StartRequest{ConfigPath: profile, ConfigName: "renamed"}) {
+		t.Error("the same profile and settings count as changed")
+	}
+	static.HiddifyOptions.LogLevel = "trace"
+	if asksWhatRuns(request) {
+		t.Error("a changed setting counts as none")
+	}
+	static.HiddifyOptions = config.DefaultHiddifyOptions()
+	os.WriteFile(profile, append(make([]byte, longProfile), 'x'), 0o600)
+	if asksWhatRuns(request) {
+		t.Error("a changed profile counts as none")
+	}
+	os.Remove(profile)
+	appliedRequest = nil
+	if asksWhatRuns(request) {
+		t.Error("a profile that is gone counts as unchanged")
+	}
+}
 
 // In an iOS VPN a switch of the profile, or a reload of a long one, is a restart: both configs at once
 // passed the 50 MB iOS allows.

@@ -20,6 +20,14 @@ Added
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 
+Fixed
+~~~~~
+- The system resolver, the last one of the direct DNS group, stays the last one after it answered, and its
+  answers are kept for 5 minutes, not for the whole run.
+- `default-outbound` `block` no longer refuses the app's own downloads: what comes in by `app-proxy-port`
+  goes to the proxy.
+- iOS: an update of a long subscription that brought nothing new no longer restarts the VPN.
+
 Changed
 ~~~~~~~
 - BBR is used for everything that is sent, on systems that have it and in every QUIC protocol, unless a config says otherwise.
