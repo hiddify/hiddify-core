@@ -135,8 +135,15 @@ func AllowCoreMethod(method string) error {
 
 // AllowCoreRequest checks the arguments of an allowed call. Diagnostics are only returned inline:
 // a destination path would let the caller write as the privileged engine anywhere, and extra
-// files would let it put its own files there.
+// files would let it put its own files there. A route is tested on the running config only: a path
+// would let the caller have the privileged engine read any file.
 func AllowCoreRequest(method string, req any) error {
+	if method == hcore.Core_TestRoute_FullMethodName {
+		if route, ok := req.(*hcore.RouteTestRequest); !ok || route.ConfigPath != "" {
+			return status.Error(codes.PermissionDenied, "only the running config's routes on the tunnel control service")
+		}
+		return nil
+	}
 	if method != hcore.Core_ExportDiagnostics_FullMethodName {
 		return nil
 	}

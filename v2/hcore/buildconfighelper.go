@@ -95,24 +95,26 @@ func ChangeHiddifySettings(in *ChangeHiddifySettingsRequest, insert bool) (*Core
 		})
 	}
 
-	err := json.Unmarshal([]byte(in.HiddifySettingsJson), static.HiddifyOptions)
-	if err != nil {
+	if err := readHiddifySettings(in.HiddifySettingsJson, static.HiddifyOptions); err != nil {
 		return nil, err
 	}
-
-	if static.HiddifyOptions.Warp.WireguardConfigStr != "" {
-		err := json.Unmarshal([]byte(static.HiddifyOptions.Warp.WireguardConfigStr), &static.HiddifyOptions.Warp.WireguardConfig)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if static.HiddifyOptions.Warp2.WireguardConfigStr != "" {
-		err := json.Unmarshal([]byte(static.HiddifyOptions.Warp2.WireguardConfigStr), &static.HiddifyOptions.Warp2.WireguardConfig)
-		if err != nil {
-			return nil, err
-		}
-	}
 	return &CoreInfoResponse{}, nil
+}
+
+// readHiddifySettings reads the settings the app sends into options, over what they hold.
+func readHiddifySettings(settings string, options *config.HiddifyOptions) error {
+	if err := json.Unmarshal([]byte(settings), options); err != nil {
+		return err
+	}
+	for _, warp := range []*config.WarpOptions{&options.Warp, &options.Warp2} {
+		if warp.WireguardConfigStr == "" {
+			continue
+		}
+		if err := json.Unmarshal([]byte(warp.WireguardConfigStr), &warp.WireguardConfig); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *CoreService) GenerateConfig(ctx context.Context, in *GenerateConfigRequest) (*GenerateConfigResponse, error) {
