@@ -19,8 +19,8 @@ import (
 //
 //   - a start, reload or restart sets the rule before the engine starts when the app's settings
 //     have the kill switch and its firewall on, and removes it when they have either off;
-//   - the user's stop (the Stop call while an engine runs) removes it, a few seconds later: the
-//     app stops the engine before every connect as well, and the start that follows keeps it;
+//   - the user's stop (Stop without keep_kill_switch, whether an engine runs or not) removes it, a few
+//     seconds later: a start that follows within them keeps it;
 //   - the app's own stop (Stop with keep_kill_switch: cleaning up after a start it gave up on, or a
 //     service that hung) keeps it: the user did not stop the VPN (hiddify-app #3106);
 //   - ReleaseKillSwitch (the app, when the user turns the kill switch off while disconnected) and

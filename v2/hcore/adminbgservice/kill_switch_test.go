@@ -296,14 +296,21 @@ func TestKillSwitchStopPaths(t *testing.T) {
 	s.mutex.Lock()
 	_ = s.closeRunning()
 	s.mutex.Unlock()
-	// a stop without an engine (the app cleaning up a start that failed)
-	response, _ = s.Stop(context.Background(), &AdminBgStopRequest{})
+	// the app cleaning up a start that failed
+	response, _ = s.Stop(context.Background(), &AdminBgStopRequest{KeepKillSwitch: true})
 	settle()
 	if in, _, _ := firewall.counts(); !in || response.Message != "Not Started" || !response.KillSwitchFirewall {
-		t.Fatalf("a stop without an engine released the rule: %v", response)
+		t.Fatalf("the app's stop without an engine released the rule: %v", response)
+	}
+	// the user disconnects after the app stopped the engine by itself: they stayed offline
+	_, _ = s.Stop(context.Background(), &AdminBgStopRequest{})
+	settle()
+	if in, _, _ := firewall.counts(); in {
+		t.Fatal("the user's stop without an engine kept the rule")
 	}
 
 	// the explicit release
+	s, firewall = running()
 	response, err = s.ReleaseKillSwitch(context.Background(), &hcommon.Empty{})
 	if in, _, _ := firewall.counts(); err != nil || in || response.KillSwitchFirewall {
 		t.Fatalf("release %v %v", response, err)

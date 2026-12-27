@@ -124,6 +124,8 @@ func (s *hiddifyAdminBG) Start(ctx context.Context, in *AdminBgStartRequest) (re
 
 func (s *hiddifyAdminBG) startBridge(cancel context.Context, in *AdminBgStartRequest) (*AdminBgResponse, error) {
 	s.closeRunning()
+	// the rule is of the full core's TUN and sockets, and nothing would remove it after a bridge
+	_ = s.killSwitch.release("a tunnel without the kill switch starts")
 	if in.ServerPort == 0 {
 		in.ServerPort = 12334
 	}
@@ -435,6 +437,9 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 // long as it runs, and a start that hung held this stop, and the kill switch's rule, for good.
 // That start was the user's stop as well.
 //
+// The rule goes also when no engine runs: the app may have stopped it by itself just before (to connect
+// again, or because the core failed), and the user who stops then would stay offline.
+//
 // With keep_kill_switch it is the app that stops, not the user: the rule stays, and a release the
 // user's own stop has already set goes on.
 //
@@ -442,23 +447,20 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 // closing an engine has no time limit, and one that hung kept the computer offline for good.
 func (s *hiddifyAdminBG) Stop(ctx context.Context, in *AdminBgStopRequest) (*AdminBgResponse, error) {
 	byUser := !in.GetKeepKillSwitch()
-	userStop := byUser && (s.fullStarts.Load() > 0 || s.engineRunning.Load())
 	adminbg.CancelStart()
-	if userStop {
+	if byUser {
 		s.killSwitch.userStopping()
 	}
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.box == nil && !s.fullCore {
-		if userStop {
+		if byUser {
 			s.killSwitch.userStopped()
 		}
 		return s.withKillSwitch(&AdminBgResponse{Message: "Not Started"}), nil
 	}
-	// a start that got the lock first runs an engine now
-	userStop = userStop || (byUser && s.fullCore)
 	err := s.closeRunning()
-	if userStop {
+	if byUser {
 		s.killSwitch.userStopped()
 	}
 	if err != nil {
