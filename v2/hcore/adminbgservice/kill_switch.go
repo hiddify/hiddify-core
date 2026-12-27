@@ -119,6 +119,7 @@ func killSwitchOptions(allowLAN bool) killswitch.Options {
 		TunAddresses: config.TunAddresses,
 		TunInterface: config.KillSwitchTunName,
 		Marks:        config.KillSwitchMarks,
+		TunnelMark:   config.KillSwitchTunnelMark,
 	}
 }
 
@@ -161,6 +162,7 @@ func (g *killSwitchGuard) inPlaceLocked(options killswitch.Options) bool {
 
 func sameOptions(a, b killswitch.Options) bool {
 	return a.AllowLAN == b.AllowLAN && a.TunInterface == b.TunInterface && a.Executable == b.Executable &&
+		a.TunnelMark == b.TunnelMark &&
 		slices.Equal(a.TunAddresses, b.TunAddresses) && slices.Equal(a.Marks, b.Marks)
 }
 

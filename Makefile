@@ -21,11 +21,10 @@ PROTOCOL_TAGS=with_embedded_tor,with_openvpn,with_openconnect,with_masque,with_k
 # with_usbip, with_ccm and with_ocm.
 # grpcnotrace: gRPC without golang.org/x/net/trace, whose HTML templates keep unused code in the core.
 # Tailscale: a profile's tailscale endpoint joins the tailnet inside the one VPN (Android has a
-# single VPN slot, hiddify-app#2839). The ts_omit_* tags drop what a client never uses, as
-# upstream's libbox build does, to keep the size and memory down.
+# single VPN slot, hiddify-app#2839).
 # On iOS 15 its tables take 1.7 MB of the 50 the VPN has, used or not. From iOS 16 on the system loads
 # such tables only when they are read and does not count them, so it stays in the iOS build.
-TAILSCALE_TAGS=with_tailscale,ts_omit_logtail,ts_omit_ssh,ts_omit_drive,ts_omit_taildrop,ts_omit_webclient,ts_omit_doctor,ts_omit_capture,ts_omit_kube,ts_omit_aws,ts_omit_synology,ts_omit_bird
+TAILSCALE_TAGS=with_tailscale
 SERVICE_TAGS=with_v2ray_api,$(TAILSCALE_TAGS)
 # Naive (cronet) is part of every build unless disabled explicitly: `make NAIVE=0 <target>`
 # (targets with no cronet library, e.g. CLI for mips/s390x and purego variants).
@@ -98,7 +97,9 @@ EMBED_LDFLAGS+=-X github.com/hiddify/hiddify-core/v2/hcore/buildid.ID=$(strip $(
 # the commit, 7 characters as git abbreviates it, for the diagnostics report (constants.Commit)
 HIDDIFY_COMMIT ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null)
 EMBED_LDFLAGS+=-X github.com/hiddify/hiddify-core/v2/hcommon/constants.commit=$(strip $(HIDDIFY_COMMIT))
-LDFLAGS=-w -s -checklinkname=0 -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
+# What the tag tfogo_checklinkname0 in CORE_TAGS promises the code: every build with those tags has to pass it.
+LINKNAME_LDFLAGS=-checklinkname=0
+LDFLAGS=-w -s $(LINKNAME_LDFLAGS) -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
 
 # Small build (docs/small-core.md): the same features and protocols in a smaller library.
 #   overlay   text/template without open-ended method lookup, so the linker drops unused methods
@@ -123,7 +124,7 @@ GOBUILDSRV=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -ldflags="$(LDFLAGS)" -trimpa
 # Symbol-less, fully stripped Go PE files are a classic feature of ML/heuristic AV
 # verdicts (Webroot W32.Trojan.Gen, Bkav W32.Malware.*, DeepInstinct) on VirusTotal.
 # The size cost is a few percent; the app logic is unchanged.
-WINDOWS_LDFLAGS=-w -checklinkname=0 -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
+WINDOWS_LDFLAGS=-w $(LINKNAME_LDFLAGS) -buildid= $${CODE_VERSION} $(EMBED_LDFLAGS)
 GOBUILDLIB_WINDOWS=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(WINDOWS_LDFLAGS)" -buildmode=c-shared
 GOBUILDSRV_WINDOWS=CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -ldflags="$(WINDOWS_LDFLAGS)" -trimpath -tags $(TAGS)
 
@@ -337,9 +338,9 @@ linux-custom: prepare  install_cronet
 	make webui
 
 macos-amd64:
-	env GOOS=darwin GOARCH=amd64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-amd64.dylib ./platform/desktop
+	env GOOS=darwin GOARCH=amd64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(LINKNAME_LDFLAGS) $(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-amd64.dylib ./platform/desktop
 macos-arm64:
-	env GOOS=darwin GOARCH=arm64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-arm64.dylib ./platform/desktop
+	env GOOS=darwin GOARCH=arm64 CGO_CFLAGS="-mmacosx-version-min=13.0 -O2" CGO_LDFLAGS="-mmacosx-version-min=13.0 -O2 -Wl,-no_warn_duplicate_libraries" CGO_ENABLED=1 go build $(SMALL_GOFLAGS) -trimpath -ldflags="$(LINKNAME_LDFLAGS) $(EMBED_LDFLAGS)" -tags $(call tags,$(TAGS) $(MACOS_ADD_TAGS)) -buildmode=c-shared -o $(BINDIR)/$(LIBNAME)-arm64.dylib ./platform/desktop
 
 # Packet-tunnel / system-extension bind: the macOS VPN mode, so the same tags as the macOS dylib.
 .PHONY: macos-tunnel

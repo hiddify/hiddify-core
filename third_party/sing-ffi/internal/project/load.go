@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"go/version"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,6 +78,14 @@ func Load(path string, options Options) ([]Job, error) {
 	}
 	root := filepath.Dir(path)
 	c.Package = abs(root, c.Package)
+	cmd := exec.Command("go", "env", "GOROOT", "GOVERSION")
+	cmd.Dir = c.Package
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, E.Cause(err, "read Go toolchain")
+	}
+	goRoot, goVersion, _ := strings.Cut(strings.TrimSpace(string(output)), "\n")
+	goVersion = strings.TrimPrefix(goVersion, "devel ")
 	var jobs []Job
 	ids := make(map[string]bool)
 	for _, p := range c.Platforms {
@@ -91,7 +100,7 @@ func Load(path string, options Options) ([]Job, error) {
 		if p.Output != "" {
 			p.Output = abs(root, p.Output)
 		}
-		j, err := c.job(p, options.Debug)
+		j, err := c.job(p, root, goRoot, goVersion, options.Debug)
 		if err != nil {
 			return nil, E.Cause(err, p.ID)
 		}
@@ -109,7 +118,7 @@ func Load(path string, options Options) ([]Job, error) {
 	return jobs, nil
 }
 
-func (c Project) job(p Platform, debug bool) (Job, error) {
+func (c Project) job(p Platform, root, goRoot, goVersion string, debug bool) (Job, error) {
 	if !moduleName.MatchString(c.Name) {
 		return Job{}, E.New("invalid module name ", c.Name)
 	}
@@ -118,10 +127,11 @@ func (c Project) job(p Platform, debug bool) (Job, error) {
 		return Job{}, err
 	}
 	j := Job{Exclude: c.Exclude, Name: c.Name, Dir: c.Package, Platform: p}
-	var goVersion string
 	for _, target := range targets {
 		flags := c.Build
 		flags.Tags = slices.Clone(flags.Tags)
+		flags.Overlay = make(map[string]string)
+		maps.Copy(flags.Overlay, c.Build.Overlay)
 		flags.apply(p.Changes)
 		for _, overrides := range [][]Override{c.Overrides, p.Overrides} {
 			for _, o := range overrides {
@@ -131,19 +141,8 @@ func (c Project) job(p Platform, debug bool) (Job, error) {
 			}
 		}
 		osName := target.OS
-		if osName == "macos" && p.Type == "apple" {
-			if goVersion == "" {
-				cmd := exec.Command("go", "env", "GOVERSION")
-				cmd.Dir = c.Package
-				output, err := cmd.Output()
-				if err != nil {
-					return Job{}, E.Cause(err, "read Go toolchain version")
-				}
-				goVersion = strings.TrimPrefix(strings.TrimSpace(string(output)), "devel ")
-			}
-			if version.Compare(goVersion, "go1.27") >= 0 {
-				flags.apply(Changes{LDFlagsAppend: "-macos=" + p.MacOSVersion})
-			}
+		if osName == "macos" && p.Type == "apple" && version.Compare(goVersion, "go1.27") >= 0 {
+			flags.apply(Changes{LDFlagsAppend: "-macos=" + p.MacOSVersion})
 		}
 		if osName == "macos" || osName == "tvos" {
 			flags.apply(Changes{TagsAppend: []string{osName}})
@@ -151,6 +150,14 @@ func (c Project) job(p Platform, debug bool) (Job, error) {
 		if target.Simulator {
 			flags.apply(Changes{TagsAppend: []string{osName + "simulator"}})
 		}
+		overlay := make(map[string]string, len(flags.Overlay))
+		for name, file := range flags.Overlay {
+			if file != "" {
+				file = abs(root, file)
+			}
+			overlay[filepath.Join(goRoot, "src", name)] = file
+		}
+		flags.Overlay = overlay
 		j.Builds = append(j.Builds, Build{Target: target, Flags: flags})
 	}
 	j.Platform.Targets = nil

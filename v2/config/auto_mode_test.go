@@ -98,7 +98,7 @@ func TestAutoModeStartsOn(t *testing.T) {
 	} {
 		for _, out := range builtConfig(t, tc.settings, defaultLastProfile).Outbounds {
 			if out.Tag == OutboundSelectTag {
-				if got := out.Options.(*option.SelectorOutboundOptions).Default; got != tc.want {
+				if got := out.Options.(*option.SelectorOutboundOptions).Default.Tag; got != tc.want {
 					t.Errorf("%s: select starts on %q, want %q", tc.settings, got, tc.want)
 				}
 			}

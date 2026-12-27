@@ -343,16 +343,16 @@ func numberSingboxDuplicates(lists ...[]any) {
 		if names[i] != "" {
 			item["tag"] = renamed[i]
 		}
-		if detour, isText := item["detour"].(string); isText {
-			item["detour"] = duplicates.detour(i, detour)
+		if detour := referenceTag(item["detour"]); detour != "" {
+			item["detour"] = withReferenceTag(item["detour"], duplicates.detour(i, detour))
 		}
 		if list, isList := item["outbounds"].([]any); isList {
 			members := make([]string, len(list))
 			for k, member := range list {
-				members[k], _ = member.(string)
+				members[k] = referenceTag(member)
 			}
 			for k, member := range duplicates.members(i, members) {
-				list[k] = member
+				list[k] = withReferenceTag(list[k], member)
 			}
 		}
 	}

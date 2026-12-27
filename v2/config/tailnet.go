@@ -107,7 +107,7 @@ func tailnetRouteRule(tag string) option.Rule {
 			},
 			RuleAction: option.RuleAction{
 				Action:       C.RuleActionTypeRoute,
-				RouteOptions: option.RouteActionOptions{Outbound: tag},
+				RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: tag}},
 			},
 		},
 	}

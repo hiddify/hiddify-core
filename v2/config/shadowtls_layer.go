@@ -29,7 +29,7 @@ func hideShadowTLSLayers(content []byte) ([]byte, error) {
 			if object["type"] == C.TypeShadowTLS && isUserProxy(tag, C.TypeShadowTLS) {
 				shadowTLS[tag] = true
 			}
-			if detour, _ := object["detour"].(string); detour != "" {
+			if detour := referenceTag(object["detour"]); detour != "" {
 				detours[detour] = true
 			}
 		}

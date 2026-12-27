@@ -206,9 +206,9 @@ func (b *appRouteRules) add(rule *Rule) {
 	action := option.RuleAction{Action: C.RuleActionTypeRoute}
 	switch rule.GetOutbound() {
 	case Outbound_direct:
-		action.RouteOptions.Outbound = OutboundDirectTag
+		action.RouteOptions.Outbound = option.OutboundReference{Tag: OutboundDirectTag}
 	case Outbound_direct_with_fragment:
-		action.RouteOptions.Outbound = OutboundDirectFragmentTag
+		action.RouteOptions.Outbound = option.OutboundReference{Tag: OutboundDirectFragmentTag}
 	case Outbound_block:
 		action = option.RuleAction{
 			Action:        C.RuleActionTypeReject,
@@ -217,7 +217,7 @@ func (b *appRouteRules) add(rule *Rule) {
 	default:
 		// a proxy filter's group or proxy, or the main proxy (see proxyOutbound); the IPv6 it cannot
 		// carry is refused before the sniff rule, beside the main proxy's (setRoutingOptions)
-		action.RouteOptions.Outbound = b.proxyOutbound(rule.GetProxyFilter())
+		action.RouteOptions.Outbound = option.OutboundReference{Tag: b.proxyOutbound(rule.GetProxyFilter())}
 		// block-quic: the QUIC this rule sends through the proxy is rejected first, as the rule
 		// after the list rejects what reaches the proxy by default
 		if b.blockQuic {
@@ -310,8 +310,8 @@ func selectableProxies(options *option.Options) []string {
 		}
 		var proxies []string
 		for _, tag := range out.Options.(*option.SelectorOutboundOptions).Outbounds {
-			if tag != OutboundURLTestTag && tag != OutboundRoundRobinTag {
-				proxies = append(proxies, tag)
+			if tag.Tag != OutboundURLTestTag && tag.Tag != OutboundRoundRobinTag {
+				proxies = append(proxies, tag.Tag)
 			}
 		}
 		return proxies
@@ -354,8 +354,8 @@ func ruleProxyGroups(options *option.Options) []ruleProxyGroup {
 		}
 		group := ruleProxyGroup{tag: out.Tag}
 		for _, tag := range out.Options.(*option.SelectorOutboundOptions).Outbounds {
-			if !IsRuleGroupTag(tag) {
-				group.members = append(group.members, tag)
+			if !IsRuleGroupTag(tag.Tag) {
+				group.members = append(group.members, tag.Tag)
 			}
 		}
 		groups = append(groups, group)
@@ -452,8 +452,8 @@ func (b *appRouteRules) addRuleGroup(name string, members []string) string {
 		Type: C.TypeSelector,
 		Tag:  tag,
 		Options: &option.SelectorOutboundOptions{
-			Outbounds:                 selectorTags,
-			Default:                   defaultSelect,
+			Outbounds:                 option.OutboundReferences(selectorTags...),
+			Default:                   option.OutboundReference{Tag: defaultSelect},
 			InterruptExistConnections: true,
 		},
 	})
@@ -502,7 +502,7 @@ func (b *appRouteRules) ruleSet(url string) (string, bool) {
 		RemoteOptions: option.RemoteRuleSet{
 			URL:            url,
 			UpdateInterval: badoption.Duration(5 * time.Hour * 24),
-			DownloadDetour: OutboundSelectTag,
+			DownloadDetour: option.OutboundReference{Tag: OutboundSelectTag},
 		},
 	})
 	return tag, true

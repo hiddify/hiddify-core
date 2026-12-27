@@ -29,16 +29,21 @@ func (nftBackend) engage(options Options, _ *State) error {
 		conn.DelTable(existing)
 	}
 	table := conn.AddTable(&nftables.Table{Name: nftTable, Family: nftables.TableFamilyINet})
-	drop := nftables.ChainPolicyDrop
-	chains := map[string]*nftables.Chain{
-		"output": conn.AddChain(&nftables.Chain{
-			Name: "output", Table: table, Type: nftables.ChainTypeFilter,
-			Hooknum: nftables.ChainHookOutput, Priority: nftables.ChainPriorityFilter, Policy: &drop,
-		}),
-		"forward": conn.AddChain(&nftables.Chain{
-			Name: "forward", Table: table, Type: nftables.ChainTypeFilter,
-			Hooknum: nftables.ChainHookForward, Priority: nftables.ChainPriorityFilter, Policy: &drop,
-		}),
+	hooks := map[string]*nftables.ChainHook{
+		"output":      nftables.ChainHookOutput,
+		"forward":     nftables.ChainHookForward,
+		"postrouting": nftables.ChainHookPostrouting,
+	}
+	chains := make(map[string]*nftables.Chain)
+	for _, chain := range nftChains {
+		policy := nftables.ChainPolicyAccept
+		if chain.drop {
+			policy = nftables.ChainPolicyDrop
+		}
+		chains[chain.name] = conn.AddChain(&nftables.Chain{
+			Name: chain.name, Table: table, Type: nftables.ChainTypeFilter,
+			Hooknum: hooks[chain.name], Priority: nftables.ChainPriorityFilter, Policy: &policy,
+		})
 	}
 	for _, rule := range nftRules(options) {
 		conn.AddRule(&nftables.Rule{Table: table, Chain: chains[rule.chain], Exprs: nftExprs(rule)})
@@ -90,12 +95,13 @@ func findTable(conn *nftables.Conn) (*nftables.Table, error) {
 }
 
 // nftExprs is rule as nftables expressions: each match loads a field into register 1 and compares
-// it, and the rule ends with accept.
+// it, and the rule ends with its verdict.
 func nftExprs(rule nftRule) []expr.Any {
 	var exprs []expr.Any
-	match := func(load expr.Any, data []byte) {
-		exprs = append(exprs, load, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: data})
+	compare := func(load expr.Any, op expr.CmpOp, data []byte) {
+		exprs = append(exprs, load, &expr.Cmp{Op: op, Register: 1, Data: data})
 	}
+	match := func(load expr.Any, data []byte) { compare(load, expr.CmpOpEq, data) }
 	meta := func(key expr.MetaKey) expr.Any { return &expr.Meta{Key: key, Register: 1} }
 	switch rule.family {
 	case 4:
@@ -108,6 +114,9 @@ func nftExprs(rule nftRule) []expr.Any {
 	}
 	if rule.outInterface != "" {
 		match(meta(expr.MetaKeyOIFNAME), interfaceName(rule.outInterface))
+	}
+	for _, name := range rule.notOutInterfaces {
+		compare(meta(expr.MetaKeyOIFNAME), expr.CmpOpNeq, interfaceName(name))
 	}
 	if rule.mark != 0 {
 		match(meta(expr.MetaKeyMARK), binaryutil.NativeEndian.PutUint32(rule.mark))
@@ -144,7 +153,11 @@ func nftExprs(rule nftRule) []expr.Any {
 			&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: network},
 		)
 	}
-	return append(exprs, &expr.Verdict{Kind: expr.VerdictAccept})
+	verdict := expr.VerdictAccept
+	if rule.drop {
+		verdict = expr.VerdictDrop
+	}
+	return append(exprs, &expr.Verdict{Kind: verdict})
 }
 
 // interfaceName is name as the kernel compares it: IFNAMSIZ bytes, padded with zeros.

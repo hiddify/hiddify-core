@@ -84,7 +84,7 @@ func chooseTLSEngine(tls *option.OutboundTLSOptions, dialer option.DialerOptions
 // ClientHello, which the system's TLS does not give out.
 func systemTLSCan(tls *option.OutboundTLSOptions, dialer option.DialerOptions, systemEngine string) bool {
 	switch {
-	case systemEngine == C.TLSEngineApple && dialer.Detour != "":
+	case systemEngine == C.TLSEngineApple && dialer.Detour.Tag != "":
 		// Apple's TLS runs on the socket itself (apple TLS: requires fd-backed TCP connection): through a
 		// detour (a chain hop, the proxies of the extra security profile) there is no socket, and every dial
 		// failed (hiddify-app #2978)

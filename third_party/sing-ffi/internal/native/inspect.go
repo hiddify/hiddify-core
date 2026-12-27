@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"hash"
+	"maps"
 	"os"
 	"os/exec"
 	"strings"
@@ -28,6 +29,7 @@ func Inspect(ctx context.Context, job *project.Job, envs [][]string, h hash.Hash
 			if err != nil {
 				return err
 			}
+			maps.Copy(replace, build.Overlay)
 			args := []string{"list", "-deps", "-export", "-buildmode=" + job.BuildMode(), "-f", format}
 			args = append(args, build.BuildFlags()...)
 			if len(replace) > 0 {

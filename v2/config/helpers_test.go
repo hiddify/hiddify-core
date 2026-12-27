@@ -50,7 +50,7 @@ func buildChainConfig(t *testing.T, settings string) *option.Options {
 func selectorItems(options *option.Options) []string {
 	for _, out := range options.Outbounds {
 		if out.Tag == OutboundSelectTag {
-			return out.Options.(*option.SelectorOutboundOptions).Outbounds
+			return option.OutboundTags(out.Options.(*option.SelectorOutboundOptions).Outbounds)
 		}
 	}
 	return nil

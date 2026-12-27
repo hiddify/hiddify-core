@@ -371,7 +371,7 @@ func addDetours(content []byte, needed map[string]bool) {
 		return
 	}
 	walkJSON(value, func(object map[string]any, key string, field any) bool {
-		if tag, ok := field.(string); ok && (key == "detour" || key == "handshake_detour") && tag != "" {
+		if tag := referenceTag(field); (key == "detour" || key == "handshake_detour") && tag != "" {
 			needed[tag] = true
 		}
 		return true
@@ -441,8 +441,8 @@ func ruleProxyTargets(options *option.Options) []string {
 		if rule.Type != C.RuleTypeDefault || rule.DefaultOptions.Action != C.RuleActionTypeRoute {
 			continue
 		}
-		if tag := rule.DefaultOptions.RouteOptions.Outbound; tag != "" && !slices.Contains(tags, tag) {
-			tags = append(tags, tag)
+		if tag := rule.DefaultOptions.RouteOptions.Outbound; tag.Tag != "" && !slices.Contains(tags, tag.Tag) {
+			tags = append(tags, tag.Tag)
 		}
 	}
 	return tags

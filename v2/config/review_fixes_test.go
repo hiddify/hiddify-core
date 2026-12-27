@@ -168,7 +168,7 @@ func TestChainProfileReferences(t *testing.T) {
 			case *option.VLESSOutboundOptions:
 				seen++
 				check("download", o.Transport.XHTTPOptions.Download.Detour)
-				check("vless", o.Detour)
+				check("vless", o.Detour.Tag)
 			case *option.FallbackOutboundOptions:
 				t.Errorf("%s: the hop took the group %q", status, out.Tag)
 			}
@@ -279,7 +279,7 @@ func TestDefaultMarkIsAMember(t *testing.T) {
 			t.Fatal(err)
 		}
 		selector := options.Outbounds[0].Options.(*option.SelectorOutboundOptions)
-		if selector.Default != tc.want || !slices.Contains(selector.Outbounds, selector.Default) {
+		if selector.Default.Tag != tc.want || !slices.Contains(option.OutboundTags(selector.Outbounds), selector.Default.Tag) {
 			t.Errorf("default %q of %q, want %q", selector.Default, selector.Outbounds, tc.want)
 		}
 	}

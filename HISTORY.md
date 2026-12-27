@@ -7,17 +7,22 @@ Changelog
 
 Added
 ~~~~~
+- `mend` on a proxy and on its server repairs what the line loses, over UDP and TCP. Off unless it is set
+  (hiddify-sing-box/docs/hiddify/features/transports/mend.en.md).
 - `aether://` links take `ifpm`, `ifp`, `ifps` and `ifpd`, as `warp://` ones do: the noise of the WireGuard hop
   that the network sees (hiddify-app #3069).
 - `disable-connection-id` for a WARP over MASQUE hop: WARP sends a QUIC connection ID now, as Cloudflare's
   own client does, and this turns it off.
 - `remote-dns-only` (off by default): only the user's remote DNS server answers the names of what goes
   through the proxy, with no fallback server (hiddify-app #3058).
+- `default-outbound`: `block` refuses the traffic no routing rule matches, so only what the rules send to
+  the proxy or direct connects (hiddify-app #3079).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 
 Changed
 ~~~~~~~
+- BBR is used for everything that is sent, on systems that have it and in every QUIC protocol, unless a config says otherwise.
 - The core library is smaller with the same features: 102 MB instead of 135 MB on Android
   arm64, 38 MB instead of 47 MB compressed, and as fast as before (docs/small-core.md)
 - The app key pair is new. Configs and links encrypted for the old public key do not
@@ -26,6 +31,22 @@ Changed
 
 Fixed
 ~~~~~
+- WARP over WireGuard and AmneziaWG works on lines that cut each connection to it off after some 100 KB: the session moves
+  between many of WARP's addresses.
+- gRPC and KCP need half of the memory in fast transfers, KCP with xdns a third, and VLESS encryption over XHTTP 40 % less in uploads.
+- REALITY has ML-DSA-65 keys, as Xray's; links carry them as `pqv`.
+- WARP connects by itself in about 10 seconds on lines that cut its tunnels, and downloads there several times as fast.
+- iOS: many fast uploads at once no longer break off, and KCP and XHTTP over HTTP/1.1 no longer use up the VPN's memory.
+- iOS 15: Hysteria2, TUIC, Juicity and HTTP/3 connect.
+- Smux and rmux: on a busy line a download no longer begins with a byte that nobody sent. Servers need the update too.
+- After a cut of the network, Hysteria2, WireGuard and AmneziaWG are back within 5 to 22 seconds instead of 30 to 150.
+- The first connections after a start wait for the tunnel instead of failing.
+- DNS tunnels work on lines that filter DNS by flow or by name; `masterdns://` links take `name_encoding=base32` for the
+  latter, and `smart_pool=0` turns the pool off for every DNS tunnel.
+- On a network that blocks the public DNS servers, proxies given by name connect: the network's own DNS is asked when no
+  other direct DNS server answers (hiddify-app #3081). Not yet on desktop Linux in VPN mode.
+- Linux: the kill switch's firewall no longer blocks all apps while the TUN has auto_redirect, its default:
+  it did not know what auto_redirect sends to its own port and marks for the TUN (hiddify-app #3076).
 - Uploads through our own TrustTunnel, XHTTP, HTTP and h2mux servers are no longer held to about 140 Mbit/s at 60 ms.
 - KCP and AmneziaWG need a third and an eighth of the memory in fast uploads.
 - An AmneziaWG server accepts its peers' connections without a system interface.
@@ -217,6 +238,8 @@ Fixed
 - Turning the device off or restarting it while connected is no longer listed as
   a crash of the core: such a run is archived with `rebooted`, and
   `ListCrashReports` gives it `is_crash: false`.
+- An update of the app while connected is no longer listed as a crash either: iOS
+  ends the VPN to install it. Such a run is archived with `updated`.
 - `HiddifyCli run`: the web UI's control API asks for its secret (`web-secret`,
   `--web-secret`, or one made at each run), as the printed link says. It had
   none, so with connections from LAN allowed anyone on the network could control
@@ -308,7 +331,11 @@ New
   data/filternet; a stale cache, then its built-in global servers, are used
   when that fails. Region names such as `other`, `auto` or `world` mean
   `global`, and an unknown region (HTTP 404) is remembered for a day as the
-  global config instead of being fetched again on every report.
+  global config instead of being fetched again on every report. It also tests
+  aggressive TLS/SNI evasion modes (including anti-fragmentation RST traps on
+  CDN endpoints) and multi-resolver TCP/53, includes a copy-ready circumvention
+  playbook in the HTML report, and runs probes in phases to avoid mobile-network
+  timeouts.
 - The route test (TestRoute) takes the program a connection comes from
   (RouteTestRequest.process: a process name or path, or an Android package),
   so the rules by app match as for its real connection.
