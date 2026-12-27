@@ -48,6 +48,13 @@ Fixed
 - The TLS fragment and the mixed-case SNI also apply to VLESS, VMess, Trojan, AnyTLS and HTTP proxies with
   TLS right on TCP; they were left out of every proxy without a transport (hiddify-core #288).
 
+Security
+~~~~~~~~
+- A profile or a config can not run a program on the device any more. It could name one, with its arguments, as the
+  Tor program or as an OpenConnect wrapper, and the core started it: as root in the desktop's VPN service.
+  Such a proxy, every Tor one (it runs the `tor` program of the system), is shown with the reason and carries
+  nothing; the SSH server of a Tailscale endpoint is turned off.
+
 Changed
 ~~~~~~~
 - BBR is used for everything that is sent, on systems that have it and in every QUIC protocol, unless a config says otherwise.

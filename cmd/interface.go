@@ -8,6 +8,7 @@ import (
 
 	"context"
 
+	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/sagernet/sing-box/experimental/deprecated"
 	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/log"
@@ -81,5 +82,5 @@ func preRun(cmd *cobra.Command, args []string) {
 	// if len(configPaths) == 0 && len(configDirectories) == 0 {
 	// 	configPaths = append(configPaths, "config.json")
 	// }
-	globalCtx = include.Context(service.ContextWith(globalCtx, deprecated.NewStderrManager(log.StdLogger())))
+	globalCtx = config.WithoutPrograms(include.Context(service.ContextWith(globalCtx, deprecated.NewStderrManager(log.StdLogger()))))
 }

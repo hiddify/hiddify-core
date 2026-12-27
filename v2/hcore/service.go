@@ -123,6 +123,7 @@ func NewService(ctx context.Context, options option.Options, stop <-chan struct{
 // before that never starts its service.
 func buildService(ctx context.Context, options option.Options, created *atomic.Pointer[daemon.StartedService], abandoned *atomic.Bool) (*daemon.StartedService, error) {
 	// ctx = filemanager.WithDefault(ctx, sWorkingPath, sTempPath, sUserID, sGroupID)
+	ctx = config.WithoutPrograms(ctx) // here, as every config passes: built, raw, tunnel service, reload
 	logInterface := LogInterface{}
 	bopts := daemon.ServiceOptions{
 		Context:     ctx,

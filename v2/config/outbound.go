@@ -191,6 +191,7 @@ func patchEndpoint(base *option.Endpoint, configOpt HiddifyOptions, staticIPs *m
 	if err != nil {
 		return nil, formatErr(err)
 	}
+	withoutSSHServer(base)
 	return base, nil
 }
 func patchOutbound(base option.Outbound, configOpt HiddifyOptions, staticIPs *map[string][]string) (*option.Outbound, error) {
