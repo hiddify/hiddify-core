@@ -135,6 +135,8 @@ func TestClashGroupThatIncludesEveryProxy(t *testing.T) {
 		"include-all-proxies: true, filter: 'nothing`(?i)^OTHER'":        "other",
 		"include-all: true, exclude-filter: ^good":                       "other",
 		"include-all: true, exclude-type: Trojan|Direct":                 "other",
+		"include-all: true, filter: '^(?!.*good).*$'":                    "other",
+		"include-all: true, filter: '('":                                 "",
 		"proxies: [other], include-all: true":                            "other",
 		"include-all: true, exclude-type: trojan, exclude-filter: other": "",
 	} {
@@ -185,6 +187,35 @@ func TestClashNamesOfTheApp(t *testing.T) {
 	require.Contains(t, hops, "a-shadowtls § 2")
 }
 
+// Names that the parts of a relay would have.
+func TestClashNamesOfTheRelaysParts(t *testing.T) {
+	const plain = "type: trojan, server: 192.0.2.9, port: 1, password: p"
+	hops := hopsOf(t, clashGood+`
+  - {name: stls, type: ss, server: 192.0.2.9, port: 1, cipher: aes-128-gcm, password: p, plugin: shadow-tls, plugin-opts: {host: example.com, password: p, version: 3}}
+  - {name: R-shadowtls, `+plain+`}
+  - {name: R 2 §hide§, `+plain+`}
+  - {name: middle, `+plain+`}
+proxy-groups:
+  - {name: R, type: relay, proxies: [good, middle, stls]}
+`)
+	require.Equal(t, "", hops["R-shadowtls"])
+	require.Equal(t, "R-shadowtls § 2 §hide§", hops["R"])
+	require.Equal(t, "R 2 §hide§ § 2", hops["R-shadowtls § 2 §hide§"])
+	require.Equal(t, "good", hops["R 2 §hide§ § 2"])
+}
+
+func TestClashManyGroupsThatIncludeEveryProxy(t *testing.T) {
+	var proxies, groups strings.Builder
+	for i := range 4000 {
+		fmt.Fprintf(&proxies, "  - {name: p%d, type: trojan, server: 192.0.2.9, port: 1, password: p, dialer-proxy: G%d}\n", i, i)
+		fmt.Fprintf(&groups, "  - {name: G%d, type: select, include-all: true, filter: '(?!p).*%d$'}\n", i, i)
+	}
+	started := time.Now()
+	config, _ := readClashConfig([]byte(clashGood + proxies.String() + "proxy-groups:\n" + groups.String()))
+	require.Less(t, time.Since(started), 15*time.Second)
+	require.Len(t, config.proxies, 1)
+}
+
 // Many proxies through a group of them all: the time grew with the third power of their number.
 func TestClashManyProxiesThroughAGroupOfThemAll(t *testing.T) {
 	for _, last := range []string{"", "good"} {
@@ -204,5 +235,25 @@ func TestClashManyProxiesThroughAGroupOfThemAll(t *testing.T) {
 		for _, proxy := range config.proxies[1:] {
 			require.Equal(t, "good", proxy.hop)
 		}
+	}
+}
+
+func TestSingboxProxyWithATagOfTheApp(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	for _, tag := range []string{"select", "lowest", "balance"} {
+		content := `{"outbounds":[` + ss(tag, "192.0.2.1", 1) + `,` + ssVia("exit", "192.0.2.2", 1, tag) + `]}`
+		require.Equal(t, map[string]string{tag + " § 2": "", "exit": tag + " § 2"}, hopsOf(t, content))
+		parsed, err := ParseConfig(ctx, &ReadOptions{Content: content}, false, DefaultHiddifyOptions(), false)
+		require.NoError(t, err)
+		options, err := BuildConfig(ctx, DefaultHiddifyOptions(), &ReadOptions{Options: parsed})
+		require.NoError(t, err)
+		require.NoError(t, libbox.CheckConfigOptions(options))
+
+		// the app's own config, imported again
+		again, err := options.MarshalJSONContext(ctx)
+		require.NoError(t, err)
+		parsed, err = ParseConfig(ctx, &ReadOptions{Content: string(again)}, false, DefaultHiddifyOptions(), false)
+		require.NoError(t, err)
+		require.ElementsMatch(t, []string{"exit", tag + " § 2"}, UserProxyTags(parsed))
 	}
 }

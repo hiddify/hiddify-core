@@ -24,8 +24,11 @@ type clashHops struct {
 	groups  map[string]*clash.ProxyGroup
 	// broken are the names of the proxies that can not be read
 	broken map[string]bool
-	nodes  map[string]*clashNode
-	relays map[string][]string
+	// includes are the groups that take proxies without naming them
+	includes map[string]clashGroupInclude
+	includer *clashIncluder
+	nodes    map[string]*clashNode
+	relays   map[string][]string
 }
 
 // clashNode is what a proxy or a group is as a hop.
@@ -47,8 +50,8 @@ const (
 // newClashHops finds every hop, of names in order, so the same config always gets the same. One that was not usable because it came back to a group not decided yet may be
 // usable once that is, so the others are looked at again until nothing changes; clashRounds bounds that for
 // groups made to need many.
-func newClashHops(names []string, proxies map[string]*clashProxy, groups map[string]*clash.ProxyGroup, broken map[string]bool) *clashHops {
-	h := &clashHops{proxies: proxies, groups: groups, broken: broken, nodes: map[string]*clashNode{}, relays: map[string][]string{}}
+func newClashHops(names []string, proxies map[string]*clashProxy, groups map[string]*clash.ProxyGroup, broken map[string]bool, includes map[string]clashGroupInclude, includer *clashIncluder) *clashHops {
+	h := &clashHops{proxies: proxies, groups: groups, broken: broken, includes: includes, includer: includer, nodes: map[string]*clashNode{}, relays: map[string][]string{}}
 	const clashRounds = 10
 	for range clashRounds {
 		before := len(h.nodes)
@@ -112,15 +115,20 @@ func (h *clashHops) decide(name string) (target string, err error) {
 			return h.decideRelay(group)
 		}
 		reason := errClashNoHop
-		for _, member := range group.Proxies {
+		usable := func(member string) bool {
 			hop := h.visit(member)
-			if err := hop.reason(); err == nil {
-				return hop.target, nil
-			} else {
-				reason = err
+			if reason = hop.reason(); reason == nil {
+				target = hop.target
 			}
+			return reason == nil
 		}
-		return "", reason
+		if slices.ContainsFunc(group.Proxies, usable) {
+			return target, nil
+		}
+		if err := h.includer.each(h.includes[name], usable); err != nil {
+			return "", err
+		}
+		return target, reason
 	}
 	if name == "DIRECT" || name == "COMPATIBLE" {
 		return "", nil
@@ -221,12 +229,19 @@ func addClashHops(config *clashConfig, output []byte) ([]byte, error) {
 		byTag[tag] = object
 		outbounds = append(outbounds, object)
 	}
+	// a name for what is only a part of a relay: the config may have the first choice itself
+	free := func(tag string) string {
+		if byTag[tag] == nil {
+			return tag
+		}
+		return freeName(tag, 2, func(candidate string) bool { return byTag[candidate] != nil })
+	}
 	for _, relay := range config.relays {
 		hop := relay.path[0]
 		for i, member := range relay.path[1:] {
 			tag := relay.name
 			if i < len(relay.path)-2 {
-				tag = fmt.Sprintf("%s %d §hide§", relay.name, i+2) // only the whole path is a proxy to choose
+				tag = free(fmt.Sprintf("%s %d §hide§", relay.name, i+2)) // only the whole path is a proxy to choose
 			}
 			original := byTag[member]
 			if original == nil {
@@ -242,8 +257,9 @@ func addClashHops(config *clashConfig, output []byte) ([]byte, error) {
 				if err != nil {
 					return nil, err
 				}
-				object["detour"] = tag + "-shadowtls"
-				add(below, tag+"-shadowtls")
+				layerTag := free(tag + "-shadowtls")
+				object["detour"] = layerTag
+				add(below, layerTag)
 			}
 			add(object, tag)
 			if err := setHop(tag, hop); err != nil {

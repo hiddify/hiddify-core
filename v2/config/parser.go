@@ -214,6 +214,7 @@ func parseSingboxContent(ctx context.Context, structured any, configOpt *Hiddify
 		jsonObj["endpoints"] = ray2sing.MoveAmneziaWireGuardFields(endpoints)
 	}
 	numberSingboxDuplicates(endpoints, outbounds)
+	renameReservedSingboxTags(jsonObj)
 
 	newContent, err := json.MarshalIndent(jsonObj, "", "  ")
 	if err != nil {

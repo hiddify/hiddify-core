@@ -62,6 +62,7 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 			}
 		}
 	}
+	var included []clashGroupInclude // of names.ProxyGroup
 	for i := range document.Groups {
 		var group clash.ProxyGroup
 		if err := document.Groups[i].Decode(&group); err != nil {
@@ -71,9 +72,8 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 			continue // only the relay groups are used
 		}
 		var include clashGroupInclude
-		if document.Groups[i].Decode(&include) == nil {
-			group.Proxies = append(group.Proxies, include.of(names.Proxies)...)
-		}
+		_ = document.Groups[i].Decode(&include) // the group itself could be read
+		included = append(included, include)
 		names.ProxyGroup = append(names.ProxyGroup, group)
 	}
 	numberClashDuplicates(&names)
@@ -93,12 +93,15 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 			broken[proxy.Name] = true
 		}
 	}
-	groups := map[string]*clash.ProxyGroup{}
+	groups, includes := map[string]*clash.ProxyGroup{}, map[string]clashGroupInclude{}
 	for i := range names.ProxyGroup {
 		groups[names.ProxyGroup[i].Name] = &names.ProxyGroup[i]
-		order = append(order, names.ProxyGroup[i].Name)
+		includes[names.ProxyGroup[i].Name] = included[i]
+		if names.ProxyGroup[i].Type == "relay" { // another is only looked at when something connects through it
+			order = append(order, names.ProxyGroup[i].Name)
+		}
 	}
-	hops := newClashHops(order, byName, groups, broken)
+	hops := newClashHops(order, byName, groups, broken, includes, newClashIncluder(proxies))
 	for i := range proxies {
 		proxy := proxies[i]
 		if failures[i] == nil {

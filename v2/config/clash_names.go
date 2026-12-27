@@ -1,10 +1,13 @@
 package config
 
 import (
-	"regexp"
+	"errors"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/dlclark/regexp2"
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/xmdhs/clash2singbox/model/clash"
 )
 
@@ -17,44 +20,84 @@ type clashGroupInclude struct {
 	ExcludeType   string `yaml:"exclude-type"`
 }
 
-// of returns the names of proxies the group takes, in their order; none with a filter Go can not read.
-func (g clashGroupInclude) of(proxies []clash.Proxies) []string {
-	if !g.All && !g.Proxies {
-		return nil
-	}
-	filters, ok := clashFilters(g.Filter)
-	excluded, okExcluded := clashFilters(g.ExcludeFilter)
-	if !ok || !okExcluded {
-		return nil
-	}
-	matches := func(filters []*regexp.Regexp, name string) bool {
-		return slices.ContainsFunc(filters, func(filter *regexp.Regexp) bool { return filter.MatchString(name) })
-	}
-	excludedTypes := strings.Split(strings.ToLower(g.ExcludeType), "|")
-	var names []string
-	for _, proxy := range proxies {
-		if len(filters) > 0 && !matches(filters, proxy.Name) || matches(excluded, proxy.Name) ||
-			slices.Contains(excludedTypes, strings.ToLower(clashTypeName(proxy.Type))) || slices.Contains(excludedTypes, proxy.Type) {
-			continue
-		}
-		names = append(names, proxy.Name)
-	}
-	return names
+// clashIncluder finds the proxies of the groups that name none. Only a group that something connects through is
+// asked for them, and the work for all is bounded: a config made for it has thousands of each.
+type clashIncluder struct {
+	proxies []clashProxy
+	filters map[string][]*regexp2.Regexp // nil for one that can not be read
+	left    int                          // how many more names are matched
 }
 
-// clashFilters reads a filter: patterns with "`" between them, of which any may match.
-func clashFilters(filter string) (patterns []*regexp.Regexp, ok bool) {
-	if filter == "" {
-		return nil, true
+func newClashIncluder(proxies []clashProxy) *clashIncluder {
+	return &clashIncluder{proxies: proxies, filters: map[string][]*regexp2.Regexp{}, left: 500_000}
+}
+
+var errClashFilter = errors.New("the filter of the group it connects through could not be read")
+
+// each calls use with the name of every proxy that group takes, in their order, until it returns true.
+func (c *clashIncluder) each(group clashGroupInclude, use func(name string) bool) error {
+	if !group.All && !group.Proxies {
+		return nil
 	}
-	for _, text := range strings.Split(filter, "`") {
-		pattern, err := regexp.Compile(text)
-		if err != nil {
-			return nil, false
+	filters, excluded := c.filter(group.Filter), c.filter(group.ExcludeFilter)
+	if filters == nil || excluded == nil {
+		return errClashFilter
+	}
+	excludedTypes := strings.Split(strings.ToLower(group.ExcludeType), "|")
+	for i := range c.proxies {
+		proxy := &c.proxies[i]
+		if c.left--; c.left < 0 {
+			return errClashFilter
 		}
-		patterns = append(patterns, pattern)
+		name := clashText(proxy.raw["name"]) // as the config has it: a repeated one is numbered since
+		if len(filters) > 0 {
+			if matches, err := matchesAnyFilter(filters, name); err != nil {
+				return errClashFilter
+			} else if !matches {
+				continue
+			}
+		}
+		if matches, err := matchesAnyFilter(excluded, name); err != nil {
+			return errClashFilter
+		} else if matches || slices.Contains(excludedTypes, strings.ToLower(clashTypeName(proxy.Type))) || slices.Contains(excludedTypes, proxy.Type) {
+			continue
+		}
+		if use(proxy.Name) {
+			return nil
+		}
 	}
-	return patterns, true
+	return nil
+}
+
+func matchesAnyFilter(filters []*regexp2.Regexp, name string) (bool, error) {
+	for _, filter := range filters {
+		if matches, err := filter.MatchString(name); matches || err != nil {
+			return matches, err
+		}
+	}
+	return false, nil
+}
+
+// filter reads a filter, in the syntax of Clash.Meta's own library, which has lookaheads: patterns with "`"
+// between them, of which any may match. It is nil for one that can not be read, and empty for none.
+func (c *clashIncluder) filter(text string) []*regexp2.Regexp {
+	if patterns, ok := c.filters[text]; ok {
+		return patterns
+	}
+	patterns := []*regexp2.Regexp{}
+	if text != "" {
+		for _, part := range strings.Split(text, "`") {
+			pattern, err := regexp2.Compile(part, regexp2.None)
+			if err != nil {
+				patterns = nil
+				break
+			}
+			pattern.MatchTimeout = 50 * time.Millisecond // some patterns need for ever for some names
+			patterns = append(patterns, pattern)
+		}
+	}
+	c.filters[text] = patterns
+	return patterns
 }
 
 // clashTypeName is the name of a proxy type as exclude-type writes it, where it is not the type itself.
@@ -114,5 +157,33 @@ func renameReservedClashNames(config *clash.Clash) {
 				config.ProxyGroup[i].Proxies[k] = to
 			}
 		}
+	}
+}
+
+// renameReservedSingboxTags is renameReservedClashNames for a sing-box config: a proxy with a tag the app has for
+// a group of its own was dropped, or made the start go in a circle. A group with one is the app's own, from a
+// config it built.
+func renameReservedSingboxTags(tree map[string]any) {
+	outbounds, _ := tree["outbounds"].([]any)
+	endpoints, _ := tree["endpoints"].([]any)
+	taken := map[string]bool{}
+	for _, item := range slices.Concat(outbounds, endpoints) {
+		object, _ := item.(map[string]any)
+		tag, _ := object["tag"].(string)
+		taken[tag] = true
+	}
+	groups := []string{C.TypeSelector, C.TypeURLTest, C.TypeBalancer}
+	rename := map[string]string{}
+	for _, item := range slices.Concat(outbounds, endpoints) {
+		object, _ := item.(map[string]any)
+		tag, _ := object["tag"].(string)
+		kind, _ := object["type"].(string)
+		if (tag == OutboundSelectTag || tag == OutboundURLTestTag || tag == OutboundRoundRobinTag) && !slices.Contains(groups, kind) {
+			rename[tag] = freeName(tag, 2, func(candidate string) bool { return taken[candidate] })
+			taken[rename[tag]] = true
+		}
+	}
+	if len(rename) > 0 {
+		renameReferences(tree, rename)
 	}
 }
