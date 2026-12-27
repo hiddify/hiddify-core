@@ -44,20 +44,14 @@ var clashDownloadProxyFields = []string{
 //   - HTTP/1.1 for "network: http". In Clash.Meta, as in Xray's TCP "http" header, it is HTTP/1.1
 //     over the TCP or TLS connection; sing-box's HTTP transport speaks HTTP/2 over TLS unless told
 //     otherwise, which such a server does not understand.
-func addClashV2RayFields(content []byte, clashObj clash.Clash, output []byte) ([]byte, error) {
-	var raw struct {
-		Proxies []map[string]any `yaml:"proxies"`
-	}
-	if err := yaml.Unmarshal(content, &raw); err != nil {
-		return output, nil
-	}
+func addClashV2RayFields(proxies []clashProxy, output []byte) ([]byte, error) {
 	fields := map[string]map[string]any{}     // outbound tag → its added fields
 	transports := map[string]map[string]any{} // outbound tag → fields added to its transport
-	for i, proxy := range raw.Proxies {
-		if i >= len(clashObj.Proxies) || (proxy["type"] != "vless" && proxy["type"] != "vmess") {
+	for _, item := range proxies {
+		proxy, name := item.raw, item.Name
+		if proxy["type"] != "vless" && proxy["type"] != "vmess" {
 			continue
 		}
-		name := clashObj.Proxies[i].Name
 		switch proxy["network"] {
 		case "http":
 			transports[name] = map[string]any{"version": 1}
@@ -66,11 +60,7 @@ func addClashV2RayFields(content []byte, clashObj clash.Clash, output []byte) ([
 				fmt.Printf("[ClashParser] %s: xhttp is supported for VLESS only\n", name)
 				break
 			}
-			transport, err := clashXHTTPTransport(name, proxy)
-			if err != nil {
-				return nil, err
-			}
-			fields[name] = map[string]any{"transport": transport}
+			fields[name] = map[string]any{"transport": item.xhttp}
 		}
 		if encryption, _ := proxy["encryption"].(string); proxy["type"] == "vless" && encryption != "" && encryption != "none" {
 			if fields[name] == nil {
@@ -136,7 +126,7 @@ func clashXHTTPTransport(name string, proxy map[string]any) (map[string]any, err
 	}
 	server, err := clashServerAndTLS(downloadProxy)
 	if err != nil {
-		return nil, fmt.Errorf("%s: xhttp download-settings: %w", name, err)
+		return nil, fmt.Errorf("xhttp download-settings: %w", err)
 	}
 	for key, value := range server {
 		download[key] = value

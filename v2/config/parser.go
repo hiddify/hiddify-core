@@ -96,13 +96,19 @@ func parseOpenedContent(ctx context.Context, content []byte, configOpt *HiddifyO
 	if options, isClash, err := parseClashContent(ctx, content, configOpt); isClash {
 		return options, err
 	}
-	if links, ok := xrayJSONShareLinks(structured); ok {
+	if links, left, ok := xrayJSONShareLinks(structured); ok {
 		fmt.Printf("Convert using xray json\n")
+		if links == "" {
+			return nil, fmt.Errorf("[XrayJsonParser] none of the outbounds could be read, the first: %s", left.FirstReason)
+		}
 		v2ray, skipped, err := ray2sing.Ray2SingboxOptionsReport(ctx, links, configOpt.UseXrayCoreWhenPossible)
 		if err != nil {
 			return nil, fmt.Errorf("[XrayJsonParser] %w", err)
 		}
-		tellSkippedLinks(ctx, skipped)
+		for i := range skipped.Links {
+			skipped.Links[i].Number = 0 // of the links made here, not of the user's outbounds
+		}
+		tellSkippedLinks(ctx, &left, skipped)
 		return patchConfigOptions(ctx, v2ray, "XrayJsonParser", configOpt)
 	}
 	if options, err := parseShareLinks(ctx, content, configOpt); err == nil {
@@ -219,16 +225,18 @@ func parseSingboxContent(ctx context.Context, structured any, configOpt *Hiddify
 
 // parseClashContent reads a Clash config; isClash is false when content has no Clash proxies.
 func parseClashContent(ctx context.Context, content []byte, configOpt *HiddifyOptions) (options *option.Options, isClash bool, err error) {
-	clashObj := clash.Clash{}
-	if err := yaml.Unmarshal(content, &clashObj); err != nil || clashObj.Proxies == nil {
+	config, isClash := readClashConfig(content)
+	if !isClash {
 		return nil, false, nil
 	}
 	fmt.Printf("Convert using clash\n")
-	if len(clashObj.Proxies) == 0 {
+	if len(config.proxies) == 0 {
+		if config.skipped.Count > 0 {
+			return nil, true, fmt.Errorf("[ClashParser] none of the proxies could be read, the first: %s", config.skipped.FirstReason)
+		}
 		return nil, true, fmt.Errorf("[ClashParser] no outbounds found")
 	}
-	numberClashDuplicates(&clashObj)
-	converted, endpoints, err := convert.Clash2sing(clashObj, clash2singmodel.SINGLATEST)
+	converted, endpoints, err := convert.Clash2sing(config.clash(), clash2singmodel.SINGLATEST)
 	if err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] converting clash to sing-box error: %w", err)
 	}
@@ -237,12 +245,13 @@ func parseClashContent(ctx context.Context, content []byte, configOpt *HiddifyOp
 	if err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] patching clash config error: %w", err)
 	}
-	if output, err = addClashWireGuardFields(content, clashObj, output); err != nil {
+	if output, err = addClashWireGuardFields(config.proxies, output); err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] %w", err)
 	}
-	if output, err = addClashV2RayFields(content, clashObj, output); err != nil {
+	if output, err = addClashV2RayFields(config.proxies, output); err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] %w", err)
 	}
+	tellSkippedLinks(ctx, &config.skipped)
 	options, err = patchConfigStr(ctx, output, "ClashParser", configOpt)
 	return options, true, err
 }
@@ -258,20 +267,14 @@ var clashAmneziaFields = map[string]bool{
 // endpoints in output: "amnezia-wg-option", converted as sing-box-lx's values (see
 // ray2sing.MoveAmneziaWireGuardFields), and the single peer's "allowed-ips" and
 // "persistent-keepalive".
-func addClashWireGuardFields(content []byte, clashObj clash.Clash, output []byte) ([]byte, error) {
-	var raw struct {
-		Proxies []map[string]any `yaml:"proxies"`
-	}
-	if err := yaml.Unmarshal(content, &raw); err != nil {
-		return output, nil
-	}
+func addClashWireGuardFields(proxies []clashProxy, output []byte) ([]byte, error) {
 	options := map[string]map[string]any{} // endpoint tag → AmneziaWG values
 	peerFields := map[string]map[string]any{}
-	for i, proxy := range raw.Proxies {
-		if i >= len(clashObj.Proxies) || proxy["type"] != "wireguard" {
+	for _, item := range proxies {
+		proxy, name := item.raw, item.Name
+		if proxy["type"] != "wireguard" {
 			continue
 		}
-		name := clashObj.Proxies[i].Name
 		peerFields[name] = map[string]any{}
 		if allowed, ok := proxy["allowed-ips"].([]any); ok && proxy["peers"] == nil {
 			peerFields[name]["allowed_ips"] = allowed

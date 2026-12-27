@@ -2625,7 +2625,8 @@ type SkippedLink struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// its place among the configs of the content, from 1; comments and blank lines are not counted
+	// its place among the configs of the content, from 1; comments and blank lines are not counted;
+	// 0 when it is not known (an Xray outbound, a Clash relay group)
 	Number int32  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
 }

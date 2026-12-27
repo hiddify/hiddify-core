@@ -46,7 +46,12 @@ var commandService = &cobra.Command{
 				os.Exit(1)
 			}
 		case "disconnect":
-			if err := adminbgservice.DisconnectAdminBg(); err != nil {
+			// keep-killswitch: the app cleans up by itself, the user did not stop the VPN
+			if len(args) == 2 && args[1] != "keep-killswitch" {
+				fmt.Fprintln(os.Stderr, "usage: admin_bgservice disconnect [keep-killswitch]")
+				os.Exit(2)
+			}
+			if err := adminbgservice.DisconnectAdminBg(len(args) == 2); err != nil {
 				fmt.Fprintln(os.Stderr, err.Error())
 				os.Exit(1)
 			}

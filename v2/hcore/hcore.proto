@@ -258,7 +258,8 @@ message ParseResponse {
 
 // A link that could not be read. It holds no part of the link.
 message SkippedLink {
-  // its place among the configs of the content, from 1; comments and blank lines are not counted
+  // its place among the configs of the content, from 1; comments and blank lines are not counted;
+  // 0 when it is not known (an Xray outbound, a Clash relay group)
   int32 number = 1;
   string reason = 2;
 }

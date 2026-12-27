@@ -13,7 +13,7 @@ service HiddifyAdminBG {
     rpc Reload(AdminBgStartRequest) returns (AdminBgResponse);
     // Stops the running engine and starts it with the request: a change a reload cannot apply.
     rpc Restart(AdminBgStartRequest) returns (AdminBgResponse);
-    rpc Stop(hcommon.Empty) returns (AdminBgResponse);
+    rpc Stop(AdminBgStopRequest) returns (AdminBgResponse);
     rpc Status(hcommon.Empty) returns (AdminBgResponse);
     rpc Exit(hcommon.Empty) returns (AdminBgResponse);
     // Removes the kill switch's firewall rule now, whether or not an engine runs: the user turned
