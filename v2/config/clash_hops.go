@@ -15,95 +15,167 @@ var (
 	errClashNoHop   = errors.New("the proxy it connects through was not found")
 	errClashHopLoop = errors.New("it connects through itself")
 	errClashRelayWG = errors.New("WireGuard can only be the first proxy of a relay")
-	errClashRelay   = errors.New("a proxy of it has a dialer-proxy of its own")
+	errClashRelay   = errors.New("a proxy of it has a dialer-proxy of its own, or is a relay")
 )
 
 // clashHops finds what the names in "dialer-proxy" and in the relay groups stand for.
 type clashHops struct {
 	proxies map[string]*clashProxy
 	groups  map[string]*clash.ProxyGroup
-	left    map[string]bool // the names of the proxies left out
+	// broken are the names of the proxies that can not be read
+	broken map[string]bool
+	nodes  map[string]*clashNode
+	relays map[string][]string
 }
 
-// resolve returns the proxy that name connects through: itself, or for a group the first one of its
-// proxies that can be used, as the profile has no groups. It is nil for a direct connection. by is the
-// proxy that asks, which a group with it does not mean.
-func (h *clashHops) resolve(name string, by string) (*clashProxy, error) {
-	return h.resolveIn(name, by, map[string]bool{})
+// clashNode is what a proxy or a group is as a hop.
+type clashNode struct {
+	state clashNodeState
+	// target is the outbound to connect through, "" for a direct connection
+	target string
+	err    error
 }
 
-func (h *clashHops) resolveIn(name string, by string, seen map[string]bool) (*clashProxy, error) {
+type clashNodeState int
+
+const (
+	clashVisiting clashNodeState = iota
+	clashUsable
+	clashUnusable
+)
+
+// newClashHops finds every hop, of names in order, so the same config always gets the same. One that was not usable because it came back to a group not decided yet may be
+// usable once that is, so the others are looked at again until nothing changes; clashRounds bounds that for
+// groups made to need many.
+func newClashHops(names []string, proxies map[string]*clashProxy, groups map[string]*clash.ProxyGroup, broken map[string]bool) *clashHops {
+	h := &clashHops{proxies: proxies, groups: groups, broken: broken, nodes: map[string]*clashNode{}, relays: map[string][]string{}}
+	const clashRounds = 10
+	for range clashRounds {
+		before := len(h.nodes)
+		for _, name := range names {
+			h.visit(name)
+		}
+		if len(h.nodes) == before {
+			break
+		}
+		usable := make(map[string]*clashNode, len(h.nodes))
+		for name, node := range h.nodes {
+			if node.state == clashUsable {
+				usable[name] = node
+			}
+		}
+		if len(usable) == len(h.nodes) || len(usable) == before {
+			break
+		}
+		h.nodes = usable
+	}
+	for _, name := range names { // those the last round forgot
+		h.visit(name)
+	}
+	return h
+}
+
+// visit decides what name is as a hop. A group is the first of its proxies that can be used, as the profile
+// has no groups; one that connects through the group itself can not. A relay is its own outbound.
+func (h *clashHops) visit(name string) *clashNode {
+	if node := h.nodes[name]; node != nil {
+		return node
+	}
+	node := &clashNode{state: clashVisiting}
+	h.nodes[name] = node
+	target, err := h.decide(name)
+	if node.target, node.err, node.state = target, err, clashUsable; err != nil {
+		node.state = clashUnusable
+	}
+	return node
+}
+
+func (h *clashHops) decide(name string) (target string, err error) {
 	if proxy := h.proxies[name]; proxy != nil {
 		switch {
-		case h.left[name]:
-			return nil, errClashHop
-		case name == by:
-			return nil, errClashHopLoop
+		case proxy.Type == "direct":
+			return "", nil
+		case h.broken[name]:
+			return "", errClashHop
+		case proxy.DialerProxy == "":
+			return name, nil
 		}
-		return proxy, nil
+		hop := h.visit(proxy.DialerProxy)
+		if err := hop.reason(); err != nil {
+			return "", err
+		}
+		proxy.hop = hop.target
+		return name, nil
 	}
-	if group := h.groups[name]; group != nil && group.Type != "relay" && !seen[name] {
-		seen[name] = true
+	if group := h.groups[name]; group != nil {
+		if group.Type == "relay" {
+			return h.decideRelay(group)
+		}
 		reason := errClashNoHop
 		for _, member := range group.Proxies {
-			proxy, err := h.resolveIn(member, by, seen)
-			if err == nil {
-				return proxy, nil
+			hop := h.visit(member)
+			if err := hop.reason(); err == nil {
+				return hop.target, nil
+			} else {
+				reason = err
 			}
-			reason = err
 		}
-		return nil, reason
+		return "", reason
 	}
 	if name == "DIRECT" || name == "COMPATIBLE" {
-		return nil, nil
+		return "", nil
 	}
-	return nil, errClashNoHop
+	return "", errClashNoHop
 }
 
-// loops reports whether proxy comes back to itself by the hops found so far.
-func (h *clashHops) loops(proxy *clashProxy) bool {
-	hop := proxy.hop
-	for range h.proxies {
-		if hop == "" {
-			return false
-		}
-		if hop == proxy.Name {
-			return true
-		}
-		hop = h.proxies[hop].hop
+func (n *clashNode) reason() error {
+	if n.state == clashVisiting {
+		return errClashHopLoop
 	}
-	return false // a loop further on, which proxy is not in: its hop is left out, and then proxy
+	return n.err
 }
 
-// clashRelay is a relay group: the proxies a connection goes through, in order.
+// decideRelay reads a relay group: the proxies a connection goes through, in order. One that chains
+// nothing is the one proxy it has.
+func (h *clashHops) decideRelay(group *clash.ProxyGroup) (target string, err error) {
+	var path []string
+	for _, member := range group.Proxies {
+		hop := h.visit(member)
+		if err := hop.reason(); err != nil {
+			return "", err
+		}
+		if hop.target == "" {
+			continue // Clash leaves the direct ones out of the path too
+		}
+		proxy := h.proxies[hop.target]
+		if proxy == nil {
+			return "", errClashRelay // another relay: Clash has none in a relay either
+		}
+		if len(path) > 0 {
+			// it would run twice with one key, and each would take the server's answers from the other
+			if proxy.Type == "wireguard" {
+				return "", errClashRelayWG
+			}
+			if proxy.hop != "" {
+				return "", errClashRelay
+			}
+		}
+		path = append(path, hop.target)
+	}
+	switch len(path) {
+	case 0:
+		return "", nil
+	case 1:
+		return path[0], nil
+	}
+	h.relays[group.Name] = path
+	return group.Name, nil
+}
+
+// clashRelay is a relay group with the proxies a connection goes through, in order.
 type clashRelay struct {
 	name string
 	path []string
-}
-
-// relay reads a relay group. The path is shorter than two for one that chains nothing.
-func (h *clashHops) relay(group *clash.ProxyGroup) (clashRelay, error) {
-	relay := clashRelay{name: group.Name}
-	for _, member := range group.Proxies {
-		proxy, err := h.resolve(member, "")
-		if err != nil {
-			return relay, err
-		}
-		if proxy == nil {
-			continue // Clash leaves the direct ones out of the path too
-		}
-		if len(relay.path) > 0 {
-			// it would run twice with one key, and each would take the server's answers from the other
-			if proxy.Type == "wireguard" {
-				return relay, errClashRelayWG
-			}
-			if proxy.hop != "" {
-				return relay, errClashRelay
-			}
-		}
-		relay.path = append(relay.path, proxy.Name)
-	}
-	return relay, nil
 }
 
 // addClashHops makes the proxies of config in output connect through their hops. clash2singbox does it
@@ -149,13 +221,6 @@ func addClashHops(config *clashConfig, output []byte) ([]byte, error) {
 		byTag[tag] = object
 		outbounds = append(outbounds, object)
 	}
-	for _, proxy := range config.proxies {
-		if hop := hops[proxy.Name]; hop != "" {
-			if err := setHop(proxy.Name, hop); err != nil {
-				return nil, err
-			}
-		}
-	}
 	for _, relay := range config.relays {
 		hop := relay.path[0]
 		for i, member := range relay.path[1:] {
@@ -185,6 +250,14 @@ func addClashHops(config *clashConfig, output []byte) ([]byte, error) {
 				return nil, err
 			}
 			hop = tag
+		}
+	}
+	// after the relays: a proxy may connect through one, and what a relay copied has no hop yet
+	for _, proxy := range config.proxies {
+		if hop := hops[proxy.Name]; hop != "" {
+			if err := setHop(proxy.Name, hop); err != nil {
+				return nil, err
+			}
 		}
 	}
 	tree["outbounds"] = outbounds

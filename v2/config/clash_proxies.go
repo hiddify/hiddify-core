@@ -70,53 +70,40 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 			}
 			continue // only the relay groups are used
 		}
+		var include clashGroupInclude
+		if document.Groups[i].Decode(&include) == nil {
+			group.Proxies = append(group.Proxies, include.of(names.Proxies)...)
+		}
 		names.ProxyGroup = append(names.ProxyGroup, group)
 	}
 	numberClashDuplicates(&names)
+	renameReservedClashNames(&names)
 
-	hops := clashHops{proxies: map[string]*clashProxy{}, groups: map[string]*clash.ProxyGroup{}, left: map[string]bool{}}
+	var order []string
+	byName, broken := map[string]*clashProxy{}, map[string]bool{}
 	for i := range proxies {
 		proxy := &proxies[i]
 		proxy.Proxies = names.Proxies[i]
-		hops.proxies[proxy.Name] = proxy
+		byName[proxy.Name] = proxy
+		order = append(order, proxy.Name)
 		if failures[i] == nil {
 			failures[i] = proxy.check()
 		}
 		if failures[i] != nil {
-			hops.left[proxy.Name] = true
+			broken[proxy.Name] = true
 		}
 	}
+	groups := map[string]*clash.ProxyGroup{}
 	for i := range names.ProxyGroup {
-		hops.groups[names.ProxyGroup[i].Name] = &names.ProxyGroup[i]
+		groups[names.ProxyGroup[i].Name] = &names.ProxyGroup[i]
+		order = append(order, names.ProxyGroup[i].Name)
 	}
-	for changed := true; changed; {
-		changed = false
-		leave := func(i int, reason error) {
-			failures[i] = reason
-			hops.left[proxies[i].Name], changed = true, true
+	hops := newClashHops(order, byName, groups, broken)
+	for i := range proxies {
+		proxy := proxies[i]
+		if failures[i] == nil {
+			failures[i] = hops.visit(proxy.Name).reason()
 		}
-		for i := range proxies {
-			proxy := &proxies[i]
-			if failures[i] != nil || proxy.DialerProxy == "" {
-				continue
-			}
-			hop, err := hops.resolve(proxy.DialerProxy, proxy.Name)
-			if err != nil {
-				leave(i, err)
-				continue
-			}
-			proxy.hop = ""
-			if hop != nil {
-				proxy.hop = hop.Name
-			}
-		}
-		for i := range proxies {
-			if failures[i] == nil && !changed && hops.loops(&proxies[i]) {
-				leave(i, errClashHopLoop)
-			}
-		}
-	}
-	for i, proxy := range proxies {
 		if failures[i] != nil {
 			config.skipped.Add(i+1, clashReason(proxy.Type, failures[i]))
 			continue
@@ -125,15 +112,14 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 		config.proxies = append(config.proxies, proxy)
 	}
 	for i := range names.ProxyGroup {
-		group := &names.ProxyGroup[i]
-		if group.Type != "relay" {
+		name := names.ProxyGroup[i].Name
+		if names.ProxyGroup[i].Type != "relay" {
 			continue
 		}
-		relay, err := hops.relay(group)
-		if err != nil {
-			config.skipped.Add(0, clashReason(group.Type, err))
-		} else if len(relay.path) > 1 {
-			config.relays = append(config.relays, relay)
+		if err := hops.visit(name).reason(); err != nil {
+			config.skipped.Add(0, clashReason("relay", err))
+		} else if path := hops.relays[name]; len(path) > 1 {
+			config.relays = append(config.relays, clashRelay{name: name, path: path})
 		}
 	}
 	return config, true
