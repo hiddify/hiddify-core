@@ -30,6 +30,8 @@ Fixed
 ~~~~~
 - One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
   subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
+- The reason a link is left out shows no value of the link but the kind that is not known.
+- OpenConnect: a server the user trusts that changed its key says the new fingerprint, so the user can be asked again.
 - A Clash proxy of any type connects through its `dialer-proxy`: only WireGuard did, and the others connected straight
   to their server, which saw the user's address. A group there stands for its first proxy that can be used. A relay
   group goes through its proxies in their order, not turned around.
@@ -59,6 +61,8 @@ Security
   Tor program or as an OpenConnect wrapper, and the core started it: as root in the desktop's VPN service.
   Such a proxy, every Tor one (it runs the `tor` program of the system), is shown with the reason and carries
   nothing; the SSH server of a Tailscale endpoint is turned off.
+- `HiddifyCli grpcweb` (a tool for developers) listens on this machine alone by default, and refuses other websites
+  open in the browser: it has no password, and gave its core and files to the whole network.
 
 Changed
 ~~~~~~~
