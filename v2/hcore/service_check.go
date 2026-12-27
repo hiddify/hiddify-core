@@ -488,7 +488,7 @@ var serviceProbes = []serviceProbe{
 		"Opens claude.ai without following its redirect: where Claude is not offered it sends the visitor to anthropic.com/app-unavailable-in-region. Reads the country Cloudflare places the address in from claude.ai/cdn-cgi/trace (loc=).",
 		checkClaude},
 	{"gemini", ServiceCategory_SERVICE_CATEGORY_AI,
-		"Opens gemini.google.com, which must answer without a CAPTCHA (/sorry/), looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where the Gemini web app is offered. When the country Google's page is served for (,2,1,200,\"XXX\") is another, it says so: Google often places the exits of VPNs in their users' countries.",
+		"Opens gemini.google.com, which must answer without a CAPTCHA (/sorry/), looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where the Gemini web app is offered. When the country Google's page is served for (,2,1,200,\"XXX\") is another, it says so, and when that one is not in the list the result is unknown: Google often places the exits of VPNs in their users' countries, and Gemini works through some of them and not through others.",
 		checkGemini},
 	{"grok", ServiceCategory_SERVICE_CATEGORY_AI,
 		"Opens grok.com and reads the country xAI places the address in from the page (countryCode), and whether the page says Grok is not available there. A Cloudflare challenge means the site wants a browser to prove it is a person.",
@@ -497,10 +497,10 @@ var serviceProbes = []serviceProbe{
 		"Opens copilot.microsoft.com, which must answer, and reads the region Bing, whose services Copilot shares, places the address in (Region:\"XX\" on a Bing search).",
 		checkCopilot},
 	{"antigravity", ServiceCategory_SERVICE_CATEGORY_AI,
-		"Opens antigravity.google, which must answer, looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where Antigravity is offered. Antigravity also goes by the country of the Google account, which no check can see.",
+		"Opens antigravity.google, which must answer, looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where Antigravity is offered. When Google serves gemini.google.com for a country not in the list, the result is unknown. Antigravity also goes by the country of the Google account, which no check can see.",
 		checkAntigravity},
 	{"notebooklm", ServiceCategory_SERVICE_CATEGORY_AI,
-		"Opens notebooklm.google.com, which must answer without a CAPTCHA (/sorry/), looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where NotebookLM is offered, those of the Gemini web app. NotebookLM also goes by the country of the Google account, which no check can see.",
+		"Opens notebooklm.google.com, which must answer without a CAPTCHA (/sorry/), looks up the country of the address the services see (ipquery.io), and finds it in Google's list of countries where NotebookLM is offered, those of the Gemini web app. When Google serves gemini.google.com for a country not in the list, the result is unknown. NotebookLM also goes by the country of the Google account, which no check can see.",
 		checkNotebookLM},
 	{"qwen", ServiceCategory_SERVICE_CATEGORY_AI,
 		"Opens chat.qwen.ai, which must answer without turning the address away or saying Qwen is not available in the region. Qwen publishes no list of countries, so nothing else decides; the country shown is the address's (ipquery.io).",
@@ -646,9 +646,10 @@ func (c *serviceClient) googlePage(ctx context.Context) (*servicePage, error) {
 }
 
 // checkGemini opens Gemini, and goes by the country of the address the services see and Google's
-// list of where Gemini is offered. The country Google's own page is served for is not what decides:
-// Google often places the exits of VPNs in the countries their users come from, while Gemini works
-// there.
+// list of where Gemini is offered. The country Google's own page is served for cannot decide alone:
+// Google often places the exits of VPNs in the countries their users come from, and Gemini works
+// through some of them (a French exit taken for Iran) and not through others (hiddify-core#279, a
+// German one taken for Russia).
 func checkGemini(ctx context.Context, c *serviceClient) serviceVerdict {
 	page, err := c.googlePage(ctx)
 	if err != nil {
@@ -672,7 +673,8 @@ func geminiVerdict(page *servicePage, address *ServiceCheckAddress, err error) s
 }
 
 // byAddress is available where the service lists the country of address, blocked elsewhere, with
-// the country Google's page is served for when it is another.
+// the country Google's page is served for when it is another. When the service does not list that
+// one, the two contradict each other and nothing seen here tells which the service goes by: unknown.
 func byAddress(google *servicePage, address *ServiceCheckAddress, err error, offered map[string]bool) serviceVerdict {
 	if address == nil || address.CountryCode == "" {
 		if err == nil {
@@ -684,6 +686,9 @@ func byAddress(google *servicePage, address *ServiceCheckAddress, err error, off
 	if verdict.status == ServiceStatus_SERVICE_STATUS_AVAILABLE {
 		if region := googleRegion(google); region != "" && region != address.CountryCode {
 			verdict.detail = "Google places the address in " + region
+			if !offered[region] {
+				verdict.status = ServiceStatus_SERVICE_STATUS_UNKNOWN
+			}
 		}
 	}
 	return verdict
@@ -715,7 +720,7 @@ func googleAppVerdict(site, google *servicePage, googleErr error, address *Servi
 		return unexpected(site)
 	}
 	if googleErr != nil {
-		// only the note on Google's own country is missing
+		// the address's country decides alone
 		google = &servicePage{}
 	}
 	return byAddress(google, address, err, offered)

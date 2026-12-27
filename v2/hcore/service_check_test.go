@@ -52,8 +52,12 @@ func TestServiceVerdicts(t *testing.T) {
 		{"claude by trace", claudeVerdict("US", nil, page(403, "challenge"), nil), available, "US"},
 		// the page's flag 45631641 is false in France too, where Gemini is offered: only the country counts
 		{"gemini offered", geminiVerdict(page(200, `\"45631641\":false ,2,1,200,"FRA"`), at("FR"), nil), available, "FR"},
-		// Google serves a French exit its page for Iran, while Gemini works there
-		{"gemini by the address, not Google's guess", geminiVerdict(page(200, `,2,1,200,"IRN"`), at("FR"), nil), available, "FR"},
+		// Gemini worked through a French exit Google takes for Iran, and not through a German one it
+		// takes for Russia (hiddify-core#279): neither is proven
+		{"gemini google elsewhere, not offered", geminiVerdict(page(200, `,2,1,200,"RUS"`), at("DE"), nil), unknown, "DE"},
+		{"gemini google elsewhere, offered", geminiVerdict(page(200, `,2,1,200,"FRA"`), at("DE"), nil), available, "DE"},
+		{"gemini google tells no country", geminiVerdict(page(200, ""), at("DE"), nil), available, "DE"},
+		{"gemini address not offered, google elsewhere", geminiVerdict(page(200, `,2,1,200,"FRA"`), at("IR"), nil), blocked, "IR"},
 		{"gemini hong kong", geminiVerdict(page(200, ""), at("HK"), nil), available, "HK"},
 		{"gemini not offered", geminiVerdict(page(200, `,2,1,200,"IRN"`), at("IR"), nil), blocked, "IR"},
 		{"gemini china", geminiVerdict(page(200, ""), at("CN"), nil), blocked, "CN"},
@@ -65,7 +69,7 @@ func TestServiceVerdicts(t *testing.T) {
 		{"grok challenge", grokVerdict(&servicePage{code: 403, header: http.Header{"Cf-Mitigated": {"challenge"}}}), unknown, ""},
 		{"grok changed", grokVerdict(page(200, "<html>")), unknown, ""},
 		{"antigravity", antigravityVerdict(page(200, ""), page(200, `,2,1,200,"DEU"`), nil, at("DE"), nil), available, "DE"},
-		{"antigravity by the address, not Google's guess", antigravityVerdict(page(200, ""), page(200, `,2,1,200,"IRN"`), nil, at("FR"), nil), available, "FR"},
+		{"antigravity google elsewhere, not offered", antigravityVerdict(page(200, ""), page(200, `,2,1,200,"IRN"`), nil, at("FR"), nil), unknown, "FR"},
 		{"antigravity moldova", antigravityVerdict(page(200, ""), page(200, ""), nil, at("MD"), nil), blocked, "MD"},
 		{"antigravity iran", antigravityVerdict(page(200, ""), page(200, ""), nil, at("IR"), nil), blocked, "IR"},
 		{"antigravity site refused", antigravityVerdict(page(403, ""), page(200, ""), nil, at("DE"), nil), blocked, ""},
@@ -110,6 +114,7 @@ func TestServiceVerdicts(t *testing.T) {
 		{"discord rate limited", discordVerdict(page(429, `error code: 1015`), at("DE")), unknown, "DE"},
 		{"discord challenge", discordVerdict(&servicePage{code: 403, header: http.Header{"Cf-Mitigated": {"challenge"}}}, at("DE")), unknown, "DE"},
 		{"notebooklm", notebookLMVerdict(page(200, ""), page(200, `,2,1,200,"DEU"`), nil, at("DE"), nil), available, "DE"},
+		{"notebooklm google elsewhere, not offered", notebookLMVerdict(page(200, ""), page(200, `,2,1,200,"RUS"`), nil, at("DE"), nil), unknown, "DE"},
 		// hiddify-core#219: an exit in Russia
 		{"notebooklm russia", notebookLMVerdict(page(200, ""), page(200, ""), nil, at("RU"), nil), blocked, "RU"},
 		{"notebooklm captcha", notebookLMVerdict(&servicePage{code: 302, location: "https://www.google.com/sorry/index"}, page(200, ""), nil, at("DE"), nil), blocked, ""},
@@ -438,7 +443,7 @@ func TestGooglePageIsFetchedOnceARun(t *testing.T) {
 	wait.Wait()
 	require.Equal(t, 2, asked, "Google's page and the address, once each")
 	for _, verdict := range verdicts {
-		require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, verdict.status)
+		require.Equal(t, ServiceStatus_SERVICE_STATUS_UNKNOWN, verdict.status)
 		require.Equal(t, "DE", verdict.region)
 		require.Equal(t, "Google places the address in IR", verdict.detail)
 		require.Len(t, verdict.steps, 2)

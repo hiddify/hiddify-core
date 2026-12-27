@@ -55,6 +55,8 @@ Changed
 
 Fixed
 ~~~~~
+- Service check, Gemini, Antigravity and NotebookLM: an address Google takes for a country where the app
+  is not offered is unknown, not available (hiddify-core #279).
 - The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
 - AnyTLS without an ALPN in its profile connects to servers that insist on `h2`, `http/1.1` or `h3`; an ALPN that is set is
   used as it is, now from `anytls://` links too, and `h3` no longer costs the browser fingerprint (hiddify-core #285).
