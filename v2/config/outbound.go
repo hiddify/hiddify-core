@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
@@ -70,15 +72,23 @@ func patchOutboundTLSTricks(base option.Outbound, configOpt HiddifyOptions) opti
 		return patchOutboundFragment(base, configOpt)
 	}
 
-	if tls == nil || !tls.Enabled || transport == nil {
+	if tls == nil || !tls.Enabled {
 		return base
 	}
 
-	switch transport.Type {
-	case C.V2RayTransportTypeWebsocket, C.V2RayTransportTypeGRPC, C.V2RayTransportTypeHTTPUpgrade, C.V2RayTransportTypeXHTTP, C.V2RayTransportTypeHTTP:
-		// fragment applies to TLS ClientHello on these transports
-	default:
-		return base
+	if transport == nil || transport.Type == "" || transport.Type == C.V2RayTransportTypeRaw {
+		// TLS right on the TCP connection. The other types here (Hysteria, TUIC, ...) are QUIC or make
+		// their own handshake, and REALITY is left as it is, whatever the protocol.
+		if !tlsEngineProtocols[base.Type] || (tls.Reality != nil && tls.Reality.Enabled) {
+			return base
+		}
+	} else {
+		switch transport.Type {
+		case C.V2RayTransportTypeWebsocket, C.V2RayTransportTypeGRPC, C.V2RayTransportTypeHTTPUpgrade, C.V2RayTransportTypeXHTTP, C.V2RayTransportTypeHTTP:
+			// fragment applies to TLS ClientHello on these transports
+		default:
+			return base
+		}
 	}
 
 	base = patchOutboundFragment(base, configOpt)
@@ -114,17 +124,42 @@ func patchOutboundFragment(base option.Outbound, configOpt HiddifyOptions) optio
 			dialer := opts.TakeDialerOptions()
 			dialer.TCPFastOpen = false
 			if !dialer.TLSFragment.Enabled {
-				dialer.TLSFragment = option.TLSFragmentOptions{
-					Enabled: true,
-					Size:    configOpt.TLSTricks.FragmentSize,
-					Sleep:   configOpt.TLSTricks.FragmentSleep,
-				}
+				dialer.TLSFragment = configOpt.TLSTricks.TLSFragment()
 			}
 			opts.ReplaceDialerOptions(dialer)
 		}
 	}
 
 	return base
+}
+
+// TLSFragment is the user's fragment settings as sing-box takes them, enabled.
+func (t TLSTricks) TLSFragment() option.TLSFragmentOptions {
+	fragment := option.TLSFragmentOptions{Enabled: true, Size: t.FragmentSize, Sleep: t.FragmentSleep}
+	if packets := fragmentPacketRange(t.FragmentPackets); packets != "" {
+		fragment.Method, fragment.Range = "range", packets
+	}
+	return fragment
+}
+
+// fragmentPacketRange is packets as a range of sing-box's "range" method ("1-3"), and "" for its
+// default, the ClientHello alone. "tlshello" is that default, and so is a value that is no range of
+// packets counted from 1: it comes from an imported settings file or a profile's override, and
+// sing-box refuses the whole outbound with it.
+func fragmentPacketRange(packets string) string {
+	first, last, isRange := strings.Cut(strings.TrimSpace(packets), "-")
+	if !isRange {
+		last = first
+	}
+	from, err := strconv.ParseUint(strings.TrimSpace(first), 10, 31)
+	if err != nil || from == 0 {
+		return ""
+	}
+	to, err := strconv.ParseUint(strings.TrimSpace(last), 10, 31)
+	if err != nil || to < from {
+		return ""
+	}
+	return fmt.Sprintf("%d-%d", from, to)
 }
 
 func isOutboundReality(base option.Outbound) bool {

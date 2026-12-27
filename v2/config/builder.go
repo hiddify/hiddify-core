@@ -417,11 +417,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 						AbstractDialerOptions: option.AbstractDialerOptions{
 							TCPFastOpen: false,
 						},
-						TLSFragment: option.TLSFragmentOptions{
-							Enabled: true,
-							Size:    opt.TLSTricks.FragmentSize,
-							Sleep:   opt.TLSTricks.FragmentSleep,
-						},
+						TLSFragment: opt.TLSTricks.TLSFragment(),
 					},
 				},
 			},

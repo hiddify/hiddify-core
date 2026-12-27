@@ -281,12 +281,15 @@ type RouteOptions struct {
 }
 
 type TLSTricks struct {
-	EnableFragment bool   `json:"enable-fragment,omitempty" overridable:"true"`
-	FragmentSize   string `json:"fragment-size,omitempty" overridable:"true"`
-	FragmentSleep  string `json:"fragment-sleep,omitempty" overridable:"true"`
-	MixedSNICase   bool   `json:"mixed-sni-case,omitempty" overridable:"true"`
-	EnablePadding  bool   `json:"enable-padding,omitempty" overridable:"true"`
-	PaddingSize    string `json:"padding-size,omitempty" overridable:"true"`
+	EnableFragment bool `json:"enable-fragment,omitempty" overridable:"true"`
+	// FragmentPackets is what is fragmented: "tlshello" (the default) only the TLS ClientHello, a
+	// range such as "1-3" the first to the third write of the connection, whatever they carry.
+	FragmentPackets string `json:"fragment-packets,omitempty" overridable:"true"`
+	FragmentSize    string `json:"fragment-size,omitempty" overridable:"true"`
+	FragmentSleep   string `json:"fragment-sleep,omitempty" overridable:"true"`
+	MixedSNICase    bool   `json:"mixed-sni-case,omitempty" overridable:"true"`
+	EnablePadding   bool   `json:"enable-padding,omitempty" overridable:"true"`
+	PaddingSize     string `json:"padding-size,omitempty" overridable:"true"`
 	// SpoofSNI sends a fake ClientHello with this (allowed) server name before the real one, on
 	// every TLS-over-TCP proxy that is not REALITY and has no spoof of its own from its link (see
 	// patchOutboundTLSSpoof). Every method but fake-ttl needs raw packets, that is
@@ -380,13 +383,14 @@ func DefaultHiddifyOptions() *HiddifyOptions {
 			Protocol:   "h2mux",
 		},
 		TLSTricks: TLSTricks{
-			EnableFragment: false,
-			FragmentSize:   "10-100",
-			FragmentSleep:  "50-200",
-			MixedSNICase:   false,
-			EnablePadding:  false,
-			PaddingSize:    "1200-1500",
-			SpoofMethod:    "wrong-sequence",
+			EnableFragment:  false,
+			FragmentPackets: "tlshello",
+			FragmentSize:    "10-100",
+			FragmentSleep:   "50-200",
+			MixedSNICase:    false,
+			EnablePadding:   false,
+			PaddingSize:     "1200-1500",
+			SpoofMethod:     "wrong-sequence",
 		},
 		UseXrayCoreWhenPossible: false,
 	}

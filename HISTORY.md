@@ -34,6 +34,10 @@ Fixed
 - The servers behind the Unblocker's WARP that failed while it was away are tested again as soon as it is back; they
   stayed failed until the next regular test (hiddify-app #3089).
 - iOS: an update of a long subscription that brought nothing new no longer restarts the VPN.
+- `tls-tricks.fragment-packets`: `1-1` to `1-5` fragment the first packets of a connection; only the TLS
+  ClientHello was fragmented, whatever was chosen (hiddify-core #288).
+- The TLS fragment and the mixed-case SNI also apply to VLESS, VMess, Trojan, AnyTLS and HTTP proxies with
+  TLS right on TCP; they were left out of every proxy without a transport (hiddify-core #288).
 
 Changed
 ~~~~~~~
