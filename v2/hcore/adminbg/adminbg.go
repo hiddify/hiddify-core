@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/hcore"
 	"github.com/hiddify/hiddify-core/v2/hello"
 	"github.com/sagernet/sing-box/experimental/libbox"
@@ -245,12 +246,24 @@ func applyLocked(cancel context.Context, options *Options, platform libbox.Platf
 // and Linux it cannot set the user's system proxy (the user's D-Bus/Wayland session and registry
 // are out of its reach), so every system proxy in the config, the app's and a profile's own inbound
 // beside the TUN, is handed to the app's core, which runs as the user. macOS sets it from root
-// (networksetup applies to every user), but its VPN never asks for one. No privileged listener on
-// the LAN either, even if the option came from a custom profile.
+// (networksetup applies to every user), but its VPN never asks for one. On the local network it
+// listens only on the port that asks for a password (hardenLANSharing).
 func applySettings(options *Options) error {
+	settings, err := hardenedSettings(options)
+	if err != nil {
+		return err
+	}
+	_, err = hcore.ChangeHiddifySettings(&hcore.ChangeHiddifySettingsRequest{
+		HiddifySettingsJson: settings,
+	}, false)
+	return err
+}
+
+// hardenedSettings are the settings applySettings applies.
+func hardenedSettings(options *Options) (string, error) {
 	var settings map[string]any
 	if err := json.Unmarshal([]byte(options.SettingsJSON), &settings); err != nil {
-		return err
+		return "", err
 	}
 	settings["enable-tun"] = !options.ProxyOnly
 	settings["enable-tun-service"] = false
@@ -259,16 +272,35 @@ func applySettings(options *Options) error {
 	} else {
 		settings["set-system-proxy"] = false
 	}
-	settings["allow-connection-from-lan"] = false
-	settings["tproxy-port"] = 0
+	hardenLANSharing(settings, SharedPort(options.SettingsJSON) > 0)
 	settingsBytes, err := json.Marshal(settings)
-	if err != nil {
-		return err
+	return string(settingsBytes), err
+}
+
+// SharedPort is the port a root engine shares the VPN on with the local network, 0 for none: the
+// user turned LAN sharing on (a profile cannot, see the app's ProfileParser.allowedOverrideConfigs)
+// and the port asks for a password. Without one, any device of the network could use a program that
+// runs as root, so it stays closed.
+func SharedPort(settingsJSON string) uint16 {
+	options := config.DefaultHiddifyOptions()
+	if err := json.Unmarshal([]byte(settingsJSON), options); err != nil {
+		return 0
 	}
-	_, err = hcore.ChangeHiddifySettings(&hcore.ChangeHiddifySettingsRequest{
-		HiddifySettingsJson: string(settingsBytes),
-	}, false)
-	return err
+	if !options.AllowConnectionFromLAN || options.ProxySecret == "" {
+		return 0
+	}
+	return options.LanSharingPort
+}
+
+// hardenLANSharing leaves the shared port the only one the local network reaches: redirect and
+// direct take no password, and listen on every address while the VPN is shared. tproxy never opens.
+func hardenLANSharing(settings map[string]any, shared bool) {
+	settings["allow-connection-from-lan"] = shared
+	settings["tproxy-port"] = 0
+	if shared {
+		settings["redirect-port"] = 0
+		settings["direct-port"] = 0
+	}
 }
 
 // Reload applies a new configuration to the running engine without restarting it: the same request

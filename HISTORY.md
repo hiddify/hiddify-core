@@ -24,6 +24,10 @@ Added
 
 Fixed
 ~~~~~
+- LAN sharing works in the desktop VPN mode: the VPN service opens the sharing port, only with a proxy secret set, and
+  on Windows lets it through the system firewall while sharing. It used to turn sharing off without a word, so
+  sharing left on does open the port after this update. `redirect` and `direct`, which take no password, stay
+  closed there (hiddify-app #3107).
 - A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
   is left out, with what connects through it, and the app tells how many and why. The servers of an Xray JSON
   that can not be read, which were dropped silently, are told too (#287).

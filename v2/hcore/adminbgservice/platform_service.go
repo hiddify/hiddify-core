@@ -54,8 +54,13 @@ func CleanupLeftovers() {
 func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Server, error) {
 	// the kill switch's firewall first: a service that died with it, or a reboot, must not leave a
 	// moment without it (see kill_switch.go)
-	m.adminBg = &hiddifyAdminBG{killSwitch: newKillSwitchGuard(), stopByManager: m.stopByManager}
+	m.adminBg = &hiddifyAdminBG{
+		killSwitch:    newKillSwitchGuard(),
+		lanSharing:    &lanSharingGuard{firewall: platformLanFirewall()},
+		stopByManager: m.stopByManager,
+	}
 	m.adminBg.killSwitch.restore()
+	m.adminBg.lanSharing.restore()
 	// an engine killed with the service (a crash, SIGKILL) left its TUN's routing behind: the host
 	// has no network until the app connects again, so undo it before waiting for the app
 	CleanupLeftovers()
@@ -283,6 +288,10 @@ func control(s service.Service, goArg string, executable string) (int, string) {
 		// nothing would remove the kill switch's firewall once the service is gone
 		if releaseErr := killswitch.New(controlDataDir()).Release(); releaseErr != nil {
 			log.Printf("admin_bgservice: kill switch: the firewall could not be removed: %v", releaseErr)
+		}
+		// nor the LAN sharing rule of a service that crashed
+		if removeErr := platformLanFirewall().Remove(); removeErr != nil {
+			log.Printf("admin_bgservice: LAN sharing: the system firewall rule could not be removed: %v", removeErr)
 		}
 		err = s.Uninstall()
 		removeServiceFiles()

@@ -46,6 +46,8 @@ type hiddifyAdminBG struct {
 	engineRunning atomic.Bool
 	// killSwitch keeps the kill switch's firewall rule (see kill_switch.go); nil in tests
 	killSwitch *killSwitchGuard
+	// lanSharing keeps the firewall rule of the LAN sharing port (see lan_sharing.go); nil in tests
+	lanSharing *lanSharingGuard
 	// fullStarts counts the engine starts and restarts called and not yet returned: a Stop that
 	// cancels one is the user's stop, though no engine runs yet
 	fullStarts atomic.Int32
@@ -54,11 +56,12 @@ type hiddifyAdminBG struct {
 	stopByManager func() error
 }
 
-// applyEngine starts the full engine (adminbg.Apply) and stopEngine stops it (adminbg.StopEngine);
-// variables for the tests.
+// applyEngine starts the full engine (adminbg.Apply), reloadEngine hot reloads it (adminbg.Reload)
+// and stopEngine stops it (adminbg.StopEngine); variables for the tests.
 var (
-	applyEngine = adminbg.Apply
-	stopEngine  = adminbg.StopEngine
+	applyEngine  = adminbg.Apply
+	reloadEngine = adminbg.Reload
+	stopEngine   = adminbg.StopEngine
 )
 
 // exitProcess ends the service's process; a variable for the tests.
@@ -198,6 +201,7 @@ func (s *hiddifyAdminBG) startFullCore(cancel context.Context, in *AdminBgStartR
 	}
 	s.fullCore = true
 	s.setRunning()
+	s.lanSharing.apply(options.SettingsJSON)
 	s.watching = make(chan struct{})
 	go s.watchOwner(in.GetOwnerPid(), s.watching)
 	return nil
@@ -240,7 +244,10 @@ func (s *hiddifyAdminBG) Reload(ctx context.Context, in *AdminBgStartRequest) (r
 	if err == nil {
 		// the kill switch turned on or off with the other settings
 		s.killSwitch.apply(options.SettingsJSON)
-		err = adminbg.Reload(cancel, options, nil)
+		err = reloadEngine(cancel, options, nil)
+	}
+	if err == nil {
+		s.lanSharing.apply(options.SettingsJSON)
 	}
 	if err != nil {
 		return &AdminBgResponse{Message: err.Error()}, err
@@ -331,6 +338,8 @@ func (s *hiddifyAdminBG) closeRunning() error {
 		// report "stopped" while the TUN was still tearing down, so a reconnect could
 		// race and leave a dead interface (Connected UI, IP unchanged).
 		started := time.Now()
+		// first: an engine slow to close must not keep the firewall open
+		s.lanSharing.remove()
 		err := stopEngine()
 		log.Printf("admin_bgservice: StopEngine took %s (err=%v)", time.Since(started), err)
 		s.fullCore = false
