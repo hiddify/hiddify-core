@@ -650,3 +650,92 @@ func TestTelegramSiteThatHangsLeavesTheAddress(t *testing.T) {
 	require.Equal(t, "FR", verdict.region)
 	require.NotNil(t, run.exit)
 }
+
+// awsPage is an answer that came from link.
+func awsPage(code int, link, body string) *servicePage {
+	final, _ := url.Parse(link)
+	return &servicePage{code: code, body: body, final: final}
+}
+
+func TestAWSVerdict(t *testing.T) {
+	const (
+		site   = "https://aws.amazon.com/"
+		signIn = "https://us-east-2.signin.aws.amazon.com/oauth"
+	)
+	home := awsPage(200, site, "<title>Cloud Computing &amp; AI Services - Amazon Web Services (AWS)</title>")
+	console := awsPage(200, signIn, `<title>Amazon Web Services Sign-In</title>`)
+	reset := errors.New("reset")
+	for _, tc := range []struct {
+		name       string
+		site       *servicePage
+		siteErr    error
+		console    *servicePage
+		consoleErr error
+		status     ServiceStatus
+		detail     string
+	}{
+		{"both", home, nil, console, nil, ServiceStatus_SERVICE_STATUS_AVAILABLE, ""},
+		{"site only", home, nil, nil, reset, ServiceStatus_SERVICE_STATUS_PARTIAL, "aws.amazon.com opens"},
+		{"console refuses", home, nil, awsPage(403, signIn, ""), nil, ServiceStatus_SERVICE_STATUS_PARTIAL, "aws.amazon.com opens"},
+		{"console sends back to the site", home, nil, home, nil, ServiceStatus_SERVICE_STATUS_PARTIAL, "aws.amazon.com opens"},
+		{"a host that only looks like the sign-in", home, nil, awsPage(200, "https://evilsignin.aws.amazon.com/", "<title>AWS</title>"), nil, ServiceStatus_SERVICE_STATUS_PARTIAL, "aws.amazon.com opens"},
+		{"console only", nil, reset, console, nil, ServiceStatus_SERVICE_STATUS_PARTIAL, "sign-in page opens"},
+		{"both refuse", awsPage(403, site, "<title>ERROR</title>"), nil, awsPage(403, signIn, ""), nil, ServiceStatus_SERVICE_STATUS_BLOCKED, "403"},
+		{"site refuses, console hangs", awsPage(451, site, ""), nil, nil, reset, ServiceStatus_SERVICE_STATUS_BLOCKED, "451"},
+		{"console refuses, a filter's page for the site", awsPage(200, site, "<title>Blocked by the network</title>"), nil, awsPage(403, signIn, ""), nil, ServiceStatus_SERVICE_STATUS_BLOCKED, "403"},
+		{"a filter's page for both", awsPage(200, site, "<title>Filter</title>"), nil, awsPage(200, signIn, "<title>Filter</title>"), nil, ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 200"},
+		{"a browser check for the console", nil, reset, awsPage(202, signIn, ""), nil, ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 202"},
+		{"none", nil, reset, nil, reset, ServiceStatus_SERVICE_STATUS_FAILED, "reset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := awsVerdict(tc.site, tc.siteErr, tc.console, tc.consoleErr, at("DE"))
+			require.Equal(t, tc.status, got.status, got.detail)
+			require.Contains(t, got.detail, tc.detail)
+			if tc.status != ServiceStatus_SERVICE_STATUS_FAILED {
+				require.Equal(t, "DE", got.region)
+			}
+		})
+	}
+}
+
+// A console whose packets are dropped takes the whole time of the check; the site and the address,
+// asked at the same time, still answer.
+func TestAWSConsoleThatHangsLeavesTheRest(t *testing.T) {
+	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/site":
+			_, _ = w.Write([]byte("<title>Amazon Web Services</title>"))
+		case "/console":
+			<-r.Context().Done()
+		case "/ipquery":
+			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FR"}}`))
+		}
+	})
+	defer func(site, console, ipquery string) { awsSite, awsConsole, ipqueryURL = site, console, ipquery }(awsSite, awsConsole, ipqueryURL)
+	awsSite, awsConsole, ipqueryURL = "https://example.com/site", "https://example.com/console", "https://example.com/ipquery"
+	client := &serviceClient{transport: transport, run: &serviceRun{}}
+	client.jar, _ = newServiceJar()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	verdict := checkAWS(ctx, client)
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_PARTIAL, verdict.status, verdict.detail)
+	require.Contains(t, verdict.detail, "aws.amazon.com opens")
+	require.Equal(t, "FR", verdict.region)
+}
+
+// TestCheckAWSLive asks AWS itself, with no proxy.
+func TestCheckAWSLive(t *testing.T) {
+	if os.Getenv("HIDDIFY_SERVICE_CHECK_E2E") == "" {
+		t.Skip("set HIDDIFY_SERVICE_CHECK_E2E=1 to ask the real services")
+	}
+	client := &serviceClient{transport: chromeTransport{}, run: &serviceRun{}}
+	client.jar, _ = newServiceJar()
+	ctx, cancel := context.WithTimeout(context.Background(), serviceCheckTimeout)
+	defer cancel()
+	verdict := checkAWS(ctx, client)
+	for _, step := range client.takeSteps() {
+		t.Logf("%d %s %dms %v %v %s", step.Code, step.Url, step.DurationMs, step.Redirects, step.Found, step.Error)
+	}
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, verdict.status, verdict.detail)
+}

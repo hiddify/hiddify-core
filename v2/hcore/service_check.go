@@ -550,6 +550,9 @@ var serviceProbes = []serviceProbe{
 	{"playstation", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Opens playstation.com without following its redirect: Sony's CDN turns away addresses it distrusts (HTTP 403, Access Denied), and sends the others to the site of their country (/xx-yy/). PlayStation Network is not offered in Russia, Belarus and the sanctioned countries.",
 		checkPlayStation},
+	{"aws", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
+		"Opens aws.amazon.com, and the AWS console (console.aws.amazon.com), which sends a visitor with no account to its sign-in page (signin.aws.amazon.com). Both: available; one of them: partly. The country shown is the address's (ipquery.io). AWS also goes by the country and the payment card of the account, which no check can see.",
+		checkAWS},
 	{"ip_type", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Asks ipquery.io (api.ipquery.io) where the address the services see is, and whether it belongs to a datacenter, a VPN, a proxy or Tor, which is what makes sites turn it away, with its risk score and network. Cloudflare tells the country when ipquery.io does not answer.",
 		checkIPType},
@@ -1389,6 +1392,80 @@ var (
 	ipqueryURL      = "https://api.ipquery.io/?format=json"
 	addressTraceURL = "https://www.cloudflare.com/cdn-cgi/trace"
 )
+
+// where AWS is asked; tests point them elsewhere.
+var (
+	awsSite = "https://aws.amazon.com/"
+	// awsConsole answers a visitor first with a page whose script adds hashArgs, the part of the
+	// address after #, and loads it again; asked with it (an empty one, "#"), it sends a visitor who
+	// is not signed in on to the sign-in page.
+	awsConsole = "https://console.aws.amazon.com/console/home?hashArgs=%23"
+)
+
+// awsTitle is the title of AWS's own pages; an error page of its CDN or a filter's page has another.
+var awsTitle = regexp.MustCompile(`(?i)<title[^>]*>[^<]*(?:Amazon Web Services|\bAWS\b)[^<]*</title>`)
+
+// awsSignIn is the host of the console's sign-in page, in any AWS region (us-east-2.signin.…).
+var awsSignIn = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+\.)?signin\.aws\.amazon\.com$`)
+
+// checkAWS opens AWS's site and its console, and looks up the address at once: each has the whole
+// time of the check, as in checkTelegram.
+func checkAWS(ctx context.Context, c *serviceClient) serviceVerdict {
+	var (
+		wait       sync.WaitGroup
+		console    *servicePage
+		consoleErr error
+		address    *ServiceCheckAddress
+	)
+	wait.Go(func() { console, consoleErr = c.get(ctx, awsConsole, true) })
+	wait.Go(func() { address, _ = c.exitAddress(ctx) })
+	site, siteErr := c.get(ctx, awsSite, true)
+	wait.Wait()
+	return awsVerdict(site, siteErr, console, consoleErr, address)
+}
+
+func awsVerdict(site *servicePage, siteErr error, console *servicePage, consoleErr error, address *ServiceCheckAddress) (verdict serviceVerdict) {
+	opens := siteErr == nil && site.code == http.StatusOK && site.matches(awsTitle, site.body)
+	// the sign-in page sends a request it does not take to aws.amazon.com, whose title is AWS's too:
+	// the host tells them apart
+	signsIn := consoleErr == nil && console.code == http.StatusOK && awsSignIn.MatchString(console.final.Hostname()) &&
+		console.matches(awsTitle, console.body)
+	switch {
+	case opens && signsIn:
+		verdict = available("")
+	case opens:
+		verdict = serviceVerdict{status: ServiceStatus_SERVICE_STATUS_PARTIAL, detail: "aws.amazon.com opens, but the console's sign-in page does not"}
+	case signsIn:
+		verdict = serviceVerdict{status: ServiceStatus_SERVICE_STATUS_PARTIAL, detail: "the console's sign-in page opens, but aws.amazon.com does not"}
+	case siteErr != nil && consoleErr != nil:
+		return failed(siteErr)
+	default:
+		verdict = awsRefusal(site, siteErr, console, consoleErr)
+	}
+	if address != nil {
+		verdict.region = strings.ToUpper(address.CountryCode)
+	}
+	return verdict
+}
+
+// awsRefusal is the verdict when neither page opened and at least one answered: a refusal by either
+// tells more than an answer the check cannot read.
+func awsRefusal(site *servicePage, siteErr error, console *servicePage, consoleErr error) serviceVerdict {
+	var answered *servicePage
+	if consoleErr == nil {
+		if verdict, ok := refused(console); ok {
+			return verdict
+		}
+		answered = console
+	}
+	if siteErr == nil {
+		if verdict, ok := refused(site); ok {
+			return verdict
+		}
+		answered = site
+	}
+	return unexpected(answered)
+}
 
 // exitAddress is the address the services see, looked up once a run: ipquery.io, or the country
 // Cloudflare places it in when ipquery.io does not answer. Each check gets its own copy of the
