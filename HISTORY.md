@@ -23,6 +23,8 @@ Added
   tells why it cannot sign in: a wrong or missing password, a group or a one-time code, an untrusted certificate (hiddify-app #3102).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
+- The service check asks Amazon Web Services too: whether aws.amazon.com and the console's sign-in page open
+  through the proxy; only one of them is partly (#282).
 
 Fixed
 ~~~~~

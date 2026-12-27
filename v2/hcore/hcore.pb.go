@@ -4985,7 +4985,7 @@ type ServiceCheckResult struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	Id       string              `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"` // chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, perplexity, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, google_search, wikipedia_editing, steam, playstation, ip_type
+	Id       string              `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"` // chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, perplexity, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, google_search, wikipedia_editing, steam, playstation, aws, ip_type
 	Category ServiceCategory     `protobuf:"varint,2,opt,name=category,proto3,enum=hcore.ServiceCategory" json:"category,omitempty"`
 	Status   ServiceStatus       `protobuf:"varint,3,opt,name=status,proto3,enum=hcore.ServiceStatus" json:"status,omitempty"`
 	Region   string              `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"` // the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown
