@@ -21,6 +21,8 @@ import (
 //     have the kill switch and its firewall on, and removes it when they have either off;
 //   - the user's stop (the Stop call while an engine runs) removes it, a few seconds later: the
 //     app stops the engine before every connect as well, and the start that follows keeps it;
+//   - the app's own stop (Stop with keep_kill_switch: cleaning up after a start it gave up on, or a
+//     service that hung) keeps it: the user did not stop the VPN (hiddify-app #3106);
 //   - ReleaseKillSwitch (the app, when the user turns the kill switch off while disconnected) and
 //     `admin_bgservice killswitch release` remove it at once, as does uninstalling the service;
 //   - the service itself stopped (launchctl bootout, systemctl stop, the service manager, an

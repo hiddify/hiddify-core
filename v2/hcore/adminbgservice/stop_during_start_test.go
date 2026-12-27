@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/hiddify/hiddify-core/v2/hcore/adminbg"
 	"github.com/sagernet/sing-box/experimental/libbox"
 )
@@ -43,7 +42,7 @@ func TestStopInterruptsAHungStart(t *testing.T) {
 
 	stopped := make(chan *AdminBgResponse, 1)
 	go func() {
-		response, _ := s.Stop(context.Background(), &hcommon.Empty{})
+		response, _ := s.Stop(context.Background(), &AdminBgStopRequest{})
 		stopped <- response
 	}()
 	select {

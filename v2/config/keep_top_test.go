@@ -286,8 +286,8 @@ const keepKindsProfile = `{"outbounds":[
 ],"endpoints":[{"type":"warp","tag":"warp"}]}`
 
 // keep-top-protocols and keep-top-transports run only the proxies of those kinds, both of them
-// when both are set; a proxy that has no transport to choose is of none; and when no proxy is of
-// them, they all run, not none.
+// when both are set; a proxy that has no transport to choose is of none, and stays only when its
+// protocol is chosen; and when no proxy is of them, they all run, not none.
 func TestKindProxies(t *testing.T) {
 	ctx := libbox.BaseContext(nil)
 	kinds := func(settings string) []string {
@@ -320,6 +320,9 @@ func TestKindProxies(t *testing.T) {
 		`{"keep-top-transports":["ws"]}`:                                                {"trojan-ws"},
 		`{"keep-top-protocols":["vless"],"keep-top-transports":["ws"]}`:                 nil, // none: all run
 		`{"keep-top-protocols":["vless","trojan"],"keep-top-transports":["ws","grpc"]}`: {"trojan-ws", "vless-grpc"},
+		`{"keep-top-protocols":["vless","hysteria2"],"keep-top-transports":["grpc"]}`:   {"hy2", "vless-grpc"},
+		`{"keep-top-protocols":["vless","Hysteria2"],"keep-top-transports":["ws"]}`:     {"hy2"},
+		`{"keep-top-protocols":["warp"],"keep-top-security":["reality"]}`:               {"warp"},
 		`{"keep-top-protocols":["tuic"]}`:                                               nil,
 		`{"keep-top-protocols":[" ",""]}`:                                               nil,
 	} {
@@ -370,15 +373,16 @@ const keepSecurityProfile = `{"outbounds":[
 ]}`
 
 // keep-top-security runs only the proxies of that security; one with none of its own to choose
-// (Hysteria2) is of none; with the protocols, both must match.
+// (Hysteria2) is of none, and stays only when its protocol is chosen; with the protocols, both must match.
 func TestKindProxiesBySecurity(t *testing.T) {
 	ctx := libbox.BaseContext(nil)
 	for settings, want := range map[string][]string{
-		`{"keep-top-security":["reality"]}`:                                       {"reality"},
-		`{"keep-top-security":["TLS"]}`:                                           {"tls"},
-		`{"keep-top-security":["reality","none"]}`:                                {"plain", "reality"},
-		`{"keep-top-security":["reality"],"keep-top-protocols":["trojan"]}`:       nil, // none: all run
-		`{"keep-top-security":["reality","none"],"keep-top-protocols":["vless"]}`: {"reality"},
+		`{"keep-top-security":["reality"]}`:                                            {"reality"},
+		`{"keep-top-security":["TLS"]}`:                                                {"tls"},
+		`{"keep-top-security":["reality","none"]}`:                                     {"plain", "reality"},
+		`{"keep-top-security":["reality"],"keep-top-protocols":["trojan"]}`:            nil, // none: all run
+		`{"keep-top-security":["reality","none"],"keep-top-protocols":["vless"]}`:      {"reality"},
+		`{"keep-top-security":["reality"],"keep-top-protocols":["vless","hysteria2"]}`: {"hy2", "reality"},
 	} {
 		var hopt HiddifyOptions
 		if err := json.Unmarshal([]byte(settings), &hopt); err != nil {

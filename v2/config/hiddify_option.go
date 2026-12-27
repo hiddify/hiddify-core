@@ -64,11 +64,14 @@ type HiddifyOptions struct {
 	// KeepTopProtocols, when set, runs only the profile's proxies of these protocols (sing-box
 	// types: vless, hysteria2, ...), and KeepTopTransports only those of these transports (tcp, ws,
 	// grpc, xhttp, ..., see ProxyTransport); the others are dropped from the config, whatever keep
-	// top does with the rest. None of them left, they all run (see KindProxies).
+	// top does with the rest. A protocol with no transport of its own (shadowsocks, hysteria2, ...)
+	// stays when KeepTopProtocols names it, whatever the transports. None of them left, they all run
+	// (see KindProxies).
 	KeepTopProtocols  []string `json:"keep-top-protocols,omitempty"`
 	KeepTopTransports []string `json:"keep-top-transports,omitempty"`
 	// KeepTopSecurity, when set, runs only the profile's proxies of this security: "reality" or
-	// "tls" (ProxySecurity); a proxy with no security of its own to choose is of none. Like the
+	// "tls" (ProxySecurity); a proxy with no security of its own to choose is of none, and
+	// stays only when KeepTopProtocols names its protocol. Like the
 	// protocols and transports, the others are dropped, and none left, they all run.
 	KeepTopSecurity []string `json:"keep-top-security,omitempty"`
 	// KeepTopMaxPing, above 0, is the user's ping limit in milliseconds: keep top keeps only the
@@ -173,7 +176,8 @@ type InboundOptions struct {
 	LocalProxyInVpn bool `json:"local-proxy-in-vpn,omitempty"`
 	// AppProxyPort and AppProxySecret open, in VPN mode, a port on loopback for the app itself,
 	// asking for AppProxySecret (user "hiddify"): Android leaves the app outside its VPN, and the
-	// app's own checks (the leak test) go through the core by it. Off unless both are set.
+	// app's own checks (the leak test) go through the core by it. Elsewhere the app sets it with
+	// DefaultOutbound "block", for its downloads (appPortRule). Off unless both are set.
 	AppProxyPort   uint16 `json:"app-proxy-port,omitempty"`
 	AppProxySecret string `json:"app-proxy-secret,omitempty"`
 	MTU            uint32 `json:"mtu,omitempty"`
@@ -277,12 +281,15 @@ type RouteOptions struct {
 }
 
 type TLSTricks struct {
-	EnableFragment bool   `json:"enable-fragment,omitempty" overridable:"true"`
-	FragmentSize   string `json:"fragment-size,omitempty" overridable:"true"`
-	FragmentSleep  string `json:"fragment-sleep,omitempty" overridable:"true"`
-	MixedSNICase   bool   `json:"mixed-sni-case,omitempty" overridable:"true"`
-	EnablePadding  bool   `json:"enable-padding,omitempty" overridable:"true"`
-	PaddingSize    string `json:"padding-size,omitempty" overridable:"true"`
+	EnableFragment bool `json:"enable-fragment,omitempty" overridable:"true"`
+	// FragmentPackets is what is fragmented: "tlshello" (the default) only the TLS ClientHello, a
+	// range such as "1-3" the first to the third write of the connection, whatever they carry.
+	FragmentPackets string `json:"fragment-packets,omitempty" overridable:"true"`
+	FragmentSize    string `json:"fragment-size,omitempty" overridable:"true"`
+	FragmentSleep   string `json:"fragment-sleep,omitempty" overridable:"true"`
+	MixedSNICase    bool   `json:"mixed-sni-case,omitempty" overridable:"true"`
+	EnablePadding   bool   `json:"enable-padding,omitempty" overridable:"true"`
+	PaddingSize     string `json:"padding-size,omitempty" overridable:"true"`
 	// SpoofSNI sends a fake ClientHello with this (allowed) server name before the real one, on
 	// every TLS-over-TCP proxy that is not REALITY and has no spoof of its own from its link (see
 	// patchOutboundTLSSpoof). Every method but fake-ttl needs raw packets, that is
@@ -376,13 +383,14 @@ func DefaultHiddifyOptions() *HiddifyOptions {
 			Protocol:   "h2mux",
 		},
 		TLSTricks: TLSTricks{
-			EnableFragment: false,
-			FragmentSize:   "10-100",
-			FragmentSleep:  "50-200",
-			MixedSNICase:   false,
-			EnablePadding:  false,
-			PaddingSize:    "1200-1500",
-			SpoofMethod:    "wrong-sequence",
+			EnableFragment:  false,
+			FragmentPackets: "tlshello",
+			FragmentSize:    "10-100",
+			FragmentSleep:   "50-200",
+			MixedSNICase:    false,
+			EnablePadding:   false,
+			PaddingSize:     "1200-1500",
+			SpoofMethod:     "wrong-sequence",
 		},
 		UseXrayCoreWhenPossible: false,
 	}

@@ -417,11 +417,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 						AbstractDialerOptions: option.AbstractDialerOptions{
 							TCPFastOpen: false,
 						},
-						TLSFragment: option.TLSFragmentOptions{
-							Enabled: true,
-							Size:    opt.TLSTricks.FragmentSize,
-							Sleep:   opt.TLSTricks.FragmentSleep,
-						},
+						TLSFragment: opt.TLSTricks.TLSFragment(),
 					},
 				},
 			},
@@ -1226,6 +1222,9 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	// is rejected (the app's list rejects its own proxy rules' QUIC, see appRouteRules.add); none
 	// when the rest goes direct or is refused whole (default-outbound)
 	if rule, ok := blockUnmatchedRule(hopt); ok {
+		if appRule, open := appPortRule(hopt); open {
+			routeRules = append(routeRules, appRule)
+		}
 		routeRules = append(routeRules, rule)
 	} else if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == OutboundMainDetour {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))

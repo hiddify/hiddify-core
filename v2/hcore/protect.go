@@ -10,6 +10,7 @@ import (
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/encodify"
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
+	"github.com/hiddify/ray2sing/ray2sing"
 	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/option"
 )
@@ -148,7 +149,16 @@ func parseProtected(ctx context.Context, in *ParseRequest, path string) (*ParseR
 		HasPassword:   u.Protection != confenc.None && confenc.HasPasswordSlot(u.Stored),
 		SkippedLinks:  int32(skipped.Count),
 		SkippedReason: skipped.FirstReason,
+		Skipped:       skippedLinks(skipped.Links),
 	}, nil
+}
+
+func skippedLinks(links []ray2sing.SkippedLink) []*SkippedLink {
+	list := make([]*SkippedLink, len(links))
+	for i, link := range links {
+		list[i] = &SkippedLink{Number: int32(link.Number), Reason: link.Reason}
+	}
+	return list
 }
 
 func (s *CoreService) EncodifyEncode(ctx context.Context, in *EncodifyEncodeRequest) (*EncodifyEncodeResponse, error) {

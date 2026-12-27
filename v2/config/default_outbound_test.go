@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"testing"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -44,6 +45,34 @@ func TestDefaultOutboundBlock(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The app's own port goes on to the proxy, so its downloads work while the rest is refused; without the
+// port there is no such rule.
+func TestDefaultOutboundBlockLetsTheAppOut(t *testing.T) {
+	isAppRule := func(rule option.Rule) bool {
+		return len(rule.DefaultOptions.Inbound) == 1 && rule.DefaultOptions.Inbound[0] == InboundAppTag
+	}
+	for settings, want := range map[string]int{
+		`"enable-tun":true,"app-proxy-port":23456,"app-proxy-secret":"s"`: 1,
+		`"enable-tun":true`:                             0,
+		`"app-proxy-port":23456,"app-proxy-secret":"s"`: 0, // the port opens in VPN mode only
+	} {
+		options := buildChainConfig(t, `{"region":"other","chain-status":"off","default-outbound":"block",`+settings+`}`)
+		at := ruleIndex(options, isAppRule)
+		if len(at) != want {
+			t.Fatalf("%s: app rules at %v", settings, at)
+		}
+		if want == 0 {
+			continue
+		}
+		if at[0] != len(options.Route.Rules)-2 || options.Route.Rules[at[0]].DefaultOptions.RouteOptions.Outbound.Tag != OutboundMainDetour {
+			t.Fatalf("app rule at %d of %d: %+v", at[0], len(options.Route.Rules), options.Route.Rules[at[0]])
+		}
+		if !slices.ContainsFunc(options.Inbounds, func(in option.Inbound) bool { return in.Tag == InboundAppTag }) {
+			t.Fatal("the app's port is not open")
+		}
 	}
 }
 

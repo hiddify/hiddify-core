@@ -51,7 +51,11 @@ func TestBuildConfigSystemDNSLast(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: BuildConfig: %v", direct, err)
 		}
-		members := dnsServerByTag(t, options, DNSMultiDirectTag).Options.(*option.GroupDNSServerOptions).Servers
+		group := dnsServerByTag(t, options, DNSMultiDirectTag).Options.(*option.GroupDNSServerOptions)
+		members := group.Servers
+		if last := direct != "local"; slices.Contains(group.LastResort, DNSLocalTag) != last {
+			t.Errorf("%s: last resort %v", direct, group.LastResort)
+		}
 		if members[0] != DNSDirectTag {
 			t.Errorf("%s: direct group %v does not start with the user's server", direct, members)
 		}

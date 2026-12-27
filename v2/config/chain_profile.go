@@ -54,6 +54,19 @@ func chainProfileReadOptions(p ChainProfileOptions) (*ReadOptions, error) {
 	return &ReadOptions{Path: path}, nil
 }
 
+// ChainProfileContent is the stored config the chain hop takes its proxies from, nil without such a hop.
+func ChainProfileContent(ctx context.Context, opt *HiddifyOptions) ([]byte, error) {
+	p := chainProfileHopOptions(opt)
+	if p == nil {
+		return nil, nil
+	}
+	read, err := chainProfileReadOptions(*p)
+	if err != nil {
+		return nil, err
+	}
+	return ReadContent(ctx, read)
+}
+
 // ChainProfileProtected reports whether the chain hop takes its proxies from an encrypted
 // profile: the run is then protected as for an encrypted main profile (no config saved or handed
 // out, secrets hidden in the logs).

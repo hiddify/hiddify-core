@@ -40,7 +40,7 @@ type HiddifyAdminBGClient interface {
 	Reload(ctx context.Context, in *AdminBgStartRequest, opts ...grpc.CallOption) (*AdminBgResponse, error)
 	// Stops the running engine and starts it with the request: a change a reload cannot apply.
 	Restart(ctx context.Context, in *AdminBgStartRequest, opts ...grpc.CallOption) (*AdminBgResponse, error)
-	Stop(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error)
+	Stop(ctx context.Context, in *AdminBgStopRequest, opts ...grpc.CallOption) (*AdminBgResponse, error)
 	Status(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error)
 	Exit(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error)
 	// Removes the kill switch's firewall rule now, whether or not an engine runs: the user turned
@@ -86,7 +86,7 @@ func (c *hiddifyAdminBGClient) Restart(ctx context.Context, in *AdminBgStartRequ
 	return out, nil
 }
 
-func (c *hiddifyAdminBGClient) Stop(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*AdminBgResponse, error) {
+func (c *hiddifyAdminBGClient) Stop(ctx context.Context, in *AdminBgStopRequest, opts ...grpc.CallOption) (*AdminBgResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AdminBgResponse)
 	err := c.cc.Invoke(ctx, HiddifyAdminBG_Stop_FullMethodName, in, out, cOpts...)
@@ -137,7 +137,7 @@ type HiddifyAdminBGServer interface {
 	Reload(context.Context, *AdminBgStartRequest) (*AdminBgResponse, error)
 	// Stops the running engine and starts it with the request: a change a reload cannot apply.
 	Restart(context.Context, *AdminBgStartRequest) (*AdminBgResponse, error)
-	Stop(context.Context, *hcommon.Empty) (*AdminBgResponse, error)
+	Stop(context.Context, *AdminBgStopRequest) (*AdminBgResponse, error)
 	Status(context.Context, *hcommon.Empty) (*AdminBgResponse, error)
 	Exit(context.Context, *hcommon.Empty) (*AdminBgResponse, error)
 	// Removes the kill switch's firewall rule now, whether or not an engine runs: the user turned
@@ -162,7 +162,7 @@ func (UnimplementedHiddifyAdminBGServer) Reload(context.Context, *AdminBgStartRe
 func (UnimplementedHiddifyAdminBGServer) Restart(context.Context, *AdminBgStartRequest) (*AdminBgResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Restart not implemented")
 }
-func (UnimplementedHiddifyAdminBGServer) Stop(context.Context, *hcommon.Empty) (*AdminBgResponse, error) {
+func (UnimplementedHiddifyAdminBGServer) Stop(context.Context, *AdminBgStopRequest) (*AdminBgResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Stop not implemented")
 }
 func (UnimplementedHiddifyAdminBGServer) Status(context.Context, *hcommon.Empty) (*AdminBgResponse, error) {
@@ -250,7 +250,7 @@ func _HiddifyAdminBG_Restart_Handler(srv interface{}, ctx context.Context, dec f
 }
 
 func _HiddifyAdminBG_Stop_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(hcommon.Empty)
+	in := new(AdminBgStopRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
@@ -262,7 +262,7 @@ func _HiddifyAdminBG_Stop_Handler(srv interface{}, ctx context.Context, dec func
 		FullMethod: HiddifyAdminBG_Stop_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(HiddifyAdminBGServer).Stop(ctx, req.(*hcommon.Empty))
+		return srv.(HiddifyAdminBGServer).Stop(ctx, req.(*AdminBgStopRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }

@@ -25,6 +25,12 @@ message AdminBgStartRequest {
     bool proxy_only = 14;
 }
 
+message AdminBgStopRequest {
+    // The app stops the engine by itself (a start that failed, a service that hung), not the user: the
+    // kill switch's firewall stays. Unset is the user's stop, which removes it.
+    bool keep_kill_switch = 1;
+}
+
 message AdminBgResponse {
     string message = 1;
     // Where the running engine's system proxy points (host:port), empty when it has none. The

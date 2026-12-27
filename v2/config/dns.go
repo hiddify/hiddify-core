@@ -233,7 +233,12 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	}
 	directServers := directGroup.Options.(*option.GroupDNSServerOptions).Servers
 	if asksSystemDNSLast(opt, C.IsLinux && !C.IsAndroid) {
-		directGroup.Options.(*option.GroupDNSServerOptions).Servers = append(slices.Clone(directServers), DNSLocalTag)
+		group := directGroup.Options.(*option.GroupDNSServerOptions)
+		group.Servers = append(slices.Clone(directServers), DNSLocalTag)
+		// never ahead of the others because it answered once, and its answers, which can be forged (a
+		// filter, a hotel's login page), go by themselves: the cache keeps the others' for the whole run
+		group.LastResort = []string{DNSLocalTag}
+		group.LastResortTTL = badoption.Duration(systemDNSAnswerTTL)
 	}
 	// A test of a proxy that is an IP tunnel (OpenVPN, WireGuard, ...) looks the test host up here,
 	// not at the proxy's exit. By the direct servers alone, a network that blocks them failed the
@@ -329,6 +334,10 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// options.DNS.StaticIPs["api.ip.sb"] = []string{"www.speedtest.net", "cloudflare.com"}
 	return nil
 }
+
+// systemDNSAnswerTTL is how long an answer of the system resolver is kept, when the direct group had to
+// ask it. While the other servers are blocked, each name costs their silence again after it.
+const systemDNSAnswerTTL = 5 * time.Minute
 
 // asksSystemDNSLast says whether the direct DNS group ends with the system resolver. The names of the
 // proxies' servers are looked up by that group alone, so on a network that blocks both the user's

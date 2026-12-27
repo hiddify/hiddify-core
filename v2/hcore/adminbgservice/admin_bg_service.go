@@ -426,10 +426,14 @@ func makeTunnelConfig(in *AdminBgStartRequest) option.Options {
 // long as it runs, and a start that hung held this stop, and the kill switch's rule, for good.
 // That start was the user's stop as well.
 //
+// With keep_kill_switch it is the app that stops, not the user: the rule stays, and a release the
+// user's own stop has already set goes on.
+//
 // Whether it is the user's stop is read, and the rule's end is set, before the lock and the close:
 // closing an engine has no time limit, and one that hung kept the computer offline for good.
-func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgResponse, error) {
-	userStop := s.fullStarts.Load() > 0 || s.engineRunning.Load()
+func (s *hiddifyAdminBG) Stop(ctx context.Context, in *AdminBgStopRequest) (*AdminBgResponse, error) {
+	byUser := !in.GetKeepKillSwitch()
+	userStop := byUser && (s.fullStarts.Load() > 0 || s.engineRunning.Load())
 	adminbg.CancelStart()
 	if userStop {
 		s.killSwitch.userStopping()
@@ -443,7 +447,7 @@ func (s *hiddifyAdminBG) Stop(ctx context.Context, _ *hcommon.Empty) (*AdminBgRe
 		return s.withKillSwitch(&AdminBgResponse{Message: "Not Started"}), nil
 	}
 	// a start that got the lock first runs an engine now
-	userStop = userStop || s.fullCore
+	userStop = userStop || (byUser && s.fullCore)
 	err := s.closeRunning()
 	if userStop {
 		s.killSwitch.userStopped()

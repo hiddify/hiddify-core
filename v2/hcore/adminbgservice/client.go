@@ -62,7 +62,9 @@ func ConnectFromFile(path string) error {
 	if preErr == nil && preMsg == "started" {
 		stopStarted := time.Now()
 		stopCtx, stopCancel := context.WithTimeout(ctx, 15*time.Second)
-		_, stopErr := client.Stop(stopCtx, &hcommon.Empty{})
+		// not the user's stop: Start sets or removes the firewall as its settings say, and one that
+		// never gets there must not leave the computer open
+		_, stopErr := client.Stop(stopCtx, &AdminBgStopRequest{KeepKillSwitch: true})
 		stopCancel()
 		log.Printf("tunnel connect: pre-stop took %s (err=%v)", time.Since(stopStarted), stopErr)
 	}
@@ -107,8 +109,9 @@ func ConnectFromFile(path string) error {
 	return nil
 }
 
-// DisconnectAdminBg stops the tunnel in the root daemon.
-func DisconnectAdminBg() error {
+// DisconnectAdminBg stops the tunnel in the root daemon. keepKillSwitch says that the app does it by
+// itself, not the user: the kill switch's firewall stays.
+func DisconnectAdminBg(keepKillSwitch bool) error {
 	if _, err := LoadControlSecret(); err != nil {
 		return fmt.Errorf("read tunnel control secret: %w", err)
 	}
@@ -120,7 +123,7 @@ func DisconnectAdminBg() error {
 	}
 	defer conn.Close()
 	started := time.Now()
-	_, err = NewHiddifyAdminBGClient(conn).Stop(ctx, &hcommon.Empty{})
+	_, err = NewHiddifyAdminBGClient(conn).Stop(ctx, &AdminBgStopRequest{KeepKillSwitch: keepKillSwitch})
 	log.Printf("tunnel disconnect: Stop took %s (err=%v)", time.Since(started), err)
 	return err
 }

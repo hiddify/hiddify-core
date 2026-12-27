@@ -17,8 +17,32 @@ Added
   through the proxy, with no fallback server (hiddify-app #3058).
 - `default-outbound`: `block` refuses the traffic no routing rule matches, so only what the rules send to
   the proxy or direct connects (hiddify-app #3079).
+- `openconnect://` links (Cisco AnyConnect, ocserv, GlobalProtect, Fortinet, F5, Pulse, Juniper), and an OpenConnect server
+  tells why it cannot sign in: a wrong or missing password, a group or a one-time code, an untrusted certificate (hiddify-app #3102).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
+
+Fixed
+~~~~~
+- One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
+  subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
+- A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
+  is left out, with what connects through it, and the app tells how many and why. The servers of an Xray JSON
+  that can not be read, which were dropped silently, are told too (#287).
+- `keep-top-protocols` with `keep-top-transports` or `keep-top-security`: a chosen protocol that has no
+  transport or security of its own (Shadowsocks, Hysteria2, WireGuard, ...) is kept, not dropped
+  (hiddify-app #3087).
+- The system resolver, the last one of the direct DNS group, stays the last one after it answered, and its
+  answers are kept for 5 minutes, not for the whole run.
+- `default-outbound` `block` no longer refuses the app's own downloads: what comes in by `app-proxy-port`
+  goes to the proxy.
+- The servers behind the Unblocker's WARP that failed while it was away are tested again as soon as it is back; they
+  stayed failed until the next regular test (hiddify-app #3089).
+- iOS: an update of a long subscription that brought nothing new no longer restarts the VPN.
+- `tls-tricks.fragment-packets`: `1-1` to `1-5` fragment the first packets of a connection; only the TLS
+  ClientHello was fragmented, whatever was chosen (hiddify-core #288).
+- The TLS fragment and the mixed-case SNI also apply to VLESS, VMess, Trojan, AnyTLS and HTTP proxies with
+  TLS right on TCP; they were left out of every proxy without a transport (hiddify-core #288).
 
 Changed
 ~~~~~~~
@@ -31,6 +55,12 @@ Changed
 
 Fixed
 ~~~~~
+- Service check, Gemini, Antigravity and NotebookLM: an address Google takes for a country where the app
+  is not offered is unknown, not available (hiddify-core #279).
+- The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
+- AnyTLS without an ALPN in its profile connects to servers that insist on `h2`, `http/1.1` or `h3`; an ALPN that is set is
+  used as it is, now from `anytls://` links too, and `h3` no longer costs the browser fingerprint (hiddify-core #285).
+- A reload (SIGHUP) that came while `srun` still started ended it. The start is given up for the new config now.
 - WARP over WireGuard and AmneziaWG works on lines that cut each connection to it off after some 100 KB: the session moves
   between many of WARP's addresses.
 - gRPC and KCP need half of the memory in fast transfers, KCP with xdns a third, and VLESS encryption over XHTTP 40 % less in uploads.

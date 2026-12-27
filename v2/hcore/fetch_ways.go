@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/option"
@@ -107,20 +108,21 @@ func githubFallbackNeeded(response *FetchUrlResponse) bool {
 // on a direct connection whose TLS ClientHello is split into small records, as the direct-fragment
 // outbound of a running config does. Swapped by tests.
 var fragmentTransport = func() (http.RoundTripper, error) {
-	size, sleep := "10-100", "50-200"
+	tricks := config.TLSTricks{}
 	if options := static.HiddifyOptions; options != nil {
-		if options.TLSTricks.FragmentSize != "" {
-			size = options.TLSTricks.FragmentSize
-		}
-		if options.TLSTricks.FragmentSleep != "" {
-			sleep = options.TLSTricks.FragmentSleep
-		}
+		tricks = options.TLSTricks
+	}
+	if tricks.FragmentSize == "" {
+		tricks.FragmentSize = "10-100"
+	}
+	if tricks.FragmentSleep == "" {
+		tricks.FragmentSleep = "50-200"
 	}
 	// the dialer of a sing-box outbound, with nothing but the fragment set
 	fragmentDialer, err := dialer.NewWithOptions(dialer.Options{
 		Context: context.Background(),
 		Options: option.DialerOptions{
-			TLSFragment: option.TLSFragmentOptions{Enabled: true, Size: size, Sleep: sleep},
+			TLSFragment: tricks.TLSFragment(),
 		},
 	})
 	if err != nil {

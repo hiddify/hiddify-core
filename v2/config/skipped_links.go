@@ -8,15 +8,27 @@ import (
 
 type skippedLinksKey struct{}
 
-// WithSkippedLinks returns ctx with a place for the links a parse leaves out of the profile, and that place.
-// It stays empty for a content that is not share links: such a content is read whole or not at all.
+// WithSkippedLinks returns ctx with a place for what a parse leaves out of the profile, and that place: the
+// share links, Clash proxies and Xray outbounds that can not be read next to others that can. It stays empty
+// for a sing-box config, whose broken outbounds stay in the profile and show their error there.
 func WithSkippedLinks(ctx context.Context) (context.Context, *ray2sing.SkippedLinks) {
 	skipped := new(ray2sing.SkippedLinks)
 	return context.WithValue(ctx, skippedLinksKey{}, skipped), skipped
 }
 
-func tellSkippedLinks(ctx context.Context, skipped *ray2sing.SkippedLinks) {
-	if place, ok := ctx.Value(skippedLinksKey{}).(*ray2sing.SkippedLinks); ok {
-		*place = *skipped
+// tellSkippedLinks tells what the parse left out, added up from its steps in order.
+func tellSkippedLinks(ctx context.Context, steps ...*ray2sing.SkippedLinks) {
+	place, ok := ctx.Value(skippedLinksKey{}).(*ray2sing.SkippedLinks)
+	if !ok {
+		return
+	}
+	*place = ray2sing.SkippedLinks{}
+	for _, step := range steps {
+		place.Count += step.Count
+		if place.FirstReason == "" {
+			place.FirstReason = step.FirstReason
+		}
+		room := ray2sing.MaxSkippedLinks - len(place.Links)
+		place.Links = append(place.Links, step.Links[:min(room, len(step.Links))]...)
 	}
 }

@@ -3,12 +3,14 @@ package config
 import (
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/hiddify/ray2sing/ray2sing"
 	"github.com/xtls/libxray/share"
 )
 
@@ -22,8 +24,9 @@ var xrayShareProtocols = map[string]bool{"vless": true, "vmess": true, "trojan":
 var xrayServerlessProtocols = map[string]bool{"freedom": true, "direct": true, "blackhole": true, "block": true, "dns": true, "loopback": true}
 var genericXrayTag = regexp.MustCompile("^proxy(-[0-9]+)?$")
 
-// xrayJSONShareLinks returns the share links of parsed (decoded JSON), and whether it is Xray JSON.
-func xrayJSONShareLinks(parsed any) (string, bool) {
+// xrayJSONShareLinks returns the share links of parsed (decoded JSON), tells which of its servers have none,
+// and whether it is Xray JSON with a server, readable or not.
+func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks, isXrayJSON bool) {
 	var configs []map[string]any
 	switch value := parsed.(type) {
 	case map[string]any:
@@ -32,12 +35,12 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 		for _, item := range value {
 			config, ok := item.(map[string]any)
 			if !ok {
-				return "", false
+				return "", skipped, false
 			}
 			configs = append(configs, config)
 		}
 	default:
-		return "", false
+		return "", skipped, false
 	}
 	// A subscription often lists an aggregate config ("Automatic", with the tags proxy, proxy-2, ...) next to one
 	// config per server, named by its remarks. Each server is shown under the name of its own config: an aggregate
@@ -51,6 +54,16 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 	var candidates []candidate
 	named := map[string]bool{} // connections (links without their fragment) that a single-server config names
 	isXray := false
+	left := map[string]bool{} // the servers left out: an aggregate config repeats those of the others
+	skip := func(outbound map[string]any, reason string) {
+		connection := maps.Clone(outbound)
+		delete(connection, "tag")
+		content, _ := json.Marshal(connection) // decoded JSON or YAML
+		if !left[string(content)] {
+			left[string(content)] = true
+			skipped.Add(0, reason)
+		}
+	}
 	for _, config := range configs {
 		outbounds, _ := config["outbounds"].([]any)
 		var proxies []map[string]any
@@ -63,6 +76,11 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 			isXray = true
 			if xrayShareProtocols[protocol] {
 				proxies = append(proxies, outbound)
+			} else if !xrayServerlessProtocols[protocol] {
+				if !protocolName.MatchString(protocol) {
+					protocol = "outbound"
+				}
+				skip(outbound, "not supported: "+protocol)
 			}
 		}
 		if len(proxies) == 0 {
@@ -79,6 +97,8 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 		for _, outbound := range proxies {
 			link := xrayOutboundShareLink(outbound)
 			if link == "" {
+				protocol, _ := outbound["protocol"].(string)
+				skip(outbound, protocol+": its settings could not be read") // libxray does not tell why
 				continue
 			}
 			tag, _ := outbound["tag"].(string)
@@ -113,7 +133,7 @@ func xrayJSONShareLinks(parsed any) (string, bool) {
 			links = append(links, link)
 		}
 	}
-	return strings.Join(links, "\n"), isXray && len(links) > 0
+	return strings.Join(links, "\n"), skipped, isXray && (len(links) > 0 || skipped.Count > 0)
 }
 
 // xrayServerlessLink reads a serverless Xray config, one with no proxy (patterniha's Serverless-for-Iran, for one):
