@@ -1,7 +1,6 @@
 package config
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/hiddify/hiddify-core/v2/hutils"
@@ -75,20 +74,20 @@ func patchOutboundTLSSpoof(base option.Outbound, configOpt HiddifyOptions, canSp
 		ownConn = dialer.Detour.Tag == "" && !dialer.TCPFastOpen && !dialer.TLSFragment.Enabled &&
 			(dialer.FinalMask == nil || len(dialer.FinalMask.TCP) == 0)
 	}
-	applyTLSSpoof(wrapper.TakeOutboundTLSOptions(), server, configOpt.TLSTricks, canSpoof, overTCP, ownConn, skips)
+	applyTLSSpoof(base.Type, wrapper.TakeOutboundTLSOptions(), server, configOpt.TLSTricks, canSpoof, overTCP, ownConn, skips)
 	if transport != nil && transport.Type == C.V2RayTransportTypeXHTTP && transport.XHTTPOptions.Download != nil {
 		download := transport.XHTTPOptions.Download
 		downloadServer := download.Server
 		if downloadServer == "" {
 			downloadServer = server
 		}
-		applyTLSSpoof(download.TakeOutboundTLSOptions(), downloadServer, configOpt.TLSTricks, canSpoof, overTCP, ownConn && download.Detour == "", skips)
+		applyTLSSpoof(base.Type, download.TakeOutboundTLSOptions(), downloadServer, configOpt.TLSTricks, canSpoof, overTCP, ownConn && download.Detour == "", skips)
 	}
 }
 
 // applyTLSSpoof changes tls in place (the options are pointers). server is the address the client
 // connects to, which is its server name when tls names none.
-func applyTLSSpoof(tls *option.OutboundTLSOptions, server string, tricks TLSTricks, canSpoof func(tlsspoof.Method) bool, overTCP bool, ownConn bool, skips *spoofSkips) {
+func applyTLSSpoof(outboundType string, tls *option.OutboundTLSOptions, server string, tricks TLSTricks, canSpoof func(tlsspoof.Method) bool, overTCP bool, ownConn bool, skips *spoofSkips) {
 	if tls == nil || !tls.Enabled {
 		return
 	}
@@ -99,7 +98,7 @@ func applyTLSSpoof(tls *option.OutboundTLSOptions, server string, tricks TLSTric
 	// a method or a ttl without a server name is refused by sing-box ("spoof_method requires spoof")
 	tls.Spoof, tls.SpoofMethod, tls.SpoofTTL = "", "", 0
 	// REALITY refuses spoof, and QUIC (the transport, h3) has no TCP segment to put the fake in.
-	if spoof == "" || !overTCP || (tls.Reality != nil && tls.Reality.Enabled) || slices.Contains(tls.ALPN, "h3") {
+	if spoof == "" || !overTCP || (tls.Reality != nil && tls.Reality.Enabled) || alpnMeansQUIC(outboundType, tls) {
 		return
 	}
 	method = knownSpoofMethod(method)

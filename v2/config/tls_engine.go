@@ -53,9 +53,12 @@ func chooseTLSEngines(outbounds []option.Outbound, systemEngine string) {
 		if vlessVision(outbound) {
 			mainEngine = ""
 		}
-		chooseTLSEngine(wrapper.TakeOutboundTLSOptions(), dialer, mainEngine)
+		chooseTLSEngine(outbound.Type, wrapper.TakeOutboundTLSOptions(), dialer, mainEngine)
+		if outbound.Type == C.TypeAnyTLS {
+			offerAnyTLSALPN(wrapper.TakeOutboundTLSOptions())
+		}
 		if transport != nil && transport.Type == C.V2RayTransportTypeXHTTP && transport.XHTTPOptions.Download != nil {
-			chooseTLSEngine(transport.XHTTPOptions.Download.TakeOutboundTLSOptions(), dialer, systemEngine)
+			chooseTLSEngine(outbound.Type, transport.XHTTPOptions.Download.TakeOutboundTLSOptions(), dialer, systemEngine)
 		}
 	}
 }
@@ -67,9 +70,26 @@ func vlessVision(outbound option.Outbound) bool {
 	return ok && strings.HasPrefix(options.Flow, "xtls-rprx-vision")
 }
 
-func chooseTLSEngine(tls *option.OutboundTLSOptions, dialer option.DialerOptions, systemEngine string) {
+// alpnMeansQUIC reports whether the ALPN of an outbound's TLS says that it runs over QUIC. AnyTLS never does,
+// whatever its ALPN lists (offerAnyTLSALPN).
+func alpnMeansQUIC(outboundType string, tls *option.OutboundTLSOptions) bool {
+	return outboundType != C.TypeAnyTLS && slices.Contains(tls.ALPN, "h3")
+}
+
+// offerAnyTLSALPN gives AnyTLS without an ALPN of its own every ALPN its server may insist on: the usual h2 and
+// http/1.1, and h3, which some servers are given although AnyTLS runs over TCP. An ALPN that the profile sets, h3
+// alone too, is used as it is. It is only for uTLS, whose browser ClientHello always carries an ALPN: Go's and the
+// system's TLS send none when none is set, which no server refuses. REALITY keeps the browser's own.
+func offerAnyTLSALPN(tls *option.OutboundTLSOptions) {
+	if tls == nil || !tls.Enabled || len(tls.ALPN) > 0 || !tls.UTLS.UsesUTLS() || (tls.Reality != nil && tls.Reality.Enabled) {
+		return
+	}
+	tls.ALPN = []string{"h2", "http/1.1", "h3"}
+}
+
+func chooseTLSEngine(outboundType string, tls *option.OutboundTLSOptions, dialer option.DialerOptions, systemEngine string) {
 	if tls == nil || !tls.Enabled || tls.Engine != "" || (tls.UTLS != nil && tls.UTLS.Enabled) ||
-		(tls.Reality != nil && tls.Reality.Enabled) || slices.Contains(tls.ALPN, "h3") {
+		(tls.Reality != nil && tls.Reality.Enabled) || alpnMeansQUIC(outboundType, tls) {
 		return
 	}
 	if systemEngine != "" && systemTLSCan(tls, dialer, systemEngine) {
