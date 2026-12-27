@@ -24,6 +24,9 @@ Added
 
 Fixed
 ~~~~~
+- A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
+  is left out, with what connects through it, and the app tells how many and why. The servers of an Xray JSON
+  that can not be read, which were dropped silently, are told too (#287).
 - `keep-top-protocols` with `keep-top-transports` or `keep-top-security`: a chosen protocol that has no
   transport or security of its own (Shadowsocks, Hysteria2, WireGuard, ...) is kept, not dropped
   (hiddify-app #3087).
