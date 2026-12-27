@@ -251,6 +251,9 @@ func parseClashContent(ctx context.Context, content []byte, configOpt *HiddifyOp
 	if output, err = addClashV2RayFields(config.proxies, output); err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] %w", err)
 	}
+	if output, err = addClashHops(config, output); err != nil {
+		return nil, true, fmt.Errorf("[ClashParser] %w", err)
+	}
 	tellSkippedLinks(ctx, &config.skipped)
 	options, err = patchConfigStr(ctx, output, "ClashParser", configOpt)
 	return options, true, err

@@ -18,12 +18,13 @@ type clashProxy struct {
 	clash.Proxies
 	raw   map[string]any // all of its keys: clash2singbox reads only some
 	xhttp map[string]any // its sing-box transport when it is VLESS over XHTTP
+	hop   string         // the proxy it connects through, by its dialer-proxy; empty when it connects directly
 }
 
 // clashConfig is what a Clash config has for a profile. The names in it are unique (see duplicateNames).
 type clashConfig struct {
 	proxies []clashProxy
-	groups  []clash.ProxyGroup
+	relays  []clashRelay
 	// skipped tells the proxies and relay groups left out of the two lists; only a proxy has a number.
 	skipped ray2sing.SkippedLinks
 }
@@ -73,22 +74,45 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 	}
 	numberClashDuplicates(&names)
 
-	left := map[string]bool{} // the names of the proxies left out
+	hops := clashHops{proxies: map[string]*clashProxy{}, groups: map[string]*clash.ProxyGroup{}, left: map[string]bool{}}
 	for i := range proxies {
-		proxies[i].Proxies = names.Proxies[i]
+		proxy := &proxies[i]
+		proxy.Proxies = names.Proxies[i]
+		hops.proxies[proxy.Name] = proxy
 		if failures[i] == nil {
-			failures[i] = proxies[i].check()
+			failures[i] = proxy.check()
 		}
 		if failures[i] != nil {
-			left[proxies[i].Name] = true
+			hops.left[proxy.Name] = true
 		}
+	}
+	for i := range names.ProxyGroup {
+		hops.groups[names.ProxyGroup[i].Name] = &names.ProxyGroup[i]
 	}
 	for changed := true; changed; {
 		changed = false
+		leave := func(i int, reason error) {
+			failures[i] = reason
+			hops.left[proxies[i].Name], changed = true, true
+		}
 		for i := range proxies {
-			if hop := proxies[i].DialerProxy; failures[i] == nil && hop != "" && left[hop] {
-				failures[i] = errClashHop
-				left[proxies[i].Name], changed = true, true
+			proxy := &proxies[i]
+			if failures[i] != nil || proxy.DialerProxy == "" {
+				continue
+			}
+			hop, err := hops.resolve(proxy.DialerProxy, proxy.Name)
+			if err != nil {
+				leave(i, err)
+				continue
+			}
+			proxy.hop = ""
+			if hop != nil {
+				proxy.hop = hop.Name
+			}
+		}
+		for i := range proxies {
+			if failures[i] == nil && !changed && hops.loops(&proxies[i]) {
+				leave(i, errClashHopLoop)
 			}
 		}
 	}
@@ -97,20 +121,23 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 			config.skipped.Add(i+1, clashReason(proxy.Type, failures[i]))
 			continue
 		}
+		proxy.DialerProxy = "" // see addClashHops
 		config.proxies = append(config.proxies, proxy)
 	}
-	for _, group := range names.ProxyGroup {
-		if group.Type == "relay" && containsAny(group.Proxies, left) {
-			config.skipped.Add(0, clashReason(group.Type, errClashHop))
+	for i := range names.ProxyGroup {
+		group := &names.ProxyGroup[i]
+		if group.Type != "relay" {
 			continue
 		}
-		config.groups = append(config.groups, group)
+		relay, err := hops.relay(group)
+		if err != nil {
+			config.skipped.Add(0, clashReason(group.Type, err))
+		} else if len(relay.path) > 1 {
+			config.relays = append(config.relays, relay)
+		}
 	}
 	return config, true
 }
-
-// errClashHop is why a proxy or a relay group is left out that connects through one that is.
-var errClashHop = errors.New("a proxy it connects through could not be read")
 
 // check converts the proxy alone, and keeps its XHTTP transport.
 func (p *clashProxy) check() error {
@@ -127,7 +154,7 @@ func (p *clashProxy) check() error {
 
 // clash returns the config for clash2singbox.
 func (c *clashConfig) clash() clash.Clash {
-	result := clash.Clash{ProxyGroup: c.groups}
+	var result clash.Clash
 	for _, proxy := range c.proxies {
 		result.Proxies = append(result.Proxies, proxy.Proxies)
 	}
@@ -139,15 +166,6 @@ func clashText(value any) string {
 		return ""
 	}
 	return fmt.Sprint(value)
-}
-
-func containsAny(list []string, set map[string]bool) bool {
-	for _, item := range list {
-		if set[item] {
-			return true
-		}
-	}
-	return false
 }
 
 var (

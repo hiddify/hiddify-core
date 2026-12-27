@@ -30,6 +30,9 @@ Fixed
 ~~~~~
 - One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
   subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
+- A Clash proxy of any type connects through its `dialer-proxy`: only WireGuard did, and the others connected straight
+  to their server, which saw the user's address. A group there stands for its first proxy that can be used. A relay
+  group goes through its proxies in their order, not turned around.
 - A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
   is left out, with what connects through it, and the app tells how many and why. The servers of an Xray JSON
   that can not be read, which were dropped silently, are told too (#287).
