@@ -27,7 +27,7 @@ In **Cursor**: Command Palette → **Simple Browser: Show** → paste `http://12
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `--listen` | `127.0.0.1:18088` | One port for Core gRPC + HTTP UI. It has no password: who reaches it runs the core and reads the files of `--workdir` |
+| `--listen` | `127.0.0.1:18088` | One port for Core gRPC + HTTP UI. It has no password: who reaches it runs the core and reads the files of `--workdir`. On loopback it answers to the names of this machine alone, so a reverse proxy needs `0.0.0.0` here or a loopback `Host` |
 | `--config` | | Prefills the config path in the UI |
 | `--workdir` | temp dir | Core data dir |
 | `--connect` | false | Attach only; UI on `--listen`, dial `--grpc` |

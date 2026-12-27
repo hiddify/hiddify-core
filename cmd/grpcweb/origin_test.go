@@ -2,6 +2,7 @@ package grpcweb
 
 import (
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,7 +12,10 @@ import (
 func TestOnlyOwnPagesUseTheServer(t *testing.T) {
 	files := coreFiles(t.TempDir())
 	ask := func(listen, method, url string, headers map[string]string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(method, url+"/_core/fs?op=write&path=x", nil)
+		if !strings.Contains(url[8:], "/") {
+			url += "/_core/fs?op=write&path=x"
+		}
+		request := httptest.NewRequest(method, url, nil)
 		for key, value := range headers {
 			request.Header.Set(key, value)
 		}
@@ -33,6 +37,8 @@ func TestOnlyOwnPagesUseTheServer(t *testing.T) {
 		"its preflight":        {all, "OPTIONS", "http://127.0.0.1:18088", map[string]string{"Origin": evil}, 403},
 		"a sandboxed page":     {all, "POST", "http://127.0.0.1:18088", map[string]string{"Origin": "null"}, 403},
 		"its image":            {local, "GET", "http://127.0.0.1:18088", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors"}, 403},
+		"a link to a call":     {local, "GET", "http://127.0.0.1:18088/api/stop", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}, 403},
+		"an old browser's":     {local, "GET", "http://127.0.0.1:18088/api/stop", nil, 405},
 		"a name pointed at it": {local, "POST", "http://evil.example:18088", map[string]string{"Origin": "http://evil.example:18088"}, 403},
 	} {
 		answer := ask(test.listen, test.method, test.url, test.headers)
