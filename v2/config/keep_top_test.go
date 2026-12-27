@@ -437,3 +437,32 @@ func TestKeepTopMaxPingReachesTheConfig(t *testing.T) {
 		}
 	}
 }
+
+// keep-top-same-country reaches sing-box's keep_top.same_country, and turns keep top on by itself,
+// also with every proxy kept and with a count no larger than the profile (hiddify-app #3092).
+func TestKeepTopSameCountryReachesTheConfig(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	for settings, on := range map[string]bool{
+		`{"chain-status":"off","keep-top":-1,"keep-top-same-country":true}`: true,
+		`{"chain-status":"off","keep-top":50,"keep-top-same-country":true}`: true,
+		`{"chain-status":"off","keep-top":-1}`:                              false,
+		`{"chain-status":"off","keep-top":50}`:                              false,
+	} {
+		input, err := ReadSingOptions(ctx, &ReadOptions{Content: keepTopEndpointsProfile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts := chainTestOptions(t, settings)
+		options, err := BuildConfig(ctx, opts, &ReadOptions{Options: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		managed := ApplyKeepTop(options, opts, LazyProxyTags(input))
+		if (managed > 0) != on {
+			t.Fatalf("%s: keep top manages %d", settings, managed)
+		}
+		if on && !options.Experimental.Monitoring.KeepTop.SameCountry {
+			t.Errorf("%s: same_country is not set", settings)
+		}
+	}
+}

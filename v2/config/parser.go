@@ -105,6 +105,9 @@ func parseOpenedContent(ctx context.Context, content []byte, configOpt *HiddifyO
 		if err != nil {
 			return nil, fmt.Errorf("[XrayJsonParser] %w", err)
 		}
+		for i := range skipped.Links {
+			skipped.Links[i].Number = 0 // of the links made here, not of the user's outbounds
+		}
 		tellSkippedLinks(ctx, &left, skipped)
 		return patchConfigOptions(ctx, v2ray, "XrayJsonParser", configOpt)
 	}

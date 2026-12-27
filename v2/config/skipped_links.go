@@ -28,13 +28,7 @@ func tellSkippedLinks(ctx context.Context, steps ...*ray2sing.SkippedLinks) {
 		if place.FirstReason == "" {
 			place.FirstReason = step.FirstReason
 		}
-	}
-}
-
-// addSkipped counts one more left out.
-func addSkipped(skipped *ray2sing.SkippedLinks, reason string) {
-	skipped.Count++
-	if skipped.FirstReason == "" {
-		skipped.FirstReason = reason
+		room := ray2sing.MaxSkippedLinks - len(place.Links)
+		place.Links = append(place.Links, step.Links[:min(room, len(step.Links))]...)
 	}
 }

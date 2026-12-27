@@ -111,6 +111,7 @@
     - [ServiceCheckStep](#hcore-ServiceCheckStep)
     - [SetSystemProxyEnabledRequest](#hcore-SetSystemProxyEnabledRequest)
     - [SetupRequest](#hcore-SetupRequest)
+    - [SkippedLink](#hcore-SkippedLink)
     - [SpeedTestRequest](#hcore-SpeedTestRequest)
     - [StartRequest](#hcore-StartRequest)
     - [StopRequest](#hcore-StopRequest)
@@ -1708,6 +1709,7 @@ One server a check tried.
 | need_password | [bool](#bool) |  | the content is locked (an encodify password, or a wrong decryption password for unlock) |
 | skipped_links | [int32](#int32) |  | how many links of the content could not be read and are not in the config, and why the first of them; the reason holds no part of the link |
 | skipped_reason | [string](#string) |  |  |
+| skipped | [SkippedLink](#hcore-SkippedLink) | repeated | each of those links; the first 200 when there are more |
 
 
 
@@ -1902,7 +1904,7 @@ that go by the address&#39;s country (Gemini, Antigravity) take it from here.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| id | [string](#string) |  | chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, google_search, wikipedia_editing, steam, playstation, ip_type |
+| id | [string](#string) |  | chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, perplexity, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, google_search, wikipedia_editing, steam, playstation, aws, ip_type |
 | category | [ServiceCategory](#hcore-ServiceCategory) |  |  |
 | status | [ServiceStatus](#hcore-ServiceStatus) |  |  |
 | region | [string](#string) |  | the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown |
@@ -1975,6 +1977,22 @@ Define the message equivalent of SetupParameters
 | debug | [bool](#bool) |  |  |
 | mode | [SetupMode](#hcore-SetupMode) |  |  |
 | fix_android_stack | [bool](#bool) |  |  |
+
+
+
+
+
+
+<a name="hcore-SkippedLink"></a>
+
+### SkippedLink
+A link that could not be read. It holds no part of the link.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| number | [int32](#int32) |  | its place among the configs of the content, from 1; comments and blank lines are not counted; 0 when it is not known (an Xray outbound, a Clash relay group) |
+| reason | [string](#string) |  |  |
 
 
 

@@ -117,12 +117,17 @@ func TestXrayServersWithoutALinkAreTold(t *testing.T) {
 	tags, skipped, err = parseSkipping(t, config(xrayGood+","+helpers+","+unsupported+","+broken))
 	require.NoError(t, err)
 	require.Len(t, tags, 1)
-	require.Equal(t, ray2sing.SkippedLinks{Count: 2, FirstReason: "not supported: wireguard"}, skipped)
+	require.Equal(t, ray2sing.SkippedLinks{Count: 2, FirstReason: "not supported: wireguard", Links: []ray2sing.SkippedLink{
+		{Reason: "not supported: wireguard"},
+		{Reason: "trojan: its settings could not be read"},
+	}}, skipped)
 
 	tags, skipped, err = parseSkipping(t, config(xrayGood+","+broken))
 	require.NoError(t, err)
 	require.Len(t, tags, 1)
-	require.Equal(t, ray2sing.SkippedLinks{Count: 1, FirstReason: "trojan: its settings could not be read"}, skipped)
+	require.Equal(t, ray2sing.SkippedLinks{Count: 1, FirstReason: "trojan: its settings could not be read", Links: []ray2sing.SkippedLink{
+		{Reason: "trojan: its settings could not be read"},
+	}}, skipped)
 
 	// an aggregate config repeats the servers of the others under another tag
 	_, skipped, err = parseSkipping(t, "["+config(xrayGood+","+unsupported)+","+config(`{"protocol":"wireguard","tag":"proxy-2","settings":{"secretKey":"secret"}}`)+"]")
@@ -131,4 +136,17 @@ func TestXrayServersWithoutALinkAreTold(t *testing.T) {
 
 	_, _, err = parseSkipping(t, config(unsupported+","+helpers))
 	require.ErrorContains(t, err, "none of the outbounds could be read, the first: not supported: wireguard")
+}
+
+// Each one left out is listed, with its place among the proxies (hiddify-core#284).
+func TestClashProxiesLeftOutAreListed(t *testing.T) {
+	_, skipped, err := parseSkipping(t, clashGood+`  - {name: a, type: snell, server: secret.example.com, port: 1, psk: secret}
+  - {name: b, type: trojan, server: 192.0.2.2, port: 443, password: x}
+  - {name: c, type: trojan, server: 192.0.2.3, port: 443, password: x, dialer-proxy: a}
+`)
+	require.NoError(t, err)
+	require.Equal(t, []ray2sing.SkippedLink{
+		{Number: 2, Reason: "not supported: snell"},
+		{Number: 4, Reason: "trojan: a proxy it connects through could not be read"},
+	}, skipped.Links)
 }

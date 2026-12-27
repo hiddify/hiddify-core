@@ -61,7 +61,7 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 		content, _ := json.Marshal(connection) // decoded JSON or YAML
 		if !left[string(content)] {
 			left[string(content)] = true
-			addSkipped(&skipped, reason)
+			skipped.Add(0, reason)
 		}
 	}
 	for _, config := range configs {

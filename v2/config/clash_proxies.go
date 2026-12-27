@@ -24,7 +24,7 @@ type clashProxy struct {
 type clashConfig struct {
 	proxies []clashProxy
 	groups  []clash.ProxyGroup
-	// skipped tells the proxies and relay groups left out of the two lists.
+	// skipped tells the proxies and relay groups left out of the two lists; only a proxy has a number.
 	skipped ray2sing.SkippedLinks
 }
 
@@ -65,7 +65,7 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 		var group clash.ProxyGroup
 		if err := document.Groups[i].Decode(&group); err != nil {
 			if group.Type == "relay" {
-				addSkipped(&config.skipped, clashReason("relay", err))
+				config.skipped.Add(0, clashReason("relay", err))
 			}
 			continue // only the relay groups are used
 		}
@@ -94,14 +94,14 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 	}
 	for i, proxy := range proxies {
 		if failures[i] != nil {
-			addSkipped(&config.skipped, clashReason(proxy.Type, failures[i]))
+			config.skipped.Add(i+1, clashReason(proxy.Type, failures[i]))
 			continue
 		}
 		config.proxies = append(config.proxies, proxy)
 	}
 	for _, group := range names.ProxyGroup {
 		if group.Type == "relay" && containsAny(group.Proxies, left) {
-			addSkipped(&config.skipped, clashReason(group.Type, errClashHop))
+			config.skipped.Add(0, clashReason(group.Type, errClashHop))
 			continue
 		}
 		config.groups = append(config.groups, group)

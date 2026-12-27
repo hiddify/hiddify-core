@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- `keep-top-same-country` (off by default): keep top keeps only the proxies whose server is in the country of
+  their exit, and the automatic modes choose among those (hiddify-app #3092).
 - `mend` on a proxy and on its server repairs what the line loses, over UDP and TCP. Off unless it is set
   (hiddify-sing-box/docs/hiddify/features/transports/mend.en.md).
 - `aether://` links take `ifpm`, `ifp`, `ifps` and `ifpd`, as `warp://` ones do: the noise of the WireGuard hop
@@ -21,13 +23,13 @@ Added
   tells why it cannot sign in: a wrong or missing password, a group or a one-time code, an untrusted certificate (hiddify-app #3102).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
+- The service check asks Amazon Web Services too: whether aws.amazon.com and the console's sign-in page open
+  through the proxy; only one of them is partly (#282).
 
 Fixed
 ~~~~~
-- LAN sharing works in the desktop VPN mode: the VPN service opens the sharing port, only with a proxy secret set, and
-  on Windows lets it through the system firewall while sharing. It used to turn sharing off without a word, so
-  sharing left on does open the port after this update. `redirect` and `direct`, which take no password, stay
-  closed there (hiddify-app #3107).
+- One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
+  subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
 - A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
   is left out, with what connects through it, and the app tells how many and why. The servers of an Xray JSON
   that can not be read, which were dropped silently, are told too (#287).
@@ -57,6 +59,8 @@ Changed
 
 Fixed
 ~~~~~
+- Service check, Gemini, Antigravity and NotebookLM: an address Google takes for a country where the app
+  is not offered is unknown, not available (hiddify-core #279).
 - The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
 - AnyTLS without an ALPN in its profile connects to servers that insist on `h2`, `http/1.1` or `h3`; an ALPN that is set is
   used as it is, now from `anytls://` links too, and `h3` no longer costs the browser fingerprint (hiddify-core #285).
@@ -292,6 +296,8 @@ New
 - The service check asks Telegram too: whether one of the servers its apps connect to
   answers through the proxy, and whether t.me opens (voice calls, over UDP, are not
   checked). `ServiceCheckStep.method` tells a POST from a GET (#275).
+- The service check asks Perplexity too: whether its site answers through the proxy, or
+  its API where Cloudflare challenges the browser first (#278).
 - A wrong device clock is corrected from a time server (`enable-ntp`, on by
   default): after the start, so an unreachable server does not hold it up. The
   correction is remembered for the next start. Shadowsocks 2022 and VMess

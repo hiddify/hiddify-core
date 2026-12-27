@@ -129,7 +129,9 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	}
 	slices.Sort(countries)
 	maxPing := max(hopt.KeepTopMaxPing, 0)
-	if count <= 0 && !answering && len(countries) == 0 && maxPing == 0 {
+	// what else but the count leaves a proxy out
+	filters := len(countries) > 0 || maxPing > 0 || hopt.KeepTopSameCountry
+	if count <= 0 && !answering && !filters {
 		return 0
 	}
 	wanted := make(map[string]bool, len(candidates))
@@ -162,7 +164,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	if len(managed)+len(managedEndpoints) == 0 {
 		return 0
 	}
-	if count > 0 && len(countries) == 0 && maxPing == 0 && len(managed)+len(managedEndpoints) <= count {
+	if count > 0 && !filters && len(managed)+len(managedEndpoints) <= count {
 		return 0 // all of them are kept: none rests, and none sleeps
 	}
 	// the main profile and the hop's profile each keep their own fastest: ranked together, the
@@ -197,13 +199,14 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	}
 	// MaxDelay is the user's ping limit: a slower proxy rests like one that does not answer
 	options.Experimental.Monitoring.KeepTop = &option.KeepTopOptions{
-		Count:      max(count, 0),
-		Answering:  answering,
-		Countries:  countries,
-		MaxDelay:   badoption.Duration(time.Duration(maxPing) * time.Millisecond),
-		Batch:      hopt.KeepTopBatch,
-		Quick:      hopt.KeepTopQuick,
-		FirstFound: hopt.KeepTopFirstFound,
+		Count:       max(count, 0),
+		Answering:   answering,
+		Countries:   countries,
+		SameCountry: hopt.KeepTopSameCountry,
+		MaxDelay:    badoption.Duration(time.Duration(maxPing) * time.Millisecond),
+		Batch:       hopt.KeepTopBatch,
+		Quick:       hopt.KeepTopQuick,
+		FirstFound:  hopt.KeepTopFirstFound,
 		// the user's "stop at the first working" keeps the fastest of more than it needs, not
 		// the first ones that answer, fast or not
 		FirstFoundCount: keepTopFirstFoundCount(count),
