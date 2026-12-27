@@ -28,6 +28,8 @@ Fixed
   answers are kept for 5 minutes, not for the whole run.
 - `default-outbound` `block` no longer refuses the app's own downloads: what comes in by `app-proxy-port`
   goes to the proxy.
+- The servers behind the Unblocker's WARP that failed while it was away are tested again as soon as it is back; they
+  stayed failed until the next regular test (hiddify-app #3089).
 - iOS: an update of a long subscription that brought nothing new no longer restarts the VPN.
 
 Changed
