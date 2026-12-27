@@ -48,11 +48,15 @@ var indexFS embed.FS
 
 var marshal = protojson.MarshalOptions{EmitUnpopulated: true, UseEnumNumbers: false}
 
+// DefaultListen is this machine alone: there is no password, and who reaches the port runs the core and
+// reads its files.
+const DefaultListen = "127.0.0.1:18088"
+
 // Options configures the harness.
 type Options struct {
 	Workdir string
 	// Listen is the single bind address for both Core gRPC and the HTTP UI
-	// (default 0.0.0.0:18088). Ignored for the gRPC side when ConnectOnly.
+	// (DefaultListen). Ignored for the gRPC side when ConnectOnly.
 	Listen string
 	// GRPCAddr is only used with ConnectOnly: dial an already-running core.
 	GRPCAddr    string
@@ -100,8 +104,7 @@ type server struct {
 // and blocks until SIGINT/SIGTERM.
 func Run(opts Options) error {
 	if opts.Listen == "" {
-		// Bind all interfaces so Cursor Simple Browser / Electron can reach it.
-		opts.Listen = "0.0.0.0:18088"
+		opts.Listen = DefaultListen
 	}
 	if opts.MixedPort == 0 {
 		opts.MixedPort = 12334
@@ -227,9 +230,9 @@ func Run(opts Options) error {
 	mux.HandleFunc("/api/stream/logs", s.streamLogs)
 	mux.HandleFunc("/api/stream/grpc-stats", s.streamGrpcStats)
 
-	var handler http.Handler = withCORS(mux)
+	handler := ownPagesOnly(opts.Listen, mux)
 	if grpcSrv != nil {
-		handler = withCORS(grpcHTTPMux(grpcSrv, mux))
+		handler = ownPagesOnly(opts.Listen, grpcHTTPMux(grpcSrv, mux))
 	}
 
 	httpServer := &http.Server{
@@ -286,7 +289,7 @@ func Run(opts Options) error {
 // grpcHTTPMux serves native gRPC (HTTP/2 + application/grpc), grpc-web (a browser's, also
 // over HTTP/1.1 behind a proxy) and the HTML UI on one listener.
 func grpcHTTPMux(grpcSrv *grpc.Server, ui http.Handler) http.Handler {
-	web := grpcweb.WrapServer(grpcSrv, grpcweb.WithOriginFunc(func(string) bool { return true }))
+	web := grpcweb.WrapServer(grpcSrv, grpcweb.WithOriginFunc(func(string) bool { return true } /* see ownPagesOnly */))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if web.IsGrpcWebRequest(r) || web.IsAcceptableGrpcCorsRequest(r) {
 			web.ServeHTTP(w, r)
@@ -1536,19 +1539,4 @@ func httpError(w http.ResponseWriter, code int, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-}
-
-func withCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,OPTIONS")
-		// Chrome / Cursor Simple Browser private-network access preflight
-		w.Header().Set("Access-Control-Allow-Private-Network", "true")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(204)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
