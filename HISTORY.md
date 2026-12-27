@@ -24,6 +24,9 @@ Added
 
 Fixed
 ~~~~~
+- `keep-top-protocols` with `keep-top-transports` or `keep-top-security`: a chosen protocol that has no
+  transport or security of its own (Shadowsocks, Hysteria2, WireGuard, ...) is kept, not dropped
+  (hiddify-app #3087).
 - The system resolver, the last one of the direct DNS group, stays the last one after it answered, and its
   answers are kept for 5 minutes, not for the whole run.
 - `default-outbound` `block` no longer refuses the app's own downloads: what comes in by `app-proxy-port`

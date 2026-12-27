@@ -240,8 +240,10 @@ func keepTopFirstFoundCount(count int) int {
 
 // KindProxies are the profile's proxies (UserProxyTags) of the kinds hopt keeps: of one of
 // KeepTopProtocols when it is set, of one of KeepTopTransports when it is set, and of one of
-// KeepTopSecurity when it is set; a proxy with no transport or security of its own to choose
-// (ProxyTransport, ProxySecurity "") is of none of them. It is nil when none is
+// KeepTopSecurity when it is set. A proxy with no transport or security of its own to choose
+// (ProxyTransport, ProxySecurity ""), as Shadowsocks or Hysteria2, is of none of them: it is kept
+// when its protocol is in KeepTopProtocols, which names it, and dropped when only transports or
+// security are chosen (hiddify-app #3087). It is nil when none is
 // set, and when no proxy is of those kinds: a subscription that changed its protocols then runs
 // them all, not none. The lists are matched without case.
 func KindProxies(input *option.Options, hopt *HiddifyOptions) map[string]bool {
@@ -255,13 +257,14 @@ func KindProxies(input *option.Options, hopt *HiddifyOptions) map[string]bool {
 		if !isUserProxy(tag, typ) {
 			return
 		}
-		if len(protocols) > 0 && !protocols[strings.ToLower(typ)] {
+		named := protocols[strings.ToLower(typ)]
+		if len(protocols) > 0 && !named {
 			return
 		}
-		if len(transports) > 0 && !transports[ProxyTransport(options)] {
-			return
+		fits := func(kinds map[string]bool, kind string) bool {
+			return len(kinds) == 0 || kinds[kind] || (kind == "" && named)
 		}
-		if len(security) > 0 && !security[ProxySecurity(options)] {
+		if !fits(transports, ProxyTransport(options)) || !fits(security, ProxySecurity(options)) {
 			return
 		}
 		keep[tag] = true

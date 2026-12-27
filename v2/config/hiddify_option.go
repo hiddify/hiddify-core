@@ -64,11 +64,14 @@ type HiddifyOptions struct {
 	// KeepTopProtocols, when set, runs only the profile's proxies of these protocols (sing-box
 	// types: vless, hysteria2, ...), and KeepTopTransports only those of these transports (tcp, ws,
 	// grpc, xhttp, ..., see ProxyTransport); the others are dropped from the config, whatever keep
-	// top does with the rest. None of them left, they all run (see KindProxies).
+	// top does with the rest. A protocol with no transport of its own (shadowsocks, hysteria2, ...)
+	// stays when KeepTopProtocols names it, whatever the transports. None of them left, they all run
+	// (see KindProxies).
 	KeepTopProtocols  []string `json:"keep-top-protocols,omitempty"`
 	KeepTopTransports []string `json:"keep-top-transports,omitempty"`
 	// KeepTopSecurity, when set, runs only the profile's proxies of this security: "reality" or
-	// "tls" (ProxySecurity); a proxy with no security of its own to choose is of none. Like the
+	// "tls" (ProxySecurity); a proxy with no security of its own to choose is of none, and
+	// stays only when KeepTopProtocols names its protocol. Like the
 	// protocols and transports, the others are dropped, and none left, they all run.
 	KeepTopSecurity []string `json:"keep-top-security,omitempty"`
 	// KeepTopMaxPing, above 0, is the user's ping limit in milliseconds: keep top keeps only the
