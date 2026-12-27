@@ -79,8 +79,11 @@ func (h *HiddifyInstance) watchConnectivity(ctx context.Context) {
 func (h *HiddifyInstance) followConnectivity(ctx context.Context, changes <-chan monitoring.GroupEvent) {
 	ticker := time.NewTicker(connectivityRecheck)
 	defer ticker.Stop()
+	var told ConnectionInfo
 	for {
-		h.updateConnectivity(ctx)
+		if state, ok := h.updateConnectivity(ctx); ok {
+			h.tellConnection(state, &told)
+		}
 		select {
 		case <-ctx.Done():
 			return

@@ -25,6 +25,8 @@ Added
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 - The service check asks Amazon Web Services too: whether aws.amazon.com and the console's sign-in page open
   through the proxy; only one of them is partly (#282).
+- `SetConnectionListener` in the native API: the packet tunnel hears the running connection's state, ping and
+  proxy as they change, so the iOS widget follows them with the app closed (hiddify-app #3110).
 
 Fixed
 ~~~~~

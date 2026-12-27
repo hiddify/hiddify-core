@@ -82,6 +82,55 @@ func ClearCoreStoppedListener() {
 	hcore.SetCoreStoppedHandler(nil)
 }
 
+// ConnectionInfo is the running connection, for what shows it without the app (the iOS widget).
+type ConnectionInfo struct {
+	// State is "waiting" (no ping works yet), "on" or "error" (no proxy answers).
+	State string
+	// Ping is in ms: 0 not known yet, 65000 or more a timeout.
+	Ping    int32
+	Proxy   string
+	Group   string
+	Kind    string
+	Country string
+	// Insecure: what goes to the server can be read or changed on the way.
+	Insecure bool
+	// Hop is the chain hop's state: "on", "connecting", "waiting" or "failed"; "" with no chain.
+	Hop string
+}
+
+// ConnectionListener hears each change of the running connection. It must not call the core: a
+// stop waits for it.
+type ConnectionListener interface {
+	OnConnectionChanged(info ConnectionInfo)
+}
+
+// SetConnectionListener sets the listener; ClearConnectionListener removes it.
+func SetConnectionListener(listener ConnectionListener) {
+	hcore.SetConnectionHandler(func(info hcore.ConnectionInfo) {
+		state := "waiting"
+		switch info.State {
+		case hcore.CoreStates_STARTED:
+			state = "on"
+		case hcore.CoreStates_NO_AVAILABLE_PROXIES:
+			state = "error"
+		}
+		listener.OnConnectionChanged(ConnectionInfo{
+			State:    state,
+			Ping:     info.Delay,
+			Proxy:    info.Proxy,
+			Group:    info.Group,
+			Kind:     info.Type,
+			Country:  info.Country,
+			Insecure: info.Insecure,
+			Hop:      info.Hop,
+		})
+	})
+}
+
+func ClearConnectionListener() {
+	hcore.SetConnectionHandler(nil)
+}
+
 // CancelStart makes a start that is queued or running give up.
 func CancelStart() {
 	hcore.CancelStart()
