@@ -192,6 +192,11 @@ func fullCoreOptions(in *AdminBgStartRequest) (*adminbg.Options, error) {
 
 func (s *hiddifyAdminBG) startFullCore(cancel context.Context, in *AdminBgStartRequest) error {
 	s.closeRunning()
+	// an app that quit just after it asked: nothing would stop this engine but watchOwner, which keeps the
+	// kill switch's firewall, and the computer would be offline with no app
+	if owner := in.GetOwnerPid(); owner > 0 && !hprocess.Alive(owner) {
+		return fmt.Errorf("the app that asked for the VPN is gone")
+	}
 	options, err := fullCoreOptions(in)
 	if err != nil {
 		return err
