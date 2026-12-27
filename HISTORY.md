@@ -33,6 +33,8 @@ Fixed
 - A Clash proxy of any type connects through its `dialer-proxy`: only WireGuard did, and the others connected straight
   to their server, which saw the user's address. A group there stands for its first proxy that can be used. A relay
   group goes through its proxies in their order, not turned around.
+- A server of an Xray JSON connects through its `dialerProxy` or `proxySettings` proxy, which was dropped: it connected
+  straight, and saw the user's address. One whose hop is not there is left out, and told.
 - A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
   is left out, with what connects through it, and the app tells how many and why. The servers of an Xray JSON
   that can not be read, which were dropped silently, are told too (#287).
