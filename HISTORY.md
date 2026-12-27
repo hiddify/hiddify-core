@@ -28,6 +28,8 @@ Added
 
 Fixed
 ~~~~~
+- Psiphon as the Unblocker searches for a new way when its tunnel is lost and does not come back within 30 seconds. It
+  stayed dead until the Unblocker, or the connection, was turned off and on.
 - One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
   subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
 - A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
