@@ -170,7 +170,7 @@ type routes struct {
 // far as PreStart: the cache file is open, and the rules and rule sets are read. What would test
 // proxies, download or listen comes after that.
 func openRoutes(ctx context.Context, content []byte) (*routes, error) {
-	boxCtx, cancel := context.WithCancel(service.ExtendContext(libbox.FromContext(static.BaseContext, static.globalPlatformInterface)))
+	boxCtx, cancel := context.WithCancel(config.WithoutPrograms(service.ExtendContext(libbox.FromContext(static.BaseContext, static.globalPlatformInterface))))
 	stop := context.AfterFunc(ctx, cancel)
 	opened := &routes{ctx: boxCtx, cancel: func() { stop(); cancel() }}
 	options, err := json.UnmarshalExtendedContext[option.Options](boxCtx, content)

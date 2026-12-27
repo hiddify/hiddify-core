@@ -48,11 +48,12 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 	// configs that name one connection differently are deliberate aliases, and both stay.
 	type candidate struct {
 		link    string
+		chain   string // its hops, see xray_hops.go
 		title   string
 		generic bool
 	}
 	var candidates []candidate
-	named := map[string]bool{} // connections (links without their fragment) that a single-server config names
+	named := map[string]bool{} // connections (links without their fragment, with their chain) that a single-server config names
 	isXray := false
 	left := map[string]bool{} // the servers left out: an aggregate config repeats those of the others
 	skip := func(outbound map[string]any, reason string) {
@@ -67,8 +68,12 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 	for _, config := range configs {
 		outbounds, _ := config["outbounds"].([]any)
 		var proxies []map[string]any
+		byTag := map[string]map[string]any{}
 		for _, item := range outbounds {
 			outbound, _ := item.(map[string]any)
+			if tag, _ := outbound["tag"].(string); tag != "" && byTag[tag] == nil {
+				byTag[tag] = outbound
+			}
 			protocol, _ := outbound["protocol"].(string)
 			if protocol == "" || outbound["type"] != nil {
 				continue
@@ -94,21 +99,45 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 				candidates = append(candidates, item)
 			}
 		}
+		// a config with one proxy and the hops of it is of one server
+		hopTags := map[any]bool{}
 		for _, outbound := range proxies {
+			hops, _ := xrayHops(byTag, outbound)
+			for _, hop := range hops {
+				hopTags[hop["tag"]] = true
+			}
+		}
+		servers := 0
+		for _, outbound := range proxies {
+			if !hopTags[outbound["tag"]] {
+				servers++
+			}
+		}
+		for _, outbound := range proxies {
+			protocol, _ := outbound["protocol"].(string)
+			hops, reason := xrayHops(byTag, outbound)
+			if reason != "" {
+				skip(outbound, protocol+": "+reason)
+				continue
+			}
+			chain, ok := xrayChain(hops)
+			if !ok {
+				skip(outbound, protocol+": "+xrayHopLeft)
+				continue
+			}
 			link := xrayOutboundShareLink(outbound)
 			if link == "" {
-				protocol, _ := outbound["protocol"].(string)
 				skip(outbound, protocol+": its settings could not be read") // libxray does not tell why
 				continue
 			}
 			tag, _ := outbound["tag"].(string)
-			item := candidate{link: link, generic: genericXrayTag.MatchString(tag)}
-			if len(proxies) == 1 && !xrayAggregateConfig(config) {
+			item := candidate{link: link, chain: chain, generic: genericXrayTag.MatchString(tag)}
+			if servers == 1 && !hopTags[outbound["tag"]] && !xrayAggregateConfig(config) {
 				remarks, _ := config["remarks"].(string)
 				item.title = strings.TrimSpace(remarks)
 				if item.title != "" {
 					connection, _, _ := strings.Cut(link, "#")
-					named[connection] = true
+					named[connection+chain] = true
 				}
 			}
 			candidates = append(candidates, item)
@@ -119,14 +148,15 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 	for _, item := range candidates {
 		link := item.link
 		connection, _, _ := strings.Cut(link, "#")
-		if item.title == "" && item.generic && named[connection] {
+		if item.title == "" && item.generic && named[connection+item.chain] {
 			continue
 		}
 		if item.title != "" {
 			link = connection + "#" + (&url.URL{Fragment: item.title}).EscapedFragment()
 		}
-		if strings.HasPrefix(link, "vmess://") {
-			link = vmessURIToV2rayN(link)
+		link = xrayLinkForRay2sing(link)
+		if link != "" {
+			link += item.chain
 		}
 		if link != "" && !seen[link] {
 			seen[link] = true

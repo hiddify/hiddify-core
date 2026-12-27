@@ -47,7 +47,7 @@ Works in Cursor Simple Browser.`,
 
 func init() {
 	commandGRPCWeb.Flags().StringVar(&grpcwebWorkdir, "workdir", "", "core working dir (default: temp)")
-	commandGRPCWeb.Flags().StringVar(&grpcwebListen, "listen", "0.0.0.0:18088", "single bind for Core gRPC + HTTP UI (h2c)")
+	commandGRPCWeb.Flags().StringVar(&grpcwebListen, "listen", grpcweb.DefaultListen, "single bind for Core gRPC + HTTP UI (h2c); it has no password: open it to a network you trust only")
 	commandGRPCWeb.Flags().StringVar(&grpcwebGRPCAddr, "grpc", "", "with --connect: remote Core gRPC address")
 	commandGRPCWeb.Flags().BoolVar(&grpcwebConnectOnly, "connect", false, "do not start a core; only attach to --grpc (HTTP still on --listen)")
 	commandGRPCWeb.Flags().StringVar(&grpcwebConfigPath, "config", "", "optional default config path shown in the UI")

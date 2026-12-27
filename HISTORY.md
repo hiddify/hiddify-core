@@ -32,6 +32,13 @@ Fixed
   stayed dead until the Unblocker, or the connection, was turned off and on.
 - One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
   subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
+- The reason a link is left out shows no value of the link but the kind that is not known.
+- OpenConnect: a server the user trusts that changed its key says the new fingerprint, so the user can be asked again.
+- A Clash proxy of any type connects through its `dialer-proxy`: only WireGuard did, and the others connected straight
+  to their server, which saw the user's address. A group there stands for its first proxy that can be used. A relay
+  group goes through its proxies in their order, not turned around.
+- A server of an Xray JSON connects through its `dialerProxy` or `proxySettings` proxy, which was dropped: it connected
+  straight, and saw the user's address. One whose hop is not there is left out, and told.
 - A Clash proxy that can not be read (an unknown type, a wrong value) no longer refuses the whole profile: it
   is left out, with what connects through it, and the app tells how many and why. The servers of an Xray JSON
   that can not be read, which were dropped silently, are told too (#287).
@@ -50,6 +57,15 @@ Fixed
 - The TLS fragment and the mixed-case SNI also apply to VLESS, VMess, Trojan, AnyTLS and HTTP proxies with
   TLS right on TCP; they were left out of every proxy without a transport (hiddify-core #288).
 
+Security
+~~~~~~~~
+- A profile or a config can not run a program on the device any more. It could name one, with its arguments, as the
+  Tor program or as an OpenConnect wrapper, and the core started it: as root in the desktop's VPN service.
+  Such a proxy, every Tor one (it runs the `tor` program of the system), is shown with the reason and carries
+  nothing; the SSH server of a Tailscale endpoint is turned off.
+- `HiddifyCli grpcweb` (a tool for developers) listens on this machine alone by default, and refuses other websites
+  open in the browser: it has no password, and gave its core and files to the whole network.
+
 Changed
 ~~~~~~~
 - BBR is used for everything that is sent, on systems that have it and in every QUIC protocol, unless a config says otherwise.
@@ -66,6 +82,7 @@ Fixed
 - The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
 - AnyTLS without an ALPN in its profile connects to servers that insist on `h2`, `http/1.1` or `h3`; an ALPN that is set is
   used as it is, now from `anytls://` links too, and `h3` no longer costs the browser fingerprint (hiddify-core #285).
+- The kill switch's firewall stays when the app or the command line stops the service's engine to start it again.
 - A reload (SIGHUP) that came while `srun` still started ended it. The start is given up for the new config now.
 - WARP over WireGuard and AmneziaWG works on lines that cut each connection to it off after some 100 KB: the session moves
   between many of WARP's addresses.
