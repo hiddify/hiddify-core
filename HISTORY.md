@@ -24,6 +24,8 @@ Added
 
 Fixed
 ~~~~~
+- One link whose settings cannot be stored, such as `hysteria2://` with an unknown `obfs`, no longer makes the whole
+  subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
 - `keep-top-protocols` with `keep-top-transports` or `keep-top-security`: a chosen protocol that has no
   transport or security of its own (Shadowsocks, Hysteria2, WireGuard, ...) is kept, not dropped
   (hiddify-app #3087).
