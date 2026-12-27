@@ -74,7 +74,7 @@ func startTunnelRequest(opt *AdminBgStartRequest, installService bool) (bool, er
 	}
 	defer conn.Close()
 	c := NewHiddifyAdminBGClient(conn)
-	_, _ = c.Stop(ctx, &hcommon.Empty{})
+	_, _ = c.Stop(ctx, &AdminBgStopRequest{})
 	res, err := c.Start(ctx, opt)
 	if err != nil {
 		log.Printf("could not greet: %+v %+v", res, err)
@@ -99,10 +99,10 @@ func stopTunnelRequest() error {
 	}
 	defer conn.Close()
 	c := NewHiddifyAdminBGClient(conn)
-	res, err := c.Stop(ctx, &hcommon.Empty{})
+	res, err := c.Stop(ctx, &AdminBgStopRequest{})
 	if err != nil {
 		log.Printf("did not Stopped: %v %v", res, err)
-		_, _ = c.Stop(ctx, &hcommon.Empty{})
+		_, _ = c.Stop(ctx, &AdminBgStopRequest{})
 		return err
 	}
 	return nil

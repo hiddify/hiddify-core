@@ -146,6 +146,7 @@
     - [AdminBgResponse](#adminbgservice-AdminBgResponse)
     - [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest)
     - [AdminBgStartRequest.ResourcesEntry](#adminbgservice-AdminBgStartRequest-ResourcesEntry)
+    - [AdminBgStopRequest](#adminbgservice-AdminBgStopRequest)
   
 - [v2/hcore/adminbgservice/admin_bg_service.proto](#v2_hcore_adminbgservice_admin_bg_service-proto)
     - [HiddifyAdminBG](#adminbgservice-HiddifyAdminBG)
@@ -2562,6 +2563,21 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 
 
 
+
+<a name="adminbgservice-AdminBgStopRequest"></a>
+
+### AdminBgStopRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| keep_kill_switch | [bool](#bool) |  | The app stops the engine by itself (a start that failed, a service that hung), not the user: the kill switch&#39;s firewall stays. Unset is the user&#39;s stop, which removes it. |
+
+
+
+
+
  
 
  
@@ -2595,7 +2611,7 @@ Elevated background core control API (Windows/Linux OS service, macOS root daemo
 | Start | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
 | Reload | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Applies a changed configuration to the running engine without restarting it. |
 | Restart | [AdminBgStartRequest](#adminbgservice-AdminBgStartRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Stops the running engine and starts it with the request: a change a reload cannot apply. |
-| Stop | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
+| Stop | [AdminBgStopRequest](#adminbgservice-AdminBgStopRequest) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
 | Status | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
 | Exit | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) |  |
 | ReleaseKillSwitch | [.hcommon.Empty](#hcommon-Empty) | [AdminBgResponse](#adminbgservice-AdminBgResponse) | Removes the kill switch&#39;s firewall rule now, whether or not an engine runs: the user turned the kill switch or its firewall off while disconnected. |
