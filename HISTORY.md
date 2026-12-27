@@ -40,6 +40,13 @@ Fixed
   subscription fail: it is left out, and `Parse` tells the number and reason of every link left out (#284).
 - The reason a link is left out shows no value of the link but the kind that is not known.
 - OpenConnect: a server the user trusts that changed its key says the new fingerprint, so the user can be asked again.
+- An update of a profile no longer takes two proxies with one server for each other when they connect through different
+  ones: the chosen one went through the wrong country.
+- A link with very many parameters, or a Clash config with a thousand proxies through one group, no longer holds up the
+  reading for minutes.
+- Clash: a `dialer-proxy` may name a relay group, or one with `include-all` and a filter; names such as `lowest`, `balance` or
+  `direct` no longer break the profile.
+- The route test no longer says that UDP to a port other than 443 is stopped by Block QUIC.
 - A Clash proxy of any type connects through its `dialer-proxy`: only WireGuard did, and the others connected straight
   to their server, which saw the user's address. A group there stands for its first proxy that can be used. A relay
   group goes through its proxies in their order, not turned around.
@@ -69,6 +76,8 @@ Security
   Tor program or as an OpenConnect wrapper, and the core started it: as root in the desktop's VPN service.
   Such a proxy, every Tor one (it runs the `tor` program of the system), is shown with the reason and carries
   nothing; the SSH server of a Tailscale endpoint is turned off.
+- A profile chooses no folder of the device: the files its Tailscale network sends, Tailscale's state and Psiphon's data
+  stay in the core's own folder. They could go to any, as root in the desktop's VPN service.
 - `HiddifyCli grpcweb` (a tool for developers) listens on this machine alone by default, and refuses other websites
   open in the browser: it has no password, and gave its core and files to the whole network.
 
