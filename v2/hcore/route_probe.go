@@ -130,7 +130,8 @@ func probeProtocol(target routeTarget) string {
 	case target.port == 53:
 		return C.ProtocolDNS
 	case target.network == N.NetworkUDP:
-		if target.domain != "" || target.port == 443 {
+		// to another port it is a game or a call far more often, which no rule for QUIC stops
+		if target.port == 443 {
 			return C.ProtocolQUIC
 		}
 	case target.port == 80:

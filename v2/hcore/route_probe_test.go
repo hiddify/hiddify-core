@@ -23,6 +23,7 @@ func TestParseRouteTarget(t *testing.T) {
 		"domain and address": {req: &RouteTestRequest{Target: "example.com", Address: "203.0.113.7", Port: 80}, domain: "example.com", address: "203.0.113.7", port: 80, protocol: C.ProtocolHTTP},
 		"address alone":      {req: &RouteTestRequest{Address: "[2001:db8::1]", Port: 8443}, address: "2001:db8::1", port: 8443},
 		"address as target":  {req: &RouteTestRequest{Target: "203.0.113.7:8080"}, address: "203.0.113.7", port: 8080},
+		"udp of a game":      {req: &RouteTestRequest{Target: "example.com", Port: 27015, Network: "udp"}, domain: "example.com", port: 27015},
 		"udp":                {req: &RouteTestRequest{Target: "example.com", Network: "udp"}, domain: "example.com", port: 443, protocol: C.ProtocolQUIC},
 		"udp address":        {req: &RouteTestRequest{Address: "203.0.113.7", Port: 5000, Network: "udp"}, address: "203.0.113.7", port: 5000},
 		"dns":                {req: &RouteTestRequest{Address: "203.0.113.7", Port: 53, Network: "udp"}, address: "203.0.113.7", port: 53, protocol: C.ProtocolDNS},
