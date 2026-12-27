@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// coreFiles serves the files of the core's workdir to the app in the browser (--web-root): the
+// coreFiles serves the files of the core's workdir to the app in the browser (--web-root, or `flutter run`): the
 // browser has no files, and the app's are the core's, the same ones the paths it gives the core
 // name. Every path is taken inside root, whatever it says ("/etc/x" is root/etc/x).
 //

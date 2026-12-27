@@ -3,6 +3,7 @@ package hcore
 import (
 	"context"
 	"errors"
+	"net"
 	"path/filepath"
 	"time"
 
@@ -82,12 +83,35 @@ func runFilternetReport(
 	if rep == nil {
 		return errors.New("filternet returned no report")
 	}
+	dropUnknownGateway(rep)
 	html, err := filternet.RenderHTMLBytes(rep)
 	if err != nil {
 		return err
 	}
 	Log(LogLevel_INFO, LogType_CORE, "filternet report done: ", rep.Summary.RootCauseVerdict, ", health ", rep.Summary.HealthScore, ", region config ", rep.RegionConfigSource)
 	return send(&FilternetReportEvent{Stage: "done", Percent: 100, Done: true, Html: html})
+}
+
+// dropUnknownGateway takes the local gateway's result out of rep when FilterNet did not find the
+// gateway. It reads it from /proc/net/route, so on Windows, macOS, iOS and Android it finds none and
+// measures 127.0.0.1:80, this device, instead: connections refused there count as loss, and the report
+// blamed the user's Wi-Fi. A gateway is never a loopback address, so that target always means
+// "not found". The verdict is made again without it.
+func dropUnknownGateway(rep *filternet.Report) {
+	host, _, err := net.SplitHostPort(rep.Speedtest.LocalGateway.Target)
+	if err != nil {
+		return
+	}
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		return
+	}
+	// OK, as the report shows a tier that is not as a fault of the user's network
+	rep.Speedtest.LocalGateway = filternet.LatencyTier{
+		Label:  rep.Speedtest.LocalGateway.Label,
+		Target: "not measured (gateway unknown)",
+		OK:     true,
+	}
+	rep.Summary = filternet.BuildDiagnosisSummary(rep)
 }
 
 // filternetRegion is the region config to use: the code the app sent, cleaned by FilterNet

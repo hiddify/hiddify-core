@@ -39,6 +39,7 @@ Changed
 
 Fixed
 ~~~~~
+- The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
 - WARP over WireGuard and AmneziaWG works on lines that cut each connection to it off after some 100 KB: the session moves
   between many of WARP's addresses.
 - gRPC and KCP need half of the memory in fast transfers, KCP with xdns a third, and VLESS encryption over XHTTP 40 % less in uploads.

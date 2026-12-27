@@ -140,17 +140,14 @@ func Run(opts Options) error {
 				return err
 			}
 		}
+		// the app in the browser names its files relative to its folders ("."): they are the
+		// core's, so the paths it hands the core (parse, start) are the ones it wrote
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
 		workdir = dir
-		if opts.WebRoot != "" {
-			// the app in the browser names its files relative to its folders ("."): they are the
-			// core's, so the paths it hands the core (parse, start) are the ones it wrote
-			if abs, err := filepath.Abs(dir); err == nil {
-				dir = abs
-			}
-			workdir = dir
-			if err := os.Chdir(dir); err != nil {
-				return err
-			}
+		if err := os.Chdir(dir); err != nil {
+			return err
 		}
 		if err := setupLocalCore(dir, opts.MixedPort, clashAPIPort); err != nil {
 			return fmt.Errorf("setup local core: %w", err)
@@ -188,6 +185,10 @@ func Run(opts Options) error {
 		}
 		harness = "/_core/"
 		mux.Handle("/", webApp(opts.WebRoot))
+	}
+	if workdir != "" {
+		// also without --web-root: `flutter run` serves the app itself then, and sends its file calls
+		// here through a proxy
 		mux.Handle("/_core/fs", coreFiles(workdir))
 	}
 	mux.HandleFunc(harness, func(w http.ResponseWriter, r *http.Request) {
