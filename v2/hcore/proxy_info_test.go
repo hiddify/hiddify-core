@@ -279,3 +279,78 @@ func waitForMonitorQuiet(t *testing.T, tags ...string) {
 		return time.Since(quietSince) > 1500*time.Millisecond
 	}, 20*time.Second, 50*time.Millisecond, "the monitor did not go quiet")
 }
+
+// selectedGroup is a group that sends everything through one member.
+type selectedGroup struct {
+	fakeGroup
+	selected adapter.Outbound
+}
+
+func (g *selectedGroup) Selected(string) adapter.Outbound { return g.selected }
+
+// plainOutbound is a proxy that goes through others.
+type plainOutbound struct {
+	adapter.Outbound
+	tag     string
+	through []string
+}
+
+func (o *plainOutbound) Tag() string            { return o.tag }
+func (o *plainOutbound) Dependencies() []string { return o.through }
+
+// A VPN that a proxy goes through is in no group: the app hears of its one-time code from here.
+func TestDetoursOfTheProxiesInUse(t *testing.T) {
+	outbounds := map[string]adapter.Outbound{}
+	add := func(tag string, through ...string) adapter.Outbound {
+		outbounds[tag] = &plainOutbound{tag: tag, through: through}
+		return outbounds[tag]
+	}
+	first := add("first", "vpn")
+	add("second", "unused")
+	add("vpn", "helpers")
+	add("unused")
+	helper := add("helper", "far")
+	add("other helper")
+	add("far", "vpn") // no loop, whatever a config says
+	outbounds["select"] = &selectedGroup{fakeGroup{"select", []string{"first", "second"}}, first}
+	outbounds["helpers"] = &selectedGroup{fakeGroup{"helpers", []string{"helper", "other helper"}}, helper}
+	find := func(tag string) (adapter.Outbound, bool) {
+		out, loaded := outbounds[tag]
+		return out, loaded
+	}
+	require.Equal(t, []string{"vpn", "helper", "far"}, detoursOf(find, []string{"select", "first", "gone"}))
+	require.Equal(t, []string{"far"}, detoursOf(find, []string{"first", "vpn", "helper"}), "the listed ones are there already")
+	require.Empty(t, detoursOf(find, nil))
+}
+
+// The main list, for the home screen, has the proxy the used one goes through; the full one does not
+// need it.
+func TestMainListHasTheDetours(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "data"), 0o755))
+	require.NoError(t, Setup(&SetupRequest{BasePath: dir, WorkingDir: dir, TempDir: dir, Mode: SetupMode_OLD}, nil))
+	_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: hotReloadSettings(t, freeTCPPort(t), "warn")}, false)
+	require.NoError(t, err)
+	t.Cleanup(func() { Stop() })
+	// other servers than the tests before: a server keeps the tag it had
+	through := strings.Replace(socks("proxy-a", 1991), "{", `{"detour":"helper",`, 1)
+	_, err = StartService(static.BaseContext, &StartRequest{ConfigContent: profile(through, socks("helper", 1992))})
+	require.NoError(t, err)
+
+	_, err = static.SelectOutbound(&SelectOutboundRequest{GroupTag: config.OutboundSelectTag, OutboundTag: runningOutbound(t, "proxy-a").Tag()})
+	require.NoError(t, err)
+	helper := runningOutbound(t, "helper").Tag()
+	shown := map[string]bool{}
+	info := static.GetAllProxiesInfo(nil, true)
+	for _, group := range info.Items {
+		for _, item := range group.Items {
+			shown[item.Tag] = true
+		}
+	}
+	for _, item := range info.Detours {
+		require.False(t, shown[item.Tag], "each once")
+		shown[item.Tag] = true
+	}
+	require.True(t, shown[helper])
+	require.Empty(t, static.GetAllProxiesInfo(nil, false).Detours)
+}
