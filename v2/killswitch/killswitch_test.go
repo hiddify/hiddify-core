@@ -23,17 +23,21 @@ var testOptions = Options{
 
 func TestPfRules(t *testing.T) {
 	rules := pfRules(testOptions)
-	// stateful passes would drop the answers to connections of the local network to this device
+	// only what others may open to this machine passes without state: a connection of root that was open before
+	// the rule must not, and the server's answers need the state to come in past rules of the user's own
 	want := []string{
-		"pass out quick on lo0 all no state # loopback",
-		"pass out quick inet from 172.19.0.0/28 to any no state # tunnel",
-		"pass out quick inet6 from fdfe:dcba:9876::/126 to any no state # tunnel",
-		"pass out quick proto { tcp udp } all user root no state # core",
-		"pass out quick inet proto udp from any port 68 to any port 67 no state # dhcp",
-		"pass out quick inet6 proto udp from any port 546 to any port 547 no state # dhcpv6",
-		"pass out quick inet6 proto icmp6 from any to any icmp6-type { 133 134 135 136 137 } no state # neighbour discovery",
-		"pass out quick inet from any to { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255/32 } no state # local network",
-		"pass out quick inet6 from any to { fe80::/10, fc00::/7, ff00::/8 } no state # local network",
+		"pass out quick on lo0 all # loopback",
+		"pass out quick on lo0 all no state # loopback, connections opened from there or before",
+		"pass out quick inet from 172.19.0.0/28 to any # tunnel",
+		"pass out quick inet6 from fdfe:dcba:9876::/126 to any # tunnel",
+		"pass out quick proto { tcp udp } all user root # core",
+		"pass out quick inet proto udp from any port 68 to any port 67 # dhcp",
+		"pass out quick inet6 proto udp from any port 546 to any port 547 # dhcpv6",
+		"pass out quick inet6 proto icmp6 from any to any icmp6-type { 133 134 135 136 137 } # neighbour discovery",
+		"pass out quick inet from any to { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255/32 } # local network",
+		"pass out quick inet from any to { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255/32 } no state # local network, connections opened from there or before",
+		"pass out quick inet6 from any to { fe80::/10, fc00::/7, ff00::/8 } # local network",
+		"pass out quick inet6 from any to { fe80::/10, fc00::/7, ff00::/8 } no state # local network, connections opened from there or before",
 	}
 	lines := strings.Split(strings.TrimSpace(rules), "\n")
 	if lines[0][0] != '#' || lines[len(lines)-1] != "block drop out quick all" {
