@@ -67,8 +67,6 @@
     - [CrashReport](#hcore-CrashReport)
     - [CrashReportList](#hcore-CrashReportList)
     - [DeepSearchRequest](#hcore-DeepSearchRequest)
-    - [DeviceKeyRequest](#hcore-DeviceKeyRequest)
-    - [DeviceKeyResponse](#hcore-DeviceKeyResponse)
     - [DownloadFileProgress](#hcore-DownloadFileProgress)
     - [DownloadFileRequest](#hcore-DownloadFileRequest)
     - [EncodifyDecodeRequest](#hcore-EncodifyDecodeRequest)
@@ -929,9 +927,9 @@ user name and password: those are corrected in the profile instead.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | content | [bytes](#bytes) |  |  |
-| mode | [string](#string) |  | fields (sensitive values of a sing-box JSON config), full, or open (an envelope) |
+| mode | [string](#string) |  | fields (sensitive values of a sing-box JSON config) or full |
 | password | [string](#string) |  | optional decryption password |
-| public_key | [string](#string) |  | empty = this app&#39;s public key. A device key (hdk_..., DeviceKey) only with mode open: that device alone opens it |
+| public_key | [string](#string) |  | empty = this app&#39;s public key |
 
 
 
@@ -1127,37 +1125,6 @@ Every connection the core carries now, sent again at each interval.
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | tag | [string](#string) |  | the proxy whose deep_search_available is set |
-
-
-
-
-
-
-<a name="hcore-DeviceKeyRequest"></a>
-
-### DeviceKeyRequest
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| renew | [bool](#bool) |  | make a new key pair: what was encrypted for the old one can not be opened any more |
-
-
-
-
-
-
-<a name="hcore-DeviceKeyResponse"></a>
-
-### DeviceKeyResponse
-
-
-
-| Field | Type | Label | Description |
-| ----- | ---- | ----- | ----------- |
-| public_key | [string](#string) |  | hdk_..., safe to send to anyone |
-| error | [string](#string) |  |  |
 
 
 
@@ -2348,7 +2315,6 @@ monitoring moves it between WAITING, STARTED and NO_AVAILABLE_PROXIES.
 | ENCODIFY_NOT_ENCODED | 0 |  |
 | ENCODIFY_DECODED | 1 |  |
 | ENCODIFY_NEED_PASSWORD | 2 |  |
-| ENCODIFY_OTHER_DEVICE | 3 | it is encrypted for another device&#39;s key |
 
 
 
@@ -2631,7 +2597,6 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | EncodifyDecode | [EncodifyDecodeRequest](#hcore-EncodifyDecodeRequest) | [EncodifyDecodeResponse](#hcore-EncodifyDecodeResponse) |  |
 | ConfigEncrypt | [ConfigEncryptRequest](#hcore-ConfigEncryptRequest) | [ConfigEncryptResponse](#hcore-ConfigEncryptResponse) | Config encryption with the app key: encrypt, and inspect (protection, password, public key) without revealing the content. |
 | ConfigInspect | [ConfigInspectRequest](#hcore-ConfigInspectRequest) | [ConfigInspectResponse](#hcore-ConfigInspectResponse) |  |
-| DeviceKey | [DeviceKeyRequest](#hcore-DeviceKeyRequest) | [DeviceKeyResponse](#hcore-DeviceKeyResponse) | The public key of this device, made on first use: what is encrypted for it (ConfigEncrypt, mode open) opens on this device alone. The private key never leaves the core. |
 | ClearUsedMarks | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the earlier ones. |
 | NetworkCheck | [.hcommon.Empty](#hcommon-Empty) | [NetworkCheckReport](#hcore-NetworkCheckReport) stream | Checks what the network lets through, from the device and without any proxy: plain HTTP (a login page answers instead), the system&#39;s DNS, DNS to public resolvers over UDP, TLS, QUIC and IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes may go through it. The report comes again as each check answers, the last one with done. |
 | FilternetReport | [FilternetReportRequest](#hcore-FilternetReportRequest) | [FilternetReportEvent](#hcore-FilternetReportEvent) stream | Runs FilterNet (github.com/v7lthronyx1/filternet, by Aiden Azad) and returns its report: DNS, QUIC and DoQ, TLS (SNI) and HTTP filtering, Fastly and cloud provider blocks, and a speed test of domestic against international servers, with a verdict that tells a bad modem or antenna from the operator&#39;s filtering. The device&#39;s IP is hidden in the report. Up to a few minutes, a few dozen connections plus the speed test downloads; runs only when asked. Like NetworkCheck it uses no proxy and is meant for when the VPN is off. The progress comes as it runs, the last one with done and the HTML report. |

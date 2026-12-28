@@ -58,7 +58,6 @@ const (
 	Core_EncodifyDecode_FullMethodName          = "/hcore.Core/EncodifyDecode"
 	Core_ConfigEncrypt_FullMethodName           = "/hcore.Core/ConfigEncrypt"
 	Core_ConfigInspect_FullMethodName           = "/hcore.Core/ConfigInspect"
-	Core_DeviceKey_FullMethodName               = "/hcore.Core/DeviceKey"
 	Core_ClearUsedMarks_FullMethodName          = "/hcore.Core/ClearUsedMarks"
 	Core_NetworkCheck_FullMethodName            = "/hcore.Core/NetworkCheck"
 	Core_FilternetReport_FullMethodName         = "/hcore.Core/FilternetReport"
@@ -155,9 +154,6 @@ type CoreClient interface {
 	// without revealing the content.
 	ConfigEncrypt(ctx context.Context, in *ConfigEncryptRequest, opts ...grpc.CallOption) (*ConfigEncryptResponse, error)
 	ConfigInspect(ctx context.Context, in *ConfigInspectRequest, opts ...grpc.CallOption) (*ConfigInspectResponse, error)
-	// The public key of this device, made on first use: what is encrypted for it (ConfigEncrypt, mode
-	// open) opens on this device alone. The private key never leaves the core.
-	DeviceKey(ctx context.Context, in *DeviceKeyRequest, opts ...grpc.CallOption) (*DeviceKeyResponse, error)
 	// Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
 	// earlier ones.
 	ClearUsedMarks(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error)
@@ -666,16 +662,6 @@ func (c *coreClient) ConfigInspect(ctx context.Context, in *ConfigInspectRequest
 	return out, nil
 }
 
-func (c *coreClient) DeviceKey(ctx context.Context, in *DeviceKeyRequest, opts ...grpc.CallOption) (*DeviceKeyResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeviceKeyResponse)
-	err := c.cc.Invoke(ctx, Core_DeviceKey_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *coreClient) ClearUsedMarks(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(hcommon.Response)
@@ -914,9 +900,6 @@ type CoreServer interface {
 	// without revealing the content.
 	ConfigEncrypt(context.Context, *ConfigEncryptRequest) (*ConfigEncryptResponse, error)
 	ConfigInspect(context.Context, *ConfigInspectRequest) (*ConfigInspectResponse, error)
-	// The public key of this device, made on first use: what is encrypted for it (ConfigEncrypt, mode
-	// open) opens on this device alone. The private key never leaves the core.
-	DeviceKey(context.Context, *DeviceKeyRequest) (*DeviceKeyResponse, error)
 	// Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
 	// earlier ones.
 	ClearUsedMarks(context.Context, *hcommon.Empty) (*hcommon.Response, error)
@@ -1086,9 +1069,6 @@ func (UnimplementedCoreServer) ConfigEncrypt(context.Context, *ConfigEncryptRequ
 }
 func (UnimplementedCoreServer) ConfigInspect(context.Context, *ConfigInspectRequest) (*ConfigInspectResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ConfigInspect not implemented")
-}
-func (UnimplementedCoreServer) DeviceKey(context.Context, *DeviceKeyRequest) (*DeviceKeyResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeviceKey not implemented")
 }
 func (UnimplementedCoreServer) ClearUsedMarks(context.Context, *hcommon.Empty) (*hcommon.Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ClearUsedMarks not implemented")
@@ -1775,24 +1755,6 @@ func _Core_ConfigInspect_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Core_DeviceKey_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeviceKeyRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(CoreServer).DeviceKey(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Core_DeviceKey_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(CoreServer).DeviceKey(ctx, req.(*DeviceKeyRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _Core_ClearUsedMarks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(hcommon.Empty)
 	if err := dec(in); err != nil {
@@ -2107,10 +2069,6 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ConfigInspect",
 			Handler:    _Core_ConfigInspect_Handler,
-		},
-		{
-			MethodName: "DeviceKey",
-			Handler:    _Core_DeviceKey_Handler,
 		},
 		{
 			MethodName: "ClearUsedMarks",

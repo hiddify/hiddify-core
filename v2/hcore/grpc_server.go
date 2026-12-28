@@ -21,7 +21,6 @@ import (
 	sync "sync"
 	"time"
 
-	"github.com/hiddify/hiddify-core/v2/confenc"
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/db"
 	"github.com/hiddify/hiddify-core/v2/ezytel"
@@ -49,10 +48,6 @@ type CoreService struct {
 // CloseGrpcServer (Android sets the core up on every connect): each run started another loop
 // that never ended, and moved this process's own snapshot aside as the previous run's.
 var goroutineSnapshotsOnce sync.Once
-
-// deviceKeyFile holds this device's private key, under the base path: beside the app's gRPC identity,
-// in the private storage of the app, in a folder its Android backups leave out.
-const deviceKeyFile = "grpc/device.key"
 
 // Setup sets the core up; a panic in it is returned as the error, so a caller does not take the
 // core for set up.
@@ -113,7 +108,6 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 
 	sWorkingPath = params.WorkingDir
 	sSetupMode = params.Mode
-	confenc.SetDeviceKeyFile(filepath.Join(params.BasePath, deviceKeyFile))
 	cleanupLeftovers()
 	if !runRecordsOff {
 		goroutineSnapshotsOnce.Do(func() {

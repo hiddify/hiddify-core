@@ -64,30 +64,6 @@ is 49 bytes (version byte, ephemeral key, argon2id salt), or 33 without a passwo
 is HKDF-SHA256(X25519 ‖ argon2id(password)); a 341-byte config becomes 378 characters. A sealed text
 inside is carried as its bytes, not its base64.
 
-**One device** (`--mode open --pubkey hdk_...`, any content). The same envelope, sealed for the key of
-one device instead of the app key: only that device opens it, by itself and offline, and nobody else,
-even with both the text and the key in hand. So the key and the text may go through the same chat,
-unlike the HWID, which is a password: whoever sees it opens the text.
-
-- Each install has an X25519 key pair of its own, made the first time its key is shown (Settings →
-  Device info → "Device key", with copy, QR code and renew). The private key stays in the core, in
-  `<base folder>/grpc/device.key`, readable by its owner alone and left out of Android backups. It is not in the hardware key store.
-- The public key is text of 50 characters: `hdk_` and base64url of the 32-byte key and a 2-byte check, so
-  a typo is refused. A damaged or shortened key is an error; the text is never sealed for the app instead.
-- The header is 33 bytes and the tag 16; with the kind byte, 50 bytes over the compressed content, before base64url.
-- A lock inside stays: seal a `fields` or `full` config for the device to also hide it from its user.
-  `fields` and `full` themselves take only the app key: they stay encrypted on the device and are
-  opened on each connection.
-- A new key, or a new install, can not open what was encrypted for the old one.
-- Versions before this one do not open it: use a password for them.
-- It does not say who sent the text. Someone who can change the messages can put their own key in
-  place of the receiver's: compare the key another way (a call, in person) when that matters.
-
-**Subscription content.** The body a subscription link gives may be an envelope too (bare, encodified, or
-after comment lines such as `#profile-title:`), for the app key, the HWID or one device's key. The app opens it on every
-update, so an untrusted host can carry it. Headers and comment lines stay readable to the host. There is no
-signature and no protection against an older copy being served again.
-
 ## In the app
 
 - **Full**: the profile runs; there is no Edit, its config is never shown, shared or logged.
@@ -125,7 +101,6 @@ To cut someone off, change their credentials on the server.
 HiddifyCli config encrypt --mode fields -p DECRYPTION_PASSWORD < config.json > enc.json
 HiddifyCli config encrypt --mode full < config.json
 HiddifyCli config encrypt --mode open -p OPENING_PASSWORD < config.json   # or < link.txt
-HiddifyCli config encrypt --mode open --pubkey hdk_... < config.json      # for one device
 HiddifyCli encodify decode -p OPENING_PASSWORD < text.txt                   # opens it too
 HiddifyCli config decrypt -p DECRYPTION_PASSWORD < enc.json
 HiddifyCli config pubkey

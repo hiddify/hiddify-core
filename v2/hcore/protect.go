@@ -200,10 +200,8 @@ func (s *CoreService) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequ
 		switch {
 		case errors.Is(err, confenc.ErrNeedOpeningPassword):
 			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_NEED_PASSWORD}, nil
-		case errors.Is(err, confenc.ErrOtherRecipient):
-			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_OTHER_DEVICE}, nil
 		case err != nil:
-			// this build has no app private key: hand it on with its
+			// this build has no app private key (or it was sealed for another): hand it on with its
 			// prefix, so the app says the text is encrypted and this build cannot open it, rather
 			// than that no server was found
 			rest, _ := confenc.CutPrefix(string(resp.Content))
@@ -224,20 +222,6 @@ func openedEnvelope(resp *EncodifyDecodeResponse, opened []byte) *EncodifyDecode
 	}
 	resp.Content, resp.Locked = content, true
 	return resp
-}
-
-// DeviceKey gives the public key of this device, which it makes when there is none yet, or a new
-// one in its place. The private key stays in the core.
-func (s *CoreService) DeviceKey(ctx context.Context, in *DeviceKeyRequest) (*DeviceKeyResponse, error) {
-	read := confenc.DevicePublicKey
-	if in.Renew {
-		read = confenc.RenewDeviceKey
-	}
-	key, err := read()
-	if err != nil {
-		return &DeviceKeyResponse{Error: err.Error()}, nil
-	}
-	return &DeviceKeyResponse{PublicKey: key}, nil
 }
 
 // bareSealed gives back the prefix of a config encrypted for the app key that was shared without

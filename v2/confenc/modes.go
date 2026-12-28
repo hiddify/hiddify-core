@@ -2,7 +2,6 @@ package confenc
 
 import (
 	"bytes"
-	"crypto/ecdh"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,30 +23,19 @@ type Options struct {
 // EncryptFull encrypts the whole content into one "henc://" line. JSON is
 // compacted first, and the content is compressed when that makes it smaller.
 func EncryptFull(content []byte, opt Options) (string, error) {
-	if err := opt.checkKey(); err != nil {
-		return "", err
-	}
 	return secret.Seal(opt.PublicKey, opt.Password, encodify.CompactJSON(content))
 }
 
 // ---- envelope ----
 
-// ErrOtherRecipient means an envelope was encrypted for another device or key.
-var ErrOtherRecipient = secret.ErrOtherRecipient
-
 // ErrNeedOpeningPassword means an envelope needs its opening password, or the one given is wrong.
 var ErrNeedOpeningPassword = secret.ErrNeedOpeningPassword
 
-// EncryptEnvelope encrypts content for publicKey (empty = the app's own; a device key, "hdk_...",
-// for one device alone) and an opening password together: the official
+// EncryptEnvelope encrypts content for the app key and an opening password together: the official
 // app opens it only with that password (with no password, by itself), and then uses what it holds as if it had been pasted (a
 // config, a subscription link, or a config encrypted with EncryptFull or EncryptFields). JSON is
 // compacted first, and the content is compressed when that makes it smaller.
 func EncryptEnvelope(content []byte, publicKey, openingPassword string) (string, error) {
-	publicKey, _, err := recipientKey(publicKey)
-	if err != nil {
-		return "", err
-	}
 	return secret.SealEnvelope(publicKey, openingPassword, encodify.CompactJSON(content))
 }
 
@@ -55,20 +43,10 @@ func EncryptEnvelope(content []byte, publicKey, openingPassword string) (string,
 func IsEnvelope(content []byte) bool { return secret.IsEnvelope(string(content)) }
 
 // OpenEnvelope opens an envelope with the first of secrets that fits (for example this device's
-// HWID, then a password the user typed), and returns its content and that secret's index. It is
-// opened with the app key or with this device's own.
+// HWID, then a password the user typed), and returns its content and that secret's index.
 func OpenEnvelope(content []byte, secrets ...string) ([]byte, int, error) {
-	keys, keyErr := devicePrivateKeys()
-	plain, index, err := openEnvelopeWith(content, secrets, keys)
-	if keyErr != nil && errors.Is(err, ErrOtherRecipient) {
-		return nil, -1, keyErr // it may be for this device, whose key can not be read
-	}
-	return plain, index, err
-}
-
-func openEnvelopeWith(content []byte, secrets []string, keys []*ecdh.PrivateKey) ([]byte, int, error) {
 	if !secret.EnvelopeNeedsPassword(string(content)) {
-		plain, err := secret.OpenEnvelope(string(content), "", keys...)
+		plain, err := secret.OpenEnvelope(string(content), "")
 		return plain, -1, err
 	}
 	err := ErrNeedOpeningPassword
@@ -77,7 +55,7 @@ func openEnvelopeWith(content []byte, secrets []string, keys []*ecdh.PrivateKey)
 			continue
 		}
 		var plain []byte
-		if plain, err = secret.OpenEnvelope(string(content), s, keys...); err == nil {
+		if plain, err = secret.OpenEnvelope(string(content), s); err == nil {
 			return plain, i, nil
 		}
 		if !errors.Is(err, ErrNeedOpeningPassword) {
@@ -128,9 +106,6 @@ func openFull(blob, password string) ([]byte, error) {
 // full config, one outbound, or a list of them). Values that are already
 // "enc:" strings are kept.
 func EncryptFields(content []byte, opt Options) ([]byte, error) {
-	if err := opt.checkKey(); err != nil {
-		return nil, err
-	}
 	k, err := secret.NewKey(opt.PublicKey, opt.Password)
 	if err != nil {
 		return nil, err

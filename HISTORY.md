@@ -7,9 +7,6 @@ Changelog
 
 Added
 ~~~~~
-- Each install has a key pair of its own: what is encrypted for its public key (`hdk_...`; the share dialog, or
-  `config encrypt --mode open --pubkey`) opens on that device alone. The content of a subscription may be
-  encrypted so too. The app gets the key with the new `DeviceKey` call (hiddify-app #3118).
 - `keep-top-same-country` (off by default): keep top keeps only the proxies whose server is in the country of
   their exit, and the automatic modes choose among those (hiddify-app #3092).
 - `mend` on a proxy and on its server repairs what the line loses, over UDP and TCP. Off unless it is set
@@ -35,6 +32,7 @@ Added
 
 Fixed
 ~~~~~
+- An encrypted text that needs no password no longer asks for one now and then.
 - The core crashed, and the VPN with it, when an XHTTP connection was made while another one was dialled: an XHTTP
   server with ECH whose key came from the remote DNS server, or one XHTTP server behind another (hiddify-app #3123).
 - The automatic modes no longer leave a server, or show it as lost, because five connections or sites failed through it: it

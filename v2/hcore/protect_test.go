@@ -9,6 +9,7 @@ import (
 
 	"github.com/hiddify/hiddify-core/v2/confenc"
 	"github.com/hiddify/hiddify-core/v2/config"
+	"github.com/hiddify/hiddify-core/v2/encodify"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/stretchr/testify/require"
@@ -140,4 +141,29 @@ func TestAnErrorOfAnEncryptedProfileHidesItsValues(t *testing.T) {
 	profile := encryptedProfiles(t, "")["full"]
 	err := protectedConfigError(ctx, &StartRequest{ConfigContent: profile}, errors.New("bad server hidden.example"))
 	require.EqualError(t, err, "bad server ***")
+}
+
+// A bare envelope that looks like a locked encodify text by chance opens without asking for a password.
+func TestABareEnvelopeIsNotTakenForALockedText(t *testing.T) {
+	private, public, err := confenc.GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(confenc.SetPrivateKeyForTest(private, public))
+	const plain = `{"outbounds":[{"type":"direct","tag":"a"}]}`
+	for i := 0; i < 200000; i++ {
+		text, err := confenc.EncryptEnvelope([]byte(plain), "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := encodify.Decode(text, "hwid"); err != encodify.ErrNeedSecret {
+			continue
+		}
+		r, err := (&CoreService{}).EncodifyDecode(context.Background(), &EncodifyDecodeRequest{Text: text, Secrets: []string{"hwid"}})
+		if err != nil || r.Status != EncodifyStatus_ENCODIFY_DECODED || string(r.Content) != plain {
+			t.Fatalf("try %d: %v %v %q", i, err, r.Status, r.Content)
+		}
+		return
+	}
+	t.Skip("no envelope looked like a locked text")
 }
