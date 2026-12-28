@@ -1713,6 +1713,7 @@ One server a check tried.
 | ----- | ---- | ----- | ----------- |
 | items | [OutboundGroup](#hcore-OutboundGroup) | repeated |  |
 | chain_hop | [OutboundInfo](#hcore-OutboundInfo) | optional | main list only: the extra security / unblocker hop the traffic goes through now |
+| detours | [OutboundInfo](#hcore-OutboundInfo) | repeated | main list only: the proxies that items and chain_hop go through (their detours) and that are not among them: one may wait for the user too |
 
 
 

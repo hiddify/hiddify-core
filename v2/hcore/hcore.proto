@@ -221,6 +221,7 @@ message OutboundGroup {
 message OutboundGroupList{
   repeated OutboundGroup items = 1;
   optional OutboundInfo chain_hop = 2; // main list only: the extra security / unblocker hop the traffic goes through now
+  repeated OutboundInfo detours = 3; // main list only: the proxies that items and chain_hop go through (their detours) and that are not among them: one may wait for the user too
 }
 
 message WarpAccount {
