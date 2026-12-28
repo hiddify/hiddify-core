@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -362,9 +363,46 @@ func (h *HiddifyInstance) GetAllProxiesInfo(hismap map[string]*adapter.URLTestHi
 		if hop := chainHop(box); hop != "" { // none with the chain off
 			groups.ChainHop = infoOf(hop)
 		}
+		listed := slices.Collect(maps.Keys(converted))
+		for _, tag := range detoursOf(box.Outbound().Outbound, listed) {
+			if info := infoOf(tag); info != nil {
+				groups.Detours = append(groups.Detours, info)
+			}
+		}
 	}
 
 	return &groups
+}
+
+// detoursOf are the proxies that the listed ones go through, nearest first, without those that are
+// listed themselves. Of a group it is the member in use; of one that spreads the connections, none.
+func detoursOf(find func(tag string) (adapter.Outbound, bool), listed []string) []string {
+	slices.Sort(listed) // the same proxies give the same list: the main one is sent only when it changed
+	seen := make(map[string]bool)
+	for _, tag := range listed {
+		seen[tag] = true
+	}
+	var detours []string
+	queue := listed
+	for i := 0; i < len(queue); i++ {
+		out, loaded := find(queue[i])
+		if !loaded {
+			continue
+		}
+		through := out.Dependencies()
+		if group, isGroup := out.(adapter.OutboundGroup); isGroup {
+			through = []string{connectedVia(group)}
+		} else if i >= len(listed) {
+			detours = append(detours, out.Tag())
+		}
+		for _, tag := range through {
+			if tag != "" && !seen[tag] {
+				seen[tag] = true
+				queue = append(queue, tag)
+			}
+		}
+	}
+	return detours
 }
 
 func isChainTag(tag string) bool {
