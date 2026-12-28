@@ -30,6 +30,8 @@ Added
 
 Fixed
 ~~~~~
+- The core crashed, and the VPN with it, when an XHTTP connection was made while another one was dialled: an XHTTP
+  server with ECH whose key came from the remote DNS server, or one XHTTP server behind another (hiddify-app #3123).
 - The automatic modes no longer leave a server, or show it as lost, because five connections or sites failed through it: it
   is tested in the background with those sites, stays in use meanwhile, and is left only if that test fails.
 - Failed connections no longer have a server pinged again and again: such tests are at least 30 seconds apart. And a server is
