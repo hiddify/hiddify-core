@@ -736,10 +736,11 @@ func chainUsesPsiphon(opt *HiddifyOptions) bool {
 }
 
 // firstVisiblePsiphon is the tag of the first Psiphon outbound that is not hidden, the one the
-// one-Psiphon rule keeps over a hidden handshake_via helper; empty when every Psiphon is hidden.
-func firstVisiblePsiphon(outbounds []option.Outbound) string {
+// one-Psiphon rule keeps over a hidden handshake_via helper, or one of helpers (HelperProxies);
+// empty when every Psiphon is one of those.
+func firstVisiblePsiphon(outbounds []option.Outbound, helpers map[string]bool) string {
 	for _, out := range outbounds {
-		if out.Type == C.TypePsiphon && !strings.Contains(out.Tag, "§hide§") {
+		if out.Type == C.TypePsiphon && !strings.Contains(out.Tag, "§hide§") && !helpers[out.Tag] {
 			return out.Tag
 		}
 	}

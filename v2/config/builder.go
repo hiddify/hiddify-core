@@ -128,7 +128,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	staticIPs := make(map[string][]string)
 	// staticIPs["api.cloudflareclient.com"] = []string{"104.16.192.82", "2606:4700::6810:1854", getRandomWarpIP()}
 	setNTP(&options, hopts)
-	if err := setOutbounds(ctx, &options, input, hopts, &staticIPs); err != nil {
+	if err := setOutbounds(ctx, &options, input, inputOpt.Helpers, hopts, &staticIPs); err != nil {
 		return nil, err
 	}
 	KeepInItsPlace(ctx, &options)
@@ -212,7 +212,7 @@ func isDNSOutbound(out option.Outbound) bool {
 	return ok && invalid.OriginalType == C.TypeDNS // a placeholder, which must not end up as a selectable proxy
 }
 
-func setOutbounds(ctx context.Context, options *option.Options, input *option.Options, opt *HiddifyOptions, staticIPs *map[string][]string) error {
+func setOutbounds(ctx context.Context, options *option.Options, input *option.Options, helpers map[string]bool, opt *HiddifyOptions, staticIPs *map[string][]string) error {
 	var outbounds []option.Outbound
 	var endpoints []option.Endpoint
 	var tags []string
@@ -229,7 +229,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	removedPsiphon := map[string]bool{}
 	withoutProfileResolvers(input)
 	withoutWay := settleDetours(input)
-	wantedPsiphon := firstVisiblePsiphon(input.Outbounds) // empty: the first Psiphon, hidden or not
+	wantedPsiphon := firstVisiblePsiphon(input.Outbounds, helpers) // empty: the first Psiphon, hidden or not
 	for _, out := range input.Outbounds {
 
 		if isLeftOutbound(out) || withoutWay[out.Tag] {
@@ -254,7 +254,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 			}
 			keptPsiphon = out.Tag
 		}
-		if !strings.Contains(out.Tag, "§hide§") {
+		if !strings.Contains(out.Tag, "§hide§") && !helpers[out.Tag] {
 			tags = append(tags, out.Tag)
 			if !plainDirect {
 				balancerTags = append(balancerTags, out.Tag)
@@ -277,7 +277,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 
 		// a Tailscale endpoint without an exit node only reaches the tailnet: routed to, not picked
 		// (see tailnet.go)
-		if isProxyEndpoint(*out) && !strings.Contains(out.Tag, "§hide§") {
+		if isProxyEndpoint(*out) && !strings.Contains(out.Tag, "§hide§") && !helpers[out.Tag] {
 			tags = append(tags, out.Tag)
 			balancerTags = append(balancerTags, out.Tag)
 		}

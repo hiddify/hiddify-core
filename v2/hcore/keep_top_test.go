@@ -339,3 +339,26 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 		return !monitoring.Get(static.Context()).KeepTopSearching() && slices.Equal(used, []string{"proxy-2", "proxy-4", "proxy-5", "proxy-7"})
 	}, 60*time.Second, 50*time.Millisecond)
 }
+
+// What a kept proxy goes through runs, but the groups the user and the automatic modes pick from do
+// not have it: neither with the kinds kept, nor with the profile's filter, nor with chosen proxies
+// (hiddify-app #3125).
+func TestFiltersHideWhatAKeptProxyGoesThrough(t *testing.T) {
+	http := `{"type":"http","tag":"proxy-http","server":"127.0.0.1","server_port":1090,"detour":"proxy-a"}`
+	for _, settings := range []string{
+		`"keep-top":-1,"keep-top-protocols":["http"]`,
+		`"keep-top":-1,"keep-protocols":["http"]`,
+		`"keep-top":-1,"keep-protocols":["http"],"keep-top-protocols":["socks"]`, // only the helper: not back
+		`"keep-top":-1,"keep-tags":["proxy-http"]`,
+		`"keep-top":1,"keep-top-max-ping":500,"keep-top-protocols":["http"]`,
+	} {
+		keepTopCore(t, settings, socks("proxy-a", 1080), http, socks("proxy-b", 1081))
+		require.Equal(t, []string{"proxy-a", "proxy-http"}, slices.Sorted(maps.Keys(profileProxies())), settings)
+		selector, _ := static.Box().Outbound().Outbound(config.OutboundSelectTag)
+		require.NotContains(t, selector.(adapter.OutboundGroup).All(), "proxy-a", settings)
+		require.Contains(t, selector.(adapter.OutboundGroup).All(), "proxy-http", settings)
+		used, _ := usedProxies()
+		require.Equal(t, []string{"proxy-a", "proxy-http"}, used, settings)
+		Stop()
+	}
+}

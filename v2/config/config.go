@@ -13,6 +13,9 @@ type ReadOptions struct {
 	Path    string
 	Content string
 	Options *option.Options
+	// Helpers are the tags of the proxies that run only because another one goes through them
+	// (HelperProxies): BuildConfig puts them in no group, so nothing picks or lists them.
+	Helpers map[string]bool
 }
 
 func ReadSingOptions(ctx context.Context, opt *ReadOptions) (*option.Options, error) {

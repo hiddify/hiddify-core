@@ -16,7 +16,8 @@ import (
 // drop-names, is of one of keep-protocols (when set) and of none of drop-protocols, has the flag
 // of one of keep-countries in its name (when set) and none of drop-countries, is secure
 // (with drop-insecure) and is not the same as one before it (with drop-duplicates). A proxy a
-// running one goes through (its detour) runs too (KeepOnlyProxies).
+// running one goes through (its detour) runs too (KeepOnlyProxies), only for that: no group picks it
+// (HelperProxies).
 
 // HasProxyFilter reports whether hopt sets any rule of the filter.
 func HasProxyFilter(hopt *HiddifyOptions) bool {

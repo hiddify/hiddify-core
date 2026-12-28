@@ -137,7 +137,7 @@ func TestKeepTopMakesClientEndpointsLazy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if managed := ApplyKeepTop(options, opts, candidates); managed != 5 {
+	if managed := ApplyKeepTop(options, opts, candidates, nil); managed != 5 {
 		t.Fatalf("managed %d, want 5", managed)
 	}
 	// the ones at rest are looked at again every hour, not only when a kept one dies
@@ -200,7 +200,7 @@ func TestKeepTopNeverMakesChainHopsLazy(t *testing.T) {
 		if tags := LazyProxyTags(options); slices.ContainsFunc(tags, isChainHop) {
 			t.Errorf("%s: LazyProxyTags of the built config has a hop: %v", settings, tags)
 		}
-		if managed := ApplyKeepTop(options, opts, append(candidates, hops...)); managed != len(candidates) {
+		if managed := ApplyKeepTop(options, opts, append(candidates, hops...), nil); managed != len(candidates) {
 			t.Errorf("%s: managed %d, want %d", settings, managed, len(candidates))
 		}
 		for _, end := range options.Endpoints {
@@ -236,7 +236,7 @@ func TestKeepTopOffWhenTheProfileHasNoMoreProxiesThanItKeeps(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if managed := ApplyKeepTop(options, opts, candidates); managed != tc.managed {
+		if managed := ApplyKeepTop(options, opts, candidates, nil); managed != tc.managed {
 			t.Errorf("keep-top %d: managed %d, want %d", tc.keepTop, managed, tc.managed)
 		}
 		lazy := 0
@@ -356,7 +356,7 @@ func TestKeepTopFirstFoundReachesTheConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ApplyKeepTop(options, opts, LazyProxyTags(input)) == 0 {
+		if ApplyKeepTop(options, opts, LazyProxyTags(input), nil) == 0 {
 			t.Fatalf("%s: keep top is off", settings)
 		}
 		if got := options.Experimental.Monitoring.KeepTop.FirstFound; got != want {
@@ -422,7 +422,7 @@ func TestKeepTopMaxPingReachesTheConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		managed := ApplyKeepTop(options, opts, LazyProxyTags(input))
+		managed := ApplyKeepTop(options, opts, LazyProxyTags(input), nil)
 		if want < 0 {
 			if managed != 0 {
 				t.Errorf("%s: keep top is on", settings)
@@ -457,12 +457,73 @@ func TestKeepTopSameCountryReachesTheConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		managed := ApplyKeepTop(options, opts, LazyProxyTags(input))
+		managed := ApplyKeepTop(options, opts, LazyProxyTags(input), nil)
 		if (managed > 0) != on {
 			t.Fatalf("%s: keep top manages %d", settings, managed)
 		}
 		if on && !options.Experimental.Monitoring.KeepTop.SameCountry {
 			t.Errorf("%s: same_country is not set", settings)
 		}
+	}
+}
+
+// A proxy the filter leaves out but a kept one goes through runs, and is in no group: the automatic
+// groups picked it as if the user had asked for it (hiddify-app #3125). Keep top neither chooses it
+// nor counts it.
+func TestHelperProxiesAreInNoGroup(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	const profile = `{"outbounds":[
+		{"type":"psiphon","tag":"psiphon"},
+		{"type":"socks","tag":"socks","server":"127.0.0.1","server_port":1081},
+		{"type":"trojan","tag":"t1","server":"127.0.0.1","server_port":1082,"password":"x","detour":"psiphon"},
+		{"type":"trojan","tag":"t2","server":"127.0.0.1","server_port":1083,"password":"x","detour":"socks"},
+		{"type":"trojan","tag":"t3","server":"127.0.0.1","server_port":1084,"password":"x"}
+	]}`
+	input, err := ReadSingOptions(ctx, &ReadOptions{Content: profile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := chainTestOptions(t, `{"chain-status":"off","keep-top":-1,"keep-top-max-ping":900,"keep-top-protocols":["trojan"]}`)
+	keep := KindProxies(input, opts)
+	KeepOnlyProxies(ctx, input, keep)
+	helpers := HelperProxies(input, keep)
+	if len(helpers) != 2 || !helpers["psiphon"] || !helpers["socks"] {
+		t.Fatalf("helpers = %v", helpers)
+	}
+	if left := WithoutHelpers(map[string]bool{"socks": true}, helpers); left != nil {
+		t.Fatalf("a helper alone fits a later filter: %v", left)
+	}
+	candidates := LazyProxyTags(input)
+	options, err := BuildConfig(ctx, opts, &ReadOptions{Options: input, Helpers: helpers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if managed := ApplyKeepTop(options, opts, candidates, helpers); managed != 3 {
+		t.Fatalf("keep top manages %d, want the 3 trojans", managed)
+	}
+	if got := options.Experimental.Monitoring.KeepTop.Helpers; !slices.Equal(got, []string{"socks"}) {
+		t.Fatalf("keep_top.helpers = %v, want the lazy one", got)
+	}
+	lazy, groups := map[string]bool{}, 0
+	for _, out := range options.Outbounds {
+		lazy[out.Tag] = out.Lazy
+		if members := groupMembers(out); len(members) > 0 {
+			groups++
+			if slices.Contains(members, "psiphon") || slices.Contains(members, "socks") {
+				t.Errorf("%s has a helper: %v", out.Tag, members)
+			}
+			if !slices.Contains(members, "t1") || !slices.Contains(members, "t3") {
+				t.Errorf("%s = %v", out.Tag, members)
+			}
+		}
+	}
+	if groups != 3 {
+		t.Errorf("%d groups, want select, lowest and balance", groups)
+	}
+	if isLazy, runs := lazy["psiphon"]; !runs || isLazy {
+		t.Error("psiphon has to run the whole time for t1")
+	}
+	if !lazy["socks"] || !lazy["t2"] {
+		t.Errorf("lazy = %v", lazy)
 	}
 }

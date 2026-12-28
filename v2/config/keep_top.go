@@ -114,8 +114,9 @@ func LazyProxyTags(input *option.Options) []string {
 //
 // A profile with no more proxies than the count keeps has none to rest: keep top is off for it and
 // none of them is lazy, so none is closed when idle. The extra security and unblocker hops are
-// never lazy (isChainHop), whatever candidates says.
-func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []string) int {
+// never lazy (isChainHop), whatever candidates says. The helpers (HelperProxies) among the
+// candidates are lazy too, as a profile may have one for every proxy, but the core never chooses one.
+func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []string, helpers map[string]bool) int {
 	if options.Experimental == nil || options.Experimental.Monitoring == nil {
 		return 0 // nothing would test them
 	}
@@ -136,7 +137,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	}
 	wanted := make(map[string]bool, len(candidates))
 	for _, tag := range candidates {
-		wanted[tag] = true
+		wanted[tag] = !helpers[tag]
 	}
 	// the proxies of the hop's profile are managed with the main profile's
 	for i := range options.Outbounds {
@@ -186,6 +187,12 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 			mainTags = append(mainTags, end.Tag)
 		}
 	}
+	var lazyHelpers []string
+	for _, tag := range candidates {
+		if helpers[tag] && setLazy(options, tag) {
+			lazyHelpers = append(lazyHelpers, tag)
+		}
+	}
 	groups := ruleKeepTopGroups(options, count)
 	if len(hopTags) > 0 {
 		groupCount := count
@@ -211,6 +218,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		// the first ones that answer, fast or not
 		FirstFoundCount: keepTopFirstFoundCount(count),
 		Pinned:          hopt.KeepTopPinned,
+		Helpers:         lazyHelpers,
 		Groups:          groups,
 		// every hour the ones at rest are looked at again: a proxy that got faster, a new one, or
 		// one that failed once, takes the place of the slowest kept one; without it they rested
@@ -218,6 +226,23 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		Refresh: badoption.Duration(time.Hour),
 	}
 	return len(managed) + len(managedEndpoints)
+}
+
+// setLazy makes the outbound or endpoint tag lazy; false when options has none that can be.
+func setLazy(options *option.Options, tag string) bool {
+	for i := range options.Outbounds {
+		if out := &options.Outbounds[i]; out.Tag == tag && lazyTypes[out.Type] {
+			out.Lazy = true
+			return true
+		}
+	}
+	for i := range options.Endpoints {
+		if end := &options.Endpoints[i]; end.Tag == tag && canBeLazyEndpoint(end) {
+			end.Lazy = true
+			return true
+		}
+	}
+	return false
 }
 
 // keepTopSpare is how many proxies keep top keeps: what the user set, but in an automatic mode not
@@ -306,6 +331,35 @@ func ChosenProxies(input *option.Options, chosen []string) map[string]bool {
 		}
 	}
 	return keep
+}
+
+// HelperProxies are the proxies KeepOnlyProxies left in input beside those of keep: a kept one goes
+// through them. They run, but are not of the ones the user asked for: in the automatic groups the
+// core picked one as if it were, and the traffic left from a country or by a protocol the filter
+// leaves out (hiddify-app #3125).
+func HelperProxies(input *option.Options, keep map[string]bool) map[string]bool {
+	helpers := make(map[string]bool)
+	for _, tag := range UserProxyTags(input) {
+		if !keep[tag] {
+			helpers[tag] = true
+		}
+	}
+	return helpers
+}
+
+// WithoutHelpers is keep, what a later filter lets run, without the helpers an earlier one made. It
+// is nil when none is left, as when no proxy fits the later filter.
+func WithoutHelpers(keep, helpers map[string]bool) map[string]bool {
+	left := make(map[string]bool, len(keep))
+	for tag := range keep {
+		if !helpers[tag] {
+			left[tag] = true
+		}
+	}
+	if len(left) == 0 {
+		return nil
+	}
+	return left
 }
 
 func isUserProxy(tag, typ string) bool {
