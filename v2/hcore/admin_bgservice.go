@@ -2,6 +2,8 @@ package hcore
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -306,12 +308,42 @@ func adminBgServiceReady() bool {
 	if want == "" || want == "unset" || have == "" || have == "unset" || want != have {
 		return false
 	}
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", adminBgServicePort), 200*time.Millisecond)
+	return adminBgServiceAnswers(adminBgServiceAddress) == nil
+}
+
+// adminBgServiceAddress is where the VPN service listens; a variable for the tests.
+var adminBgServiceAddress = fmt.Sprintf("127.0.0.1:%d", adminBgServicePort)
+
+// errServicePortTaken: the VPN service waits for its port (see adminbgservice), and this says what to do.
+var errServicePortTaken = fmt.Errorf("another program uses port %d, which the VPN service needs: close that program and try again", adminBgServicePort)
+
+// adminBgServiceAnswers says whether the VPN service listens at address, and not another program that
+// took the port: the service shows the certificate in its folder. Taken for ready, that program had every
+// connect fail, and the service was never installed again, which removes a kill switch's firewall it
+// left in place.
+func adminBgServiceAnswers(address string) error {
+	conn, err := net.DialTimeout("tcp", address, 200*time.Millisecond)
 	if err != nil {
-		return false
+		return err
 	}
-	_ = conn.Close()
-	return true
+	defer conn.Close()
+	certificate, err := os.ReadFile(filepath.Join(adminBgDataDir(), "control.crt"))
+	if err != nil {
+		return nil // the connect says what is wrong with it
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(certificate) {
+		return nil
+	}
+	_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+	// the service's gRPC server speaks nothing but h2
+	service := tls.Client(conn, &tls.Config{RootCAs: pool, ServerName: "127.0.0.1", MinVersion: tls.VersionTLS12, NextProtos: []string{"h2"}})
+	if err := service.Handshake(); errors.Is(err, os.ErrDeadlineExceeded) {
+		return err // it may be the service, hung
+	} else if err != nil {
+		return errServicePortTaken
+	}
+	return nil
 }
 
 func waitAdminBgServiceReady(timeout time.Duration) error {
@@ -321,6 +353,9 @@ func waitAdminBgServiceReady(timeout time.Duration) error {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+	if errors.Is(adminBgServiceAnswers(adminBgServiceAddress), errServicePortTaken) {
+		return errServicePortTaken
 	}
 	return fmt.Errorf("the VPN service was installed but did not start with this app build")
 }

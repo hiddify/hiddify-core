@@ -4,16 +4,13 @@ package adminbgservice
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
-
-// serviceDirectoryRights: SYSTEM and Administrators change it, every user reads it (the app reads
-// the build id there). The control secret has rights of its own (chownSecret).
-const serviceDirectoryRights = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
 
 // prepareServiceDirectory makes the service's directory one that only administrators can write.
 // ProgramData lets every user create folders and files: another user of the computer could make
@@ -28,22 +25,39 @@ func prepareServiceDirectory(dir, action string) error {
 	if err := enableFilePrivileges(); err != nil {
 		return fmt.Errorf("prepare the service directory: %w", err)
 	}
-	descriptor, err := windows.SecurityDescriptorFromString(serviceDirectoryRights)
-	if err != nil {
-		return err
-	}
 	// the parent first: who can write it can replace the directory in it
 	for _, path := range []string{filepath.Dir(dir), dir} {
-		if err := secureDirectory(path, descriptor); err != nil {
+		if err := secureDirectory(path, serviceDirectoryRights); err != nil {
 			return fmt.Errorf("prepare the service directory %s: %w", path, err)
 		}
 	}
-	return removeUntrusted(dir, descriptor)
+	if err := removeUntrusted(dir, serviceDirectoryRights); err != nil {
+		return err
+	}
+	// made here, or the service would make it with the rights of dir
+	return secureDirectory(filepath.Join(dir, coreDirectoryName), privateDirectoryRights)
 }
 
-// secureDirectory creates path, or takes it over, with descriptor's rights and Administrators as its
+// prepareCoreDirectory makes the engine's folder, for a service whose folder was removed since the
+// install. The engine runs also where its rights can not be set.
+func prepareCoreDirectory(path string) error {
+	if filepath.Dir(path) == defaultControlDataDir() {
+		err := secureDirectory(path, privateDirectoryRights)
+		if err == nil {
+			return nil
+		}
+		log.Printf("admin_bgservice: other users of this computer may read the engine's folder: %v", err)
+	}
+	return os.MkdirAll(path, 0o700)
+}
+
+// secureDirectory creates path, or takes it over, with the rights given and Administrators as its
 // owner: an owner can always change the rights.
-func secureDirectory(path string, descriptor *windows.SECURITY_DESCRIPTOR) error {
+func secureDirectory(path string, rights string) error {
+	descriptor, err := windows.SecurityDescriptorFromString(rights)
+	if err != nil {
+		return err
+	}
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err
@@ -63,6 +77,12 @@ func secureDirectory(path string, descriptor *windows.SECURITY_DESCRIPTOR) error
 	if err != nil {
 		return err
 	}
+	return setRights(path, descriptor)
+}
+
+// setRights gives path descriptor's rights and Administrators as its owner. What is in a directory and
+// inherits its rights gets them too.
+func setRights(path string, descriptor *windows.SECURITY_DESCRIPTOR) error {
 	handle, err := openForSecurity(path, windows.READ_CONTROL|windows.WRITE_DAC|windows.WRITE_OWNER)
 	if err != nil {
 		return err
@@ -72,18 +92,18 @@ func secureDirectory(path string, descriptor *windows.SECURITY_DESCRIPTOR) error
 	if err != nil {
 		return err
 	}
-	rights, _, err := descriptor.DACL()
+	dacl, _, err := descriptor.DACL()
 	if err != nil {
 		return err
 	}
 	return windows.SetSecurityInfo(handle, windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
-		administrators, nil, rights, nil)
+		administrators, nil, dacl, nil)
 }
 
 // removeUntrusted removes what neither SYSTEM nor an administrator made in dir, and gives the
-// directories that stay the same rights. dir is secured before, so nothing is added meanwhile.
-func removeUntrusted(dir string, descriptor *windows.SECURITY_DESCRIPTOR) error {
+// directories that stay their rights (rightsBelow). dir is secured before, so nothing is added meanwhile.
+func removeUntrusted(dir string, rights string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
@@ -104,11 +124,21 @@ func removeUntrusted(dir string, descriptor *windows.SECURITY_DESCRIPTOR) error 
 			continue
 		}
 		if directory {
-			if err := secureDirectory(path, descriptor); err != nil {
+			below := rightsBelow(rights, entry.Name())
+			if err := secureDirectory(path, below); err != nil {
 				return fmt.Errorf("secure %s: %w", path, err)
 			}
-			if err := removeUntrusted(path, descriptor); err != nil {
+			if err := removeUntrusted(path, below); err != nil {
 				return err
+			}
+		} else if rights == privateDirectoryRights {
+			// one of an older version, that every user could read
+			descriptor, err := windows.SecurityDescriptorFromString(privateFileRights)
+			if err != nil {
+				return err
+			}
+			if err := setRights(path, descriptor); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("secure %s: %w", path, err)
 			}
 		}
 	}

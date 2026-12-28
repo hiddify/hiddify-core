@@ -12,6 +12,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -160,6 +161,7 @@ func ServerOptions(secret string, allow func(string) error) []grpc.ServerOption 
 		allow = AllowCoreMethod
 	}
 	return []grpc.ServerOption{
+		grpc.MaxRecvMsgSize(hcore.MaxMessageSize),
 		grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 			if err := Authenticate(ctx, secret); err != nil {
 				return nil, err
@@ -272,16 +274,60 @@ func hardenedSettings(options *Options) (string, error) {
 	if err := json.Unmarshal([]byte(options.SettingsJSON), &settings); err != nil {
 		return "", err
 	}
-	settings["enable-tun"] = !options.ProxyOnly
-	settings["enable-tun-service"] = false
-	if hcore.SystemProxyDelegationSupported() {
-		settings["delegate-system-proxy"] = true
-	} else {
-		settings["set-system-proxy"] = false
+	if settings == nil { // "null"
+		settings = map[string]any{}
 	}
-	hardenLANSharing(settings, SharedPort(options.SettingsJSON) > 0)
+	hardened := map[string]any{
+		"enable-tun":         !options.ProxyOnly,
+		"enable-tun-service": false,
+	}
+	if hcore.SystemProxyDelegationSupported() {
+		hardened["delegate-system-proxy"] = true
+	} else {
+		hardened["set-system-proxy"] = false
+	}
+	hardenLANSharing(hardened, SharedPort(options.SettingsJSON) > 0)
+	hardenPaths(settings, hardened)
+	for name, value := range hardened {
+		deleteSetting(settings, name)
+		settings[name] = value
+	}
 	settingsBytes, err := json.Marshal(settings)
 	return string(settingsBytes), err
+}
+
+// hardenPaths has the engine write and read only in its own folder, whatever the settings say: they come
+// from any program of the user's, and root wrote the log to the file they named. The chain hop's profile
+// comes as its content; the engine can not know whose the file at a path is. What a profile names itself
+// is config.KeepInItsPlace's, but for a full config's own inbounds, DNS and route, which name files too
+// and serve a folder's: the app never asks for one, so root runs none.
+func hardenPaths(settings, hardened map[string]any) {
+	hardened["log-file"] = config.DefaultHiddifyOptions().LogFile
+	hardened["enable-full-config"] = false
+	for _, hop := range []string{"extra-security", "unblocker"} {
+		eachSetting(settings, hop, func(options map[string]any) {
+			eachSetting(options, "profile", func(profile map[string]any) { deleteSetting(profile, "path") })
+		})
+	}
+}
+
+// eachSetting calls run with every object that is read as the setting name: encoding/json takes a name in
+// any case, and so more than one.
+func eachSetting(settings map[string]any, name string, run func(map[string]any)) {
+	for key, value := range settings {
+		if object, ok := value.(map[string]any); ok && strings.EqualFold(key, name) {
+			run(object)
+		}
+	}
+}
+
+// deleteSetting removes the setting name in any case (see eachSetting).
+func deleteSetting(settings map[string]any, name string) {
+	for key := range settings {
+		if strings.EqualFold(key, name) {
+			delete(settings, key)
+		}
+	}
 }
 
 // SharedPort is the port a root engine shares the VPN on with the local network, 0 for none: the

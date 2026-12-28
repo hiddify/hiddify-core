@@ -19,7 +19,7 @@ func writeSecretFile(path string, secret []byte) error {
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	descriptor, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;SY)(A;;FA;;;BA)")
+	descriptor, err := windows.SecurityDescriptorFromString(privateFileRights)
 	if err != nil {
 		return err
 	}

@@ -153,14 +153,17 @@ func (s *hiddifyAdminBG) startBridge(cancel context.Context, in *AdminBgStartReq
 // for a start and a reload, which differ only in how the engine applies them.
 // fullCoreDirectories are the base and working dirs of the engine the service runs.
 func fullCoreDirectories() (base string, work string) {
-	base = filepath.Join(serviceDataDirectory(), "core")
+	base = filepath.Join(serviceDataDirectory(), coreDirectoryName)
 	return base, filepath.Join(base, "work")
 }
 
 func fullCoreOptions(in *AdminBgStartRequest) (*adminbg.Options, error) {
 	base, work := fullCoreDirectories()
 	temp := filepath.Join(base, "temp")
-	for _, directory := range []string{base, work, temp, filepath.Join(work, "data")} {
+	if err := prepareCoreDirectory(base); err != nil {
+		return nil, err
+	}
+	for _, directory := range []string{work, temp, filepath.Join(work, "data")} {
 		if err := os.MkdirAll(directory, 0o700); err != nil {
 			return nil, err
 		}
