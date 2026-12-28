@@ -323,6 +323,8 @@ enum EncodifyStatus {
   ENCODIFY_NOT_ENCODED = 0;
   ENCODIFY_DECODED = 1;
   ENCODIFY_NEED_PASSWORD = 2;
+  // it is encrypted for another device's key
+  ENCODIFY_OTHER_DEVICE = 3;
 }
 
 message EncodifyDecodeResponse {
@@ -335,16 +337,28 @@ message EncodifyDecodeResponse {
 
 message ConfigEncryptRequest {
   bytes content = 1;
-  // fields (sensitive values of a sing-box JSON config) or full
+  // fields (sensitive values of a sing-box JSON config), full, or open (an envelope)
   string mode = 2;
   // optional decryption password
   string password = 3;
-  // empty = this app's public key
+  // empty = this app's public key. A device key (hdk_..., DeviceKey) only with mode open: that
+  // device alone opens it
   string public_key = 4;
 }
 
 message ConfigEncryptResponse {
   string content = 1;
+  string error = 2;
+}
+
+message DeviceKeyRequest {
+  // make a new key pair: what was encrypted for the old one can not be opened any more
+  bool renew = 1;
+}
+
+message DeviceKeyResponse {
+  // hdk_..., safe to send to anyone
+  string public_key = 1;
   string error = 2;
 }
 

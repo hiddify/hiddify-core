@@ -176,6 +176,12 @@ func (s *CoreService) EncodifyEncode(ctx context.Context, in *EncodifyEncodeRequ
 // order for both: this device's HWID, then a password the user typed.
 func (s *CoreService) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequest) (*EncodifyDecodeResponse, error) {
 	resp := &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_DECODED, Content: []byte(in.Text)}
+	// first: a bare envelope can look like a locked encodify text by chance, and one that opens is none
+	if confenc.IsEnvelope(resp.Content) {
+		if opened, _, err := confenc.OpenEnvelope(resp.Content, in.Secrets...); err == nil {
+			return openedEnvelope(resp, opened), nil
+		}
+	}
 	res, err := encodify.Decode(in.Text, in.Secrets...)
 	switch {
 	case errors.Is(err, encodify.ErrNeedSecret):
@@ -194,21 +200,44 @@ func (s *CoreService) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequ
 		switch {
 		case errors.Is(err, confenc.ErrNeedOpeningPassword):
 			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_NEED_PASSWORD}, nil
+		case errors.Is(err, confenc.ErrOtherRecipient):
+			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_OTHER_DEVICE}, nil
 		case err != nil:
-			// this build has no app private key (or it was sealed for another): hand it on with its
+			// this build has no app private key: hand it on with its
 			// prefix, so the app says the text is encrypted and this build cannot open it, rather
 			// than that no server was found
 			rest, _ := confenc.CutPrefix(string(resp.Content))
 			full := confenc.FullPrefix + rest
 			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_DECODED, Content: []byte(full)}, nil
 		}
-		// a link stays encrypted, so the app adds it as an encrypted subscription and never shows it
-		if resp.Content, err = confenc.HideLink(opened); err != nil {
-			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_NOT_ENCODED}, nil
-		}
-		resp.Locked = true
+		return openedEnvelope(resp, opened), nil
 	}
 	return resp, nil
+}
+
+// openedEnvelope is resp with what an envelope held.
+func openedEnvelope(resp *EncodifyDecodeResponse, opened []byte) *EncodifyDecodeResponse {
+	// a link stays encrypted, so the app adds it as an encrypted subscription and never shows it
+	content, err := confenc.HideLink(opened)
+	if err != nil {
+		return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_NOT_ENCODED}
+	}
+	resp.Content, resp.Locked = content, true
+	return resp
+}
+
+// DeviceKey gives the public key of this device, which it makes when there is none yet, or a new
+// one in its place. The private key stays in the core.
+func (s *CoreService) DeviceKey(ctx context.Context, in *DeviceKeyRequest) (*DeviceKeyResponse, error) {
+	read := confenc.DevicePublicKey
+	if in.Renew {
+		read = confenc.RenewDeviceKey
+	}
+	key, err := read()
+	if err != nil {
+		return &DeviceKeyResponse{Error: err.Error()}, nil
+	}
+	return &DeviceKeyResponse{PublicKey: key}, nil
 }
 
 // bareSealed gives back the prefix of a config encrypted for the app key that was shared without

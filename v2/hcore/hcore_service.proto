@@ -85,6 +85,9 @@ service Core {
   // without revealing the content.
   rpc ConfigEncrypt (ConfigEncryptRequest) returns (ConfigEncryptResponse);
   rpc ConfigInspect (ConfigInspectRequest) returns (ConfigInspectResponse);
+  // The public key of this device, made on first use: what is encrypted for it (ConfigEncrypt, mode
+  // open) opens on this device alone. The private key never leaves the core.
+  rpc DeviceKey (DeviceKeyRequest) returns (DeviceKeyResponse);
   // Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the
   // earlier ones.
   rpc ClearUsedMarks (hcommon.Empty) returns (hcommon.Response);

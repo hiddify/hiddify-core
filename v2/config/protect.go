@@ -74,7 +74,7 @@ type Unprotected struct {
 }
 
 // Unprotect decodes an encodify text (trying no secret, the HWID, then the
-// password of ctx) and opens config encryption with the app key. Content
+// password of ctx), opens an envelope and opens config encryption with the app key. Content
 // that is neither comes back as it is.
 func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 	u, err := decodeStored(ctx, content)
@@ -92,12 +92,25 @@ func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 // decodeStored is the first half of Unprotect: encodify is decoded, config encryption stays.
 func decodeStored(ctx context.Context, content []byte) (*Unprotected, error) {
 	u := &Unprotected{Stored: content, Content: content}
+	opened, envelopeErr := openEnvelope(ctx, content)
+	if opened != nil {
+		u.Stored, u.Content = opened, opened
+		return u, nil
+	}
 	if looksEncodified(content) {
 		s := secretsOf(ctx)
 		res, err := encodify.Decode(string(content), s.HWID, s.Password)
 		switch {
 		case err == nil:
 			u.Stored, u.Content, u.Encodified = res.Content, res.Content, true
+			opened, err := openEnvelope(ctx, res.Content)
+			if err != nil {
+				return nil, err
+			}
+			if opened != nil {
+				u.Stored, u.Content = opened, opened
+			}
+			return u, nil
 		case errors.Is(err, encodify.ErrNeedSecret):
 			// A locked text can not be checked without its secret, and a text that is none can look like
 			// one by chance. A locked text is no config, so one that reads as a config is not locked.
@@ -106,7 +119,43 @@ func decodeStored(ctx context.Context, content []byte) (*Unprotected, error) {
 			}
 		}
 	}
+	if envelopeErr != nil {
+		// other base64 text can look like an envelope by chance: one that reads as a config is none
+		if _, err := parseOpenedContent(ctx, content, DefaultHiddifyOptions(), false); err != nil {
+			return nil, envelopeErr
+		}
+	}
 	return u, nil
+}
+
+// openEnvelope opens content when it is an envelope, with the app key or this device's own, and the
+// secrets of ctx when it has an opening password: so a subscription can send its content encrypted
+// for one device. Comment lines ("#profile-title: ...") may stand before it. What it holds is then
+// used as if it had come as it is. It returns nil when content is no envelope.
+func openEnvelope(ctx context.Context, content []byte) ([]byte, error) {
+	envelope := afterComments(content)
+	if !confenc.IsEnvelope(envelope) {
+		return nil, nil
+	}
+	s := secretsOf(ctx)
+	opened, _, err := confenc.OpenEnvelope(envelope, s.HWID, s.Password)
+	if errors.Is(err, confenc.ErrNeedOpeningPassword) {
+		return nil, ErrNeedPassword
+	}
+	return opened, err
+}
+
+// afterComments is content from its first line that is neither empty nor a comment.
+func afterComments(content []byte) []byte {
+	for rest := content; len(rest) > 0; {
+		line, next, _ := bytes.Cut(rest, []byte("\n"))
+		line = bytes.TrimSpace(line)
+		if len(line) > 0 && !bytes.HasPrefix(line, []byte("#")) && !bytes.HasPrefix(line, []byte("//")) {
+			return rest
+		}
+		rest = next
+	}
+	return nil
 }
 
 // looksEncodified skips the encodify detection for content that is plainly

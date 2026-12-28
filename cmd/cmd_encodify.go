@@ -181,7 +181,7 @@ var commandConfigCrypt = &cobra.Command{
 
 var commandConfigEncrypt = &cobra.Command{
 	Use:   "encrypt [file|stdin]",
-	Short: "Encrypt a config with the app public key; --mode fields (sensitive values only), full, or open (needs the app and the --password to open)",
+	Short: "Encrypt a config with the app public key; --mode fields (sensitive values only), full, or open (needs the app and the --password to open, or one device with --pubkey hdk_...)",
 	Args:  cobra.MaximumNArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		in, err := readInput(args)
@@ -265,7 +265,7 @@ func init() {
 		c.Flags().StringVarP(&encodifyOutput, "output", "o", "", "write to a file instead of stdout")
 	}
 	commandConfigEncrypt.Flags().StringVarP(&confencMode, "mode", "m", "fields", "fields, full or open (the --password is then the opening password)")
-	commandConfigEncrypt.Flags().StringVar(&confencPublicKey, "pubkey", "", "app public key (default: this build's)")
+	commandConfigEncrypt.Flags().StringVar(&confencPublicKey, "pubkey", "", "public key to encrypt for (default: this build's app key); with --mode open also a device key, hdk_..., from the app's Settings, Device info")
 	commandConfigCrypt.AddCommand(commandConfigEncrypt, commandConfigDecrypt, commandConfigPubkey, commandConfigKeygen)
 	mainCommand.AddCommand(commandConfigCrypt)
 }

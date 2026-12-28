@@ -63,7 +63,7 @@ for. Text that is none of these and is not JSON, YAML or plain text gets the mes
 understand your link. If it is encrypted, enter its password."
 
 A text that decodes to a subscription link adds a subscription. A subscription body may be
-encodified with no secret or with the HWID; a password-locked body cannot be updated unattended.
+encodified with no secret or with the HWID, and may hold a text encrypted for this device's key; a password-locked body cannot be updated unattended.
 
 ## Command line
 
@@ -87,7 +87,8 @@ HiddifyCli encodify compare < config.json
 
 Profile menu → Share. The dialog has three steps: **Lock** (none, important parts or all, with the
 Hiddify key, and an optional decryption password; not offered for a subscription link), **Opening
-password** (none, a device ID or a password: the text is encrypted with it and the Hiddify key, see
+password** (none, a device or a password. A device key, `hdk_...`: the text is encrypted for that device
+alone. A device ID or a password: it is encrypted with it and the Hiddify key, see
 [config encryption](config-encryption.md); left empty, or None with any disguise but Normal, the
 Hiddify key alone; None with Normal, no encryption) and **Disguise** (one of the methods above, in
 English, the app's language or the region's, with the user's own cover text for Mini, Hidden and
