@@ -69,6 +69,7 @@ const (
 	Core_AppControl_FullMethodName              = "/hcore.Core/AppControl"
 	Core_GetCoreVersion_FullMethodName          = "/hcore.Core/GetCoreVersion"
 	Core_DisableEgressForwarding_FullMethodName = "/hcore.Core/DisableEgressForwarding"
+	Core_AnswerAuthChallenge_FullMethodName     = "/hcore.Core/AnswerAuthChallenge"
 )
 
 // CoreClient is the client API for Core service.
@@ -195,6 +196,10 @@ type CoreClient interface {
 	// app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is
 	// a response with code FAILED, not a gRPC error.
 	DisableEgressForwarding(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*hcommon.Response, error)
+	// Answers the form the VPN server of a proxy waits with (OutboundInfo.auth_challenge). The outcome
+	// comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a
+	// form the server no longer waits for, is a response with code FAILED, not a gRPC error.
+	AnswerAuthChallenge(ctx context.Context, in *AnswerAuthChallengeRequest, opts ...grpc.CallOption) (*hcommon.Response, error)
 }
 
 type coreClient struct {
@@ -803,6 +808,16 @@ func (c *coreClient) DisableEgressForwarding(ctx context.Context, in *hcommon.Em
 	return out, nil
 }
 
+func (c *coreClient) AnswerAuthChallenge(ctx context.Context, in *AnswerAuthChallengeRequest, opts ...grpc.CallOption) (*hcommon.Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(hcommon.Response)
+	err := c.cc.Invoke(ctx, Core_AnswerAuthChallenge_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -927,6 +942,10 @@ type CoreServer interface {
 	// app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is
 	// a response with code FAILED, not a gRPC error.
 	DisableEgressForwarding(context.Context, *hcommon.Empty) (*hcommon.Response, error)
+	// Answers the form the VPN server of a proxy waits with (OutboundInfo.auth_challenge). The outcome
+	// comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a
+	// form the server no longer waits for, is a response with code FAILED, not a gRPC error.
+	AnswerAuthChallenge(context.Context, *AnswerAuthChallengeRequest) (*hcommon.Response, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -1083,6 +1102,9 @@ func (UnimplementedCoreServer) GetCoreVersion(context.Context, *hcommon.Empty) (
 }
 func (UnimplementedCoreServer) DisableEgressForwarding(context.Context, *hcommon.Empty) (*hcommon.Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DisableEgressForwarding not implemented")
+}
+func (UnimplementedCoreServer) AnswerAuthChallenge(context.Context, *AnswerAuthChallengeRequest) (*hcommon.Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AnswerAuthChallenge not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1903,6 +1925,24 @@ func _Core_DisableEgressForwarding_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_AnswerAuthChallenge_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AnswerAuthChallengeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).AnswerAuthChallenge(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_AnswerAuthChallenge_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).AnswerAuthChallenge(ctx, req.(*AnswerAuthChallengeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2057,6 +2097,10 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DisableEgressForwarding",
 			Handler:    _Core_DisableEgressForwarding_Handler,
+		},
+		{
+			MethodName: "AnswerAuthChallenge",
+			Handler:    _Core_AnswerAuthChallenge_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

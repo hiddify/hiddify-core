@@ -127,6 +127,10 @@ service Core {
   // app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is
   // a response with code FAILED, not a gRPC error.
   rpc DisableEgressForwarding (hcommon.Empty) returns (hcommon.Response);
+  // Answers the form the VPN server of a proxy waits with (OutboundInfo.auth_challenge). The outcome
+  // comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a
+  // form the server no longer waits for, is a response with code FAILED, not a gRPC error.
+  rpc AnswerAuthChallenge (AnswerAuthChallengeRequest) returns (hcommon.Response);
 }
 
 

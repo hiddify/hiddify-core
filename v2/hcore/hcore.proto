@@ -154,6 +154,38 @@ message OutboundInfo {
   optional IpInfo server_ipinfo = 32; // where its server is, the address it connects to: its entry; ipinfo is its exit. Unset until looked up, and for a group or a proxy without a single server
   bool upload_queued = 33; // an upload test of it waits for its turn: for a free slot (a few run at once) or for its download test to end; upload_testing once it runs
   bool download_queued = 34; // a download test of it waits for its turn, as upload_queued
+  optional AuthChallenge auth_challenge = 35; // its VPN server waits for more than the user name and password: the app asks the user and answers with AnswerAuthChallenge
+}
+
+// AuthChallenge is a form a VPN server (OpenConnect, OpenVPN) shows during the login, such as one for
+// a one-time code. Its login stays open until it is answered or the server gives up. When error also
+// says "authentication failed" without "dynamic challenge required", what it refused is the profile's
+// user name and password: those are corrected in the profile instead.
+message AuthChallenge {
+  string id = 1; // of this form; the next one, after a wrong code too, has another
+  string message = 2; // the server's text; may be empty
+  string error = 3; // why it refused the answer before; empty for the first
+  repeated AuthField fields = 4; // none: the server only wants the user to go on
+}
+
+message AuthField {
+  string key = 1; // of its value in AnswerAuthChallengeRequest.values
+  string name = 2; // the server's name of it
+  string label = 3; // the server's label; may be empty
+  string kind = 4; // text, password or select
+  string value = 5; // filled in already, or selected
+  repeated AuthChoice options = 6; // of a select
+}
+
+message AuthChoice {
+  string value = 1;
+  string label = 2; // empty: show value
+}
+
+message AnswerAuthChallengeRequest {
+  string tag = 1; // the proxy
+  string id = 2; // AuthChallenge.id
+  map<string, string> values = 3; // for each field, by its key
 }
 
 // ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because

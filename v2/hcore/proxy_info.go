@@ -240,6 +240,8 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	}
 	// its search gave up: the app may ask the user for a deep search
 	out.DeepSearchAvailable = adapter.DeepSearchAvailable(detour)
+	// its server waits for a code or a choice: the app asks the user (AnswerAuthChallenge)
+	out.AuthChallenge = authChallenge(detour)
 	if deps := detour.Dependencies(); len(deps) == 1 {
 		out.Detour = deps[0]
 	}
@@ -466,6 +468,9 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 	// the monitoring may not test again for minutes
 	deepch, unsubscribeDeepSearch := adapter.SubscribeDeepSearch()
 	defer unsubscribeDeepSearch()
+	// a server asked the user for a code, or got it: the code may live for half a minute only
+	authch, unsubscribeAuth := adapter.SubscribeAuthChallenge()
+	defer unsubscribeAuth()
 	// a proxy was marked as used, or the marks were cleared
 	usedch, unsubscribeUsedMarks := subscribeUsedMarks()
 	defer unsubscribeUsedMarks()
@@ -506,6 +511,11 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 				timerCh = timer.C
 			}
 		case <-deepch:
+			if timer == nil {
+				timer = time.NewTimer(debounceWindow)
+				timerCh = timer.C
+			}
+		case <-authch:
 			if timer == nil {
 				timer = time.NewTimer(debounceWindow)
 				timerCh = timer.C

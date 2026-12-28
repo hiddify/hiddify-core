@@ -21,6 +21,8 @@ Added
   the proxy or direct connects (hiddify-app #3079).
 - `openconnect://` links (Cisco AnyConnect, ocserv, GlobalProtect, Fortinet, F5, Pulse, Juniper), and an OpenConnect server
   tells why it cannot sign in: a wrong or missing password, a group or a one-time code, an untrusted certificate (hiddify-app #3102).
+- A VPN server that asks for a one-time code, a group or another choice during the login (OpenConnect, OpenVPN) shows its
+  form to the app (`OutboundInfo.auth_challenge`), which answers with `AnswerAuthChallenge` (hiddify-app #3119).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 - The service check asks Amazon Web Services too: whether aws.amazon.com and the console's sign-in page open

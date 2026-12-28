@@ -45,8 +45,13 @@
   
 - [v2/hcore/hcore.proto](#v2_hcore_hcore-proto)
     - [AdminNeededProxy](#hcore-AdminNeededProxy)
+    - [AnswerAuthChallengeRequest](#hcore-AnswerAuthChallengeRequest)
+    - [AnswerAuthChallengeRequest.ValuesEntry](#hcore-AnswerAuthChallengeRequest-ValuesEntry)
     - [AppControlRequest](#hcore-AppControlRequest)
     - [AppControlResponse](#hcore-AppControlResponse)
+    - [AuthChallenge](#hcore-AuthChallenge)
+    - [AuthChoice](#hcore-AuthChoice)
+    - [AuthField](#hcore-AuthField)
     - [ChangeHiddifySettingsRequest](#hcore-ChangeHiddifySettingsRequest)
     - [CloseConnectionRequest](#hcore-CloseConnectionRequest)
     - [CloseRequest](#hcore-CloseRequest)
@@ -743,6 +748,39 @@ and cache it locally. Mirrors proxy.php?url=&lt;hex&gt;.
 
 
 
+<a name="hcore-AnswerAuthChallengeRequest"></a>
+
+### AnswerAuthChallengeRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tag | [string](#string) |  | the proxy |
+| id | [string](#string) |  | AuthChallenge.id |
+| values | [AnswerAuthChallengeRequest.ValuesEntry](#hcore-AnswerAuthChallengeRequest-ValuesEntry) | repeated | for each field, by its key |
+
+
+
+
+
+
+<a name="hcore-AnswerAuthChallengeRequest-ValuesEntry"></a>
+
+### AnswerAuthChallengeRequest.ValuesEntry
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  |  |
+| value | [string](#string) |  |  |
+
+
+
+
+
+
 <a name="hcore-AppControlRequest"></a>
 
 ### AppControlRequest
@@ -771,6 +809,63 @@ The app&#39;s answer to an AppControlRequest.
 | id | [string](#string) |  | the request&#39;s id |
 | ok | [bool](#bool) |  |  |
 | message | [string](#string) |  | what to print, for a person |
+
+
+
+
+
+
+<a name="hcore-AuthChallenge"></a>
+
+### AuthChallenge
+AuthChallenge is a form a VPN server (OpenConnect, OpenVPN) shows during the login, such as one for
+a one-time code. Its login stays open until it is answered or the server gives up. When error also
+says &#34;authentication failed&#34; without &#34;dynamic challenge required&#34;, what it refused is the profile&#39;s
+user name and password: those are corrected in the profile instead.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | of this form; the next one, after a wrong code too, has another |
+| message | [string](#string) |  | the server&#39;s text; may be empty |
+| error | [string](#string) |  | why it refused the answer before; empty for the first |
+| fields | [AuthField](#hcore-AuthField) | repeated | none: the server only wants the user to go on |
+
+
+
+
+
+
+<a name="hcore-AuthChoice"></a>
+
+### AuthChoice
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| value | [string](#string) |  |  |
+| label | [string](#string) |  | empty: show value |
+
+
+
+
+
+
+<a name="hcore-AuthField"></a>
+
+### AuthField
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  | of its value in AnswerAuthChallengeRequest.values |
+| name | [string](#string) |  | the server&#39;s name of it |
+| label | [string](#string) |  | the server&#39;s label; may be empty |
+| kind | [string](#string) |  | text, password or select |
+| value | [string](#string) |  | filled in already, or selected |
+| options | [AuthChoice](#hcore-AuthChoice) | repeated | of a select |
 
 
 
@@ -1666,6 +1761,7 @@ One server a check tried.
 | server_ipinfo | [IpInfo](#hcore-IpInfo) | optional | where its server is, the address it connects to: its entry; ipinfo is its exit. Unset until looked up, and for a group or a proxy without a single server |
 | upload_queued | [bool](#bool) |  | an upload test of it waits for its turn: for a free slot (a few run at once) or for its download test to end; upload_testing once it runs |
 | download_queued | [bool](#bool) |  | a download test of it waits for its turn, as upload_queued |
+| auth_challenge | [AuthChallenge](#hcore-AuthChallenge) | optional | its VPN server waits for more than the user name and password: the app asks the user and answers with AnswerAuthChallenge |
 
 
 
@@ -2512,6 +2608,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | AppControl | [AppControlRequest](#hcore-AppControlRequest) | [AppControlResponse](#hcore-AppControlResponse) |  |
 | GetCoreVersion | [.hcommon.Empty](#hcommon-Empty) | [CoreVersionResponse](#hcore-CoreVersionResponse) | The version and the commit this core was built from, for the app&#39;s About page and reports. |
 | DisableEgressForwarding | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Turns IPv4 forwarding off on the adapter EGRESS_FORWARDING_ON named, until the core stops, then tests the proxies again. It ends a mobile hotspot or a shared connection on that adapter, so the app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is a response with code FAILED, not a gRPC error. |
+| AnswerAuthChallenge | [AnswerAuthChallengeRequest](#hcore-AnswerAuthChallengeRequest) | [.hcommon.Response](#hcommon-Response) | Answers the form the VPN server of a proxy waits with (OutboundInfo.auth_challenge). The outcome comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a form the server no longer waits for, is a response with code FAILED, not a gRPC error. |
 
  
 
