@@ -97,6 +97,9 @@ Fixed
 - Service check, Gemini, Antigravity and NotebookLM: an address Google takes for a country where the app
   is not offered is unknown, not available (hiddify-core #279).
 - The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
+- The FilterNet report is made by FilterNet 2.6.0: a dark and light page that fits a phone, a score for each layer
+  (DNS, encrypted DNS, transport, DPI, CDN, speed), more tests of the operator's filtering, and no more report of
+  blocked ports when only one did not answer (hiddify-core #292).
 - AnyTLS without an ALPN in its profile connects to servers that insist on `h2`, `http/1.1` or `h3`; an ALPN that is set is
   used as it is, now from `anytls://` links too, and `h3` no longer costs the browser fingerprint (hiddify-core #285).
 - The user's stop releases the kill switch's firewall also when no engine runs any more; the computer stayed offline.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
@@ -112,6 +113,14 @@ func dropUnknownGateway(rep *filternet.Report) {
 		OK:     true,
 	}
 	rep.Summary = filternet.BuildDiagnosisSummary(rep)
+	// The finding on the operator's access network compares the gateway with the domestic servers: it would
+	// tell of 0% loss at a gateway nothing measured.
+	for i, finding := range rep.Summary.FindingsEN {
+		rep.Summary.FindingsEN[i] = strings.Replace(finding, "Local GW 0.0% loss (0.0 ms)", "Local GW not measured (a weak Wi-Fi is possible too)", 1)
+	}
+	for i, finding := range rep.Summary.FindingsFA {
+		rep.Summary.FindingsFA[i] = strings.Replace(finding, "گیت‌وی محلی 0.0% افت (0.0 ms)", "گیت‌وی محلی اندازه‌گیری نشد (شاید Wi-Fi هم ضعیف باشد)", 1)
+	}
 }
 
 // filternetRegion is the region config to use: the code the app sent, cleaned by FilterNet
