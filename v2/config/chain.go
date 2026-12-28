@@ -382,8 +382,13 @@ func setChainHop(ctx context.Context, opt *HiddifyOptions, outbounds *[]option.O
 			directs[outbound.Tag] = true
 		}
 	}
-	for i := range *outbounds {
-		chainDialer((*outbounds)[i].Options, (*outbounds)[i].Tag, tag, resolver, directs)
+	for _, outbound := range *outbounds {
+		if IsChainUnblockerTag(outbound.Tag) { // a hop of the selectable mode, or a bond of the hop's profile
+			continue
+		}
+		for _, proxy := range withLegs([]option.Outbound{outbound}) {
+			chainDialer(proxy.Options, proxy.Tag, tag, resolver, directs)
+		}
 	}
 	for i := range *endpoints {
 		chainDialer((*endpoints)[i].Options, (*endpoints)[i].Tag, tag, resolver, directs)
@@ -743,41 +748,19 @@ func firstVisiblePsiphon(outbounds []option.Outbound) string {
 
 // redirectRemovedPsiphon points detours to a dropped Psiphon outbound at the kept one; without a
 // kept one (a Psiphon chain hop replaces them) the detour is cleared: the outbound dials directly,
-// or through the unblocker hop, which setChainHop adds to outbounds without a detour.
+// or through the unblocker hop, which setChainHop adds to outbounds without a detour. The MASQUE
+// handshake_detour (a link's handshake_via) names its helper the same way; without a kept Psiphon the
+// handshake goes the tunnel's own way.
 func redirectRemovedPsiphon(outbounds []option.Outbound, endpoints []option.Endpoint, removed map[string]bool, kept string) {
 	if len(removed) == 0 {
 		return
 	}
-	redirect := func(options any) {
-		wrapper, ok := options.(option.DialerOptionsWrapper)
-		if !ok {
-			return
-		}
-		dialer := wrapper.TakeDialerOptions()
-		if !removed[dialer.Detour.Tag] {
-			return
-		}
-		dialer.Detour = option.OutboundReference{Tag: kept}
-		wrapper.ReplaceDialerOptions(dialer)
-	}
-	// the MASQUE handshake_detour (a link's handshake_via) names its helper the same way; without
-	// a kept Psiphon the handshake goes direct, as a removed detour does
-	handshake := func(detour *string) {
-		if removed[*detour] {
-			*detour = kept
-		}
-	}
+	redirect := func(tag string) (string, bool) { return kept, removed[tag] }
 	for i := range outbounds {
-		redirect(outbounds[i].Options)
-		if masque, ok := outbounds[i].Options.(*option.MASQUEOutboundOptions); ok {
-			handshake(&masque.HandshakeDetour)
-		}
+		eachDetour(outbounds[i].Options, redirect)
 	}
 	for i := range endpoints {
-		redirect(endpoints[i].Options)
-		if warp, ok := endpoints[i].Options.(*option.WARPEndpointOptions); ok && warp.MASQUE != nil {
-			handshake(&warp.MASQUE.HandshakeDetour)
-		}
+		eachDetour(endpoints[i].Options, redirect)
 	}
 }
 

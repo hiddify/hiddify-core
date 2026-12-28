@@ -209,7 +209,7 @@ func isDNSOutbound(out option.Outbound) bool {
 		return true
 	}
 	invalid, ok := out.Options.(*option.HInvalidOptions)
-	return ok && invalid.OriginalType == C.TypeDNS
+	return ok && invalid.OriginalType == C.TypeDNS // a placeholder, which must not end up as a selectable proxy
 }
 
 func setOutbounds(ctx context.Context, options *option.Options, input *option.Options, opt *HiddifyOptions, staticIPs *map[string][]string) error {
@@ -227,15 +227,12 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	chainPsiphon := chainUsesPsiphon(opt)
 	keptPsiphon := ""
 	removedPsiphon := map[string]bool{}
+	withoutProfileResolvers(input)
+	withoutWay := settleDetours(input)
 	wantedPsiphon := firstVisiblePsiphon(input.Outbounds) // empty: the first Psiphon, hidden or not
 	for _, out := range input.Outbounds {
 
-		if contains(PredefinedOutboundTags, out.Tag) {
-			continue
-		}
-		// dns outbounds were removed in sing-box 1.13; the parser turns them into hinvalid
-		// placeholders, which must not end up as selectable proxies
-		if isDNSOutbound(out) {
+		if isLeftOutbound(out) || withoutWay[out.Tag] {
 			continue
 		}
 		// read before patching: the app's own fragment setting would make every direct look
@@ -247,40 +244,30 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 		}
 		out = *outbound
 
-		switch out.Type {
-		case C.TypeBlock:
-			continue
-		case C.TypeSelector, C.TypeURLTest:
-			continue
-		case C.TypeCustom:
-			continue
-		default:
-
-			if contains([]string{"direct", "bypass", "block"}, out.Tag) {
+		// Psiphon runs as one instance per process: a Psiphon chain hop replaces every
+		// Psiphon of the profile, otherwise only the first one is kept: the first proxy the
+		// user sees, so a hidden handshake_via helper does not take its place
+		if out.Type == C.TypePsiphon {
+			if chainPsiphon || keptPsiphon != "" || (wantedPsiphon != "" && out.Tag != wantedPsiphon) {
+				removedPsiphon[out.Tag] = true
 				continue
 			}
-			// Psiphon runs as one instance per process: a Psiphon chain hop replaces every
-			// Psiphon of the profile, otherwise only the first one is kept: the first proxy the
-			// user sees, so a hidden handshake_via helper does not take its place
-			if out.Type == C.TypePsiphon {
-				if chainPsiphon || keptPsiphon != "" || (wantedPsiphon != "" && out.Tag != wantedPsiphon) {
-					removedPsiphon[out.Tag] = true
-					continue
-				}
-				keptPsiphon = out.Tag
-			}
-			if !strings.Contains(out.Tag, "§hide§") {
-				tags = append(tags, out.Tag)
-				if !plainDirect {
-					balancerTags = append(balancerTags, out.Tag)
-				}
-			}
-			outbounds = append(outbounds, out)
+			keptPsiphon = out.Tag
 		}
+		if !strings.Contains(out.Tag, "§hide§") {
+			tags = append(tags, out.Tag)
+			if !plainDirect {
+				balancerTags = append(balancerTags, out.Tag)
+			}
+		}
+		outbounds = append(outbounds, out)
 	}
 
 	for _, end := range input.Endpoints {
 		if contains(PredefinedOutboundTags, end.Tag) {
+			continue
+		}
+		if withoutWay[end.Tag] {
 			continue
 		}
 		out, err := patchEndpoint(&end, *opt, staticIPs)
@@ -301,19 +288,20 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	if err := setChainHop(ctx, opt, &outbounds, &endpoints, staticIPs); err != nil {
 		return err
 	}
-	psiphonKeepServer(outbounds, *opt)
+	proxies := withLegs(outbounds) // the steps below change the options of each
+	psiphonKeepServer(proxies, *opt)
 	fitWireGuardInWireGuard(endpoints)
-	warpBehindDetour(outbounds, endpoints)
+	warpBehindDetour(proxies, endpoints)
 	noiseForFixedWarpServer(endpoints)
 	checkWarpMasqueData(endpoints)
 	openVPNExitNotify(endpoints)
 	// before the engine choice: a spoof needs Go's or uTLS's TLS
-	patchOutboundsTLSSpoof(outbounds, *opt)
+	patchOutboundsTLSSpoof(proxies, *opt)
 	systemEngine := ""
 	if opt.UseSystemTLSEngine == nil || *opt.UseSystemTLSEngine {
 		systemEngine = usableTLSEngine()
 	}
-	chooseTLSEngines(outbounds, systemEngine)
+	chooseTLSEngines(proxies, systemEngine)
 	if len(opt.ConnectionTestUrls) == 0 {
 		opt.ConnectionTestUrls = []string{opt.ConnectionTestUrl, "https://www.google.com/generate_204", "http://captive.apple.com/generate_204", "https://cp.cloudflare.com"}
 		if isBlockedConnectionTestUrl(opt.ConnectionTestUrl) {
@@ -1234,12 +1222,13 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
 	routeRules = withResolveDestination(routeRules, userRulesAt, hopt)
-	// the LAN sharing guard first: a connection the user did not want shared is refused before anything
+	// the tunnels' own connections and the LAN sharing guard first: a connection the user did not want is
+	// refused before anything
 	guard, err := lanSharingGuardRules(options.Inbounds, hopt)
 	if err != nil {
 		return err
 	}
-	routeRules = append(guard, routeRules...)
+	routeRules = append(append(tunnelInboundRules(options.Endpoints), guard...), routeRules...)
 	options.Route = &option.RouteOptions{
 		Rules:               routeRules,
 		Final:               option.OutboundReference{Tag: defaultOutbound(hopt)},

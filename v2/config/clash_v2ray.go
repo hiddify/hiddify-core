@@ -207,6 +207,7 @@ func clashServerAndTLS(proxy map[string]any) (map[string]any, error) {
 	if err := json.Unmarshal(content, &outbound); err != nil {
 		return nil, err
 	}
+	setClashTLS(proxy, outbound)
 	server := map[string]any{}
 	for _, key := range []string{"server", "server_port", "tls"} {
 		if value, ok := outbound[key]; ok {

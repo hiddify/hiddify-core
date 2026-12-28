@@ -103,21 +103,23 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 	if err != nil {
 		return fmt.Errorf("%s: reading the hop's profile: %w", opt.ChainStatus, err)
 	}
+	withoutProfileResolvers(input)
+	withoutWay := settleDetours(input)
 	rename := func(old string) string { return ChainProfileMemberTag(tag, old) }
 	// the proxies the hop takes: no groups, directs or blocks of that profile, and no Psiphon, as
 	// one runs per process (the main profile's or the chain's own)
 	keepOutbound := func(out option.Outbound) bool {
-		if contains(PredefinedOutboundTags, out.Tag) || isDNSOutbound(out) {
+		if isLeftOutbound(out) || withoutWay[out.Tag] {
 			return false
 		}
 		switch out.Type {
-		case C.TypeBlock, C.TypeSelector, C.TypeURLTest, C.TypeCustom, C.TypeDirect, C.TypeBalancer, C.TypeFallback, C.TypePsiphon:
+		case C.TypeDirect, C.TypeBalancer, C.TypeFallback, C.TypePsiphon:
 			return false
 		}
 		return true
 	}
 	keepEndpoint := func(end option.Endpoint) bool {
-		return !contains(PredefinedOutboundTags, end.Tag) && isProxyEndpoint(end)
+		return !contains(PredefinedOutboundTags, end.Tag) && isProxyEndpoint(end) && !withoutWay[end.Tag]
 	}
 	// a proxy of the profile may dial through another it keeps: that detour follows the rename
 	renames := map[string]string{}
@@ -146,7 +148,9 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 			return err
 		}
 		out = *patched
-		chainProfileDetour(out.Options, detour, renames)
+		for _, proxy := range withLegs([]option.Outbound{out}) {
+			chainProfileDetour(proxy.Options, detour, renames)
+		}
 		add(out.Tag)
 		out.Tag = renames[out.Tag]
 		*outbounds = append(*outbounds, out)

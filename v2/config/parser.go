@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/hiddify/ray2sing/ray2sing"
 	"github.com/sagernet/sing-box/experimental/libbox"
@@ -213,6 +216,7 @@ func parseSingboxContent(ctx context.Context, structured any, configOpt *Hiddify
 		jsonObj["outbounds"] = outbounds
 		jsonObj["endpoints"] = ray2sing.MoveAmneziaWireGuardFields(endpoints)
 	}
+	tagUntagged(outbounds, endpoints)
 	numberSingboxDuplicates(endpoints, outbounds)
 	renameReservedSingboxTags(jsonObj)
 
@@ -252,6 +256,9 @@ func parseClashContent(ctx context.Context, content []byte, configOpt *HiddifyOp
 	if output, err = addClashV2RayFields(config.proxies, output); err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] %w", err)
 	}
+	if output, err = addClashTLSFields(config.proxies, output); err != nil {
+		return nil, true, fmt.Errorf("[ClashParser] %w", err)
+	}
 	if output, err = addClashHops(config, output); err != nil {
 		return nil, true, fmt.Errorf("[ClashParser] %w", err)
 	}
@@ -269,17 +276,26 @@ var clashAmneziaFields = map[string]bool{
 
 // addClashWireGuardFields adds what clash2singbox drops from Clash WireGuard proxies to their
 // endpoints in output: "amnezia-wg-option", converted as sing-box-lx's values (see
-// ray2sing.MoveAmneziaWireGuardFields), and the single peer's "allowed-ips" and
-// "persistent-keepalive".
+// ray2sing.MoveAmneziaWireGuardFields), the single peer's "allowed-ips" and
+// "persistent-keepalive", and a "reserved" in base64, whose text clash2singbox takes as the bytes.
 func addClashWireGuardFields(proxies []clashProxy, output []byte) ([]byte, error) {
 	options := map[string]map[string]any{} // endpoint tag → AmneziaWG values
 	peerFields := map[string]map[string]any{}
+	reserved := map[string][]any{} // of each peer, nil for one that is right as it is
 	for _, item := range proxies {
 		proxy, name := item.raw, item.Name
 		if proxy["type"] != "wireguard" {
 			continue
 		}
 		peerFields[name] = map[string]any{}
+		if peers, ok := proxy["peers"].([]any); ok && len(peers) > 0 {
+			for _, item := range peers {
+				peer, _ := item.(map[string]any)
+				reserved[name] = append(reserved[name], clashReserved(peer["reserved"]))
+			}
+		} else {
+			reserved[name] = []any{clashReserved(proxy["reserved"])}
+		}
 		if allowed, ok := proxy["allowed-ips"].([]any); ok && proxy["peers"] == nil {
 			peerFields[name]["allowed_ips"] = allowed
 		}
@@ -314,7 +330,13 @@ func addClashWireGuardFields(proxies []clashProxy, output []byte) ([]byte, error
 			for key, value := range options[tag] {
 				endpoint[key] = value
 			}
-			if peers, isList := endpoint["peers"].([]any); isList && len(peers) == 1 {
+			peers, _ := endpoint["peers"].([]any)
+			for i, item := range peers {
+				if peer, isObject := item.(map[string]any); isObject && i < len(reserved[tag]) && reserved[tag][i] != nil {
+					peer["reserved"] = reserved[tag][i]
+				}
+			}
+			if len(peers) == 1 {
 				if peer, isObject := peers[0].(map[string]any); isObject {
 					for key, value := range peerFields[tag] {
 						peer[key] = value
@@ -325,6 +347,30 @@ func addClashWireGuardFields(proxies []clashProxy, output []byte) ([]byte, error
 	}
 	config["endpoints"] = ray2sing.MoveAmneziaWireGuardFields(endpoints)
 	return json.Marshal(config)
+}
+
+// clashReserved is the "reserved" of a Clash WireGuard peer written as base64 text, nil for another.
+func clashReserved(value any) any {
+	text, _ := value.(string)
+	if content, err := base64.StdEncoding.DecodeString(strings.TrimSpace(text)); err == nil && len(content) == 3 {
+		return content // in base64 again, in the JSON
+	}
+	return nil
+}
+
+// tagUntagged gives a sing-box outbound or endpoint without a tag its type as one, which numberSingboxDuplicates
+// makes unique. The engine takes one without, but the groups of the app name their members.
+func tagUntagged(lists ...[]any) {
+	for _, list := range lists {
+		for _, item := range list {
+			if object, isObject := item.(map[string]any); isObject {
+				tag, isText := object["tag"].(string)
+				if kind, _ := object["type"].(string); tag == "" && (isText || object["tag"] == nil) && kind != "" {
+					object["tag"] = kind
+				}
+			}
+		}
+	}
 }
 
 // numberSingboxDuplicates numbers the repeated tags of sing-box outbounds and endpoints (see
@@ -411,10 +457,14 @@ func patchConfigStr(ctx context.Context, content []byte, name string, configOpt 
 func patchConfigOptions(ctx context.Context, options *option.Options, name string, configOpt *HiddifyOptions) (*option.Options, error) {
 	// dns outbounds were removed in sing-box 1.13; drop them instead of keeping invalid placeholders
 	options.Outbounds = slices.DeleteFunc(options.Outbounds, isDNSOutbound)
+	keepOutOfDevice(options)
+	if options.DNS == nil {
+		withoutProfileResolvers(options)
+	}
 	b, _ := batch.New(ctx, batch.WithConcurrencyNum[*option.Endpoint](2))
-	for _, base := range options.Endpoints {
+	for i, base := range options.Endpoints {
 		out := base
-		b.Go(base.Tag, func() (*option.Endpoint, error) {
+		b.Go(strconv.Itoa(i), func() (*option.Endpoint, error) {
 			err := patchWarp(&out, configOpt, false, nil)
 			if err != nil {
 				return nil, fmt.Errorf("[Warp] patch warp error: %w", err)
@@ -426,8 +476,8 @@ func patchConfigOptions(ctx context.Context, options *option.Options, name strin
 	if res, err := b.WaitAndGetResult(); err != nil {
 		return nil, err
 	} else {
-		for i, base := range options.Endpoints {
-			options.Endpoints[i] = *res[base.Tag].Value
+		for i := range options.Endpoints {
+			options.Endpoints[i] = *res[strconv.Itoa(i)].Value
 		}
 	}
 
