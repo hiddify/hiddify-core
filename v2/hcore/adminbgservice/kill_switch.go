@@ -132,30 +132,32 @@ func killSwitchOptions(allowLAN bool) killswitch.Options {
 }
 
 // apply sets or removes the rule as a start, reload or restart with settingsJSON wants it.
-func (g *killSwitchGuard) apply(settingsJSON string) {
+// set tells that the rule was not there, or not so, before.
+func (g *killSwitchGuard) apply(settingsJSON string) (set bool) {
 	if g == nil {
-		return
+		return false
 	}
 	settings, ok := killSwitchOf(settingsJSON)
 	if !ok {
 		log.Printf("admin_bgservice: kill switch: the settings cannot be read, the firewall stays as it is")
-		return
+		return false
 	}
 	g.access.Lock()
 	defer g.access.Unlock()
 	if g.closed {
-		return
+		return false
 	}
 	g.cancelPendingLocked()
 	if !settings.firewall {
 		g.releaseLocked("the kill switch or its firewall is off")
-		return
+		return false
 	}
 	options := killSwitchOptions(settings.allowLAN)
 	if g.inPlaceLocked(options) {
-		return
+		return false
 	}
 	g.engageLocked(options)
+	return g.failure.Load().(string) == ""
 }
 
 // inPlaceLocked says whether the rule is set with options already: a reload does not set it again.
