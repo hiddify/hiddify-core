@@ -41,6 +41,9 @@ Fixed
   server with ECH whose key came from the remote DNS server, or one XHTTP server behind another (hiddify-app #3123).
 - The automatic modes no longer leave a server, or show it as lost, because five connections or sites failed through it: it
   is tested in the background with those sites, stays in use meanwhile, and is left only if that test fails.
+- The automatic modes leave a server that loses a part of its connections and carries the others, 5 of the last 20. Its
+  ping looked good and it stayed in use for minutes, while each connection it lost waited 4 seconds for another server
+  (hiddify-app #3128).
 - Failed connections no longer have a server pinged again and again: such tests are at least 30 seconds apart. And a server is
   shown as not responding only when its test has failed, not while a slow one still runs.
 - Psiphon as the Unblocker searches for a new way when its tunnel is lost and does not come back within 30 seconds. It
@@ -68,7 +71,8 @@ Fixed
   transport or security of its own (Shadowsocks, Hysteria2, WireGuard, ...) is kept, not dropped
   (hiddify-app #3087).
 - The system resolver, the last one of the direct DNS group, stays the last one after it answered, and its
-  answers are kept for 5 minutes, not for the whole run.
+  answers are asked for again after 5 minutes, not kept for the whole run. That is done in the background: on a
+  network that blocks the public DNS servers the connections do not wait for it (hiddify-app #3128).
 - `default-outbound` `block` no longer refuses the app's own downloads: what comes in by `app-proxy-port`
   goes to the proxy.
 - The servers behind the Unblocker's WARP that failed while it was away are tested again as soon as it is back; they

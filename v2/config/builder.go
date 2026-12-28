@@ -41,7 +41,9 @@ const BalancerFailoverMembers = 3
 
 // A server that failed this many connections in a row that the next one then carried is tested again in
 // the background with the sites that failed. Only if that test fails do new connections go to the others,
-// for a while (10 minutes), whatever its pings say.
+// for a while (10 minutes), whatever its pings say. They do as well when it lost this many of its last
+// connections, four times as many, now and then: no test finds a server that carries the others (hiddify-app
+// #3128).
 const BalancerFailoverInvalidAfter = 5
 
 // A site that failed this many times in a row through its server, which itself works, goes through

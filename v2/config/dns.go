@@ -341,8 +341,9 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	return nil
 }
 
-// systemDNSAnswerTTL is how long an answer of the system resolver is kept, when the direct group had to
-// ask it. While the other servers are blocked, each name costs their silence again after it.
+// systemDNSAnswerTTL is after how long an answer of the system resolver is asked for again, when the direct
+// group had to ask it. It is used meanwhile: while the other servers are blocked, their silence costs the
+// connections nothing.
 const systemDNSAnswerTTL = 5 * time.Minute
 
 // asksSystemDNSLast says whether the direct DNS group ends with the system resolver. The names of the
