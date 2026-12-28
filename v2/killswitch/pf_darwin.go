@@ -18,10 +18,11 @@ func platformBackend() backend { return pfBackend{} }
 // engage loads the anchor, then makes sure pf runs. pf is enabled with a reference (pfctl -E),
 // which outlives the process that took it, and is given back on release: pf then stops again
 // only if nothing else enabled it meanwhile. pf that ran before keeps running, untouched.
-func (pfBackend) engage(options Options, state *State) error {
+func (backend pfBackend) engage(options Options, state *State) error {
 	if err := pfEvaluatesAppleAnchors(); err != nil {
 		return err
 	}
+	engaged, _ := backend.active()
 	if _, err := pfctl(pfRules(options), "-a", pfAnchor, "-f", "-"); err != nil {
 		return fmt.Errorf("load the pf rule: %w", err)
 	}
@@ -30,6 +31,14 @@ func (pfBackend) engage(options Options, state *State) error {
 		return err
 	}
 	if enabled {
+		if engaged {
+			return nil
+		}
+		// a connection pf knows passes without a look at the rules, so one that the user's own rules let
+		// out before would go on outside the tunnel
+		if _, err := pfctl("", "-F", "states"); err != nil {
+			return fmt.Errorf("forget the connections before the pf rule: %w", err)
+		}
 		return nil
 	}
 	output, err := pfctl("", "-E")

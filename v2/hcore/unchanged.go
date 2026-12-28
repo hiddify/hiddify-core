@@ -25,11 +25,11 @@ var appliedRequest []byte
 // without building it: for a reload that has no room for a second config (needsRoomToReload). Taken
 // before the build, which may change the settings. Nil where no reload needs it, or when it can not be
 // told, which counts as changed.
-func startRequestKey(in *StartRequest) []byte {
+func startRequestKey(in *StartRequest, hopt *config.HiddifyOptions) []byte {
 	if in == nil || !oomKillerEnabled() {
 		return nil
 	}
-	settings, err := json.Marshal(static.HiddifyOptions)
+	settings, err := json.Marshal(hopt)
 	if err != nil {
 		return nil
 	}
@@ -45,7 +45,7 @@ func startRequestKey(in *StartRequest) []byte {
 			return nil
 		}
 	}
-	hop, err := config.ChainProfileContent(static.BaseContext, static.HiddifyOptions)
+	hop, err := config.ChainProfileContent(static.BaseContext, hopt)
 	if err != nil {
 		return nil
 	}
@@ -55,12 +55,12 @@ func startRequestKey(in *StartRequest) []byte {
 }
 
 // asksWhatRuns says whether the request is for what the engine runs already.
-func asksWhatRuns(in *StartRequest) bool {
+func asksWhatRuns(in *StartRequest, hopt *config.HiddifyOptions) bool {
 	in, err := loadLastStartRequestIfNeeded(in)
 	if err != nil {
 		return false
 	}
-	key := startRequestKey(in)
+	key := startRequestKey(in, hopt)
 	return key != nil && bytes.Equal(key, appliedRequest)
 }
 

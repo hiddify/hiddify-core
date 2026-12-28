@@ -35,6 +35,11 @@ import (
 	_ "google.golang.org/grpc/encoding/gzip"
 )
 
+// MaxMessageSize is the largest request a server of the core takes: a start of the VPN service carries the
+// profile and the local files it names, up to 32 MB of them (adminbgservice.writeResources). gRPC's own
+// limit is 4 MB.
+const MaxMessageSize = 64 << 20
+
 type CoreService struct {
 	UnimplementedCoreServer
 }
@@ -75,7 +80,7 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 	}
 	static.BaseContext = libbox.BaseContext(platformInterface)
 	static.setupDebug = params.Debug
-	static.debug = params.Debug
+	static.debug.Store(params.Debug)
 	static.globalPlatformInterface = platformInterface
 	tcpConn := true // runtime.GOOS == "windows" // TODO add TVOS
 	libbox.Setup(
@@ -104,10 +109,12 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 	sWorkingPath = params.WorkingDir
 	sSetupMode = params.Mode
 	cleanupLeftovers()
-	goroutineSnapshotsOnce.Do(func() {
-		keepPreviousGoroutineSnapshot(sWorkingPath, sSetupMode)
-		go writeGoroutineSnapshots(static.BaseContext, sWorkingPath, sSetupMode)
-	})
+	if !runRecordsOff {
+		goroutineSnapshotsOnce.Do(func() {
+			keepPreviousGoroutineSnapshot(sWorkingPath, sSetupMode)
+			go writeGoroutineSnapshots(static.BaseContext, sWorkingPath, sSetupMode)
+		})
+	}
 	// a check still running would write its result into the database of the new working directory
 	config.StopTLSEngineCheck()
 	os.Chdir(sWorkingPath)
@@ -135,7 +142,9 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 	if err != nil {
 		return E.Cause(err, "create logger")
 	}
-	startHeartbeat(sWorkingPath) // first: it reads the previous run's draft, which the recorder takes away
+	if !runRecordsOff {
+		startHeartbeat(sWorkingPath) // first: it reads the previous run's draft, which the recorder takes away
+	}
 	startOOMRecorder()
 
 	Log(LogLevel_DEBUG, LogType_CORE, fmt.Sprintf("StartGrpcServerByMode %s %d\n", params.Listen, params.Mode))
@@ -166,9 +175,8 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 		}
 	} else {
 		// settings := db.GetTable[hcommon.AppSettings]()
-		_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: val.Value.(string)}, false)
-		if err != nil {
-			Log(LogLevel_ERROR, LogType_CORE, E.Cause(err, "ChangeHiddifySettings").Error())
+		if err := restoreHiddifySettings(val.Value.(string)); err != nil {
+			Log(LogLevel_ERROR, LogType_CORE, E.Cause(err, "read the kept settings").Error())
 		}
 
 	}
@@ -249,7 +257,7 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 	// every later Setup answer "already started" with nothing listening
 	var server *grpc.Server
 	if mode == SetupMode_GRPC_BACKGROUND_INSECURE || mode == SetupMode_GRPC_NORMAL_INSECURE {
-		server = grpc.NewServer()
+		server = grpc.NewServer(grpc.MaxRecvMsgSize(MaxMessageSize))
 	} else {
 		if err := loadServerCertificate(); err != nil {
 			return nil, err
@@ -272,7 +280,7 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 
 		// Create a new gRPC server with TLS credentials
 		creds := credentials.NewTLS(tlsConfig)
-		server = grpc.NewServer(grpc.Creds(creds))
+		server = grpc.NewServer(grpc.Creds(creds), grpc.MaxRecvMsgSize(MaxMessageSize))
 	}
 	// Register your gRPC service here
 	RegisterCoreServer(server, &CoreService{})

@@ -2,7 +2,6 @@ package hcore
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/ioutil"
@@ -24,13 +23,45 @@ import (
 
 func RunStandalone(ctx context.Context, hiddifySettingPath string, configPath string, defaultConfig config.HiddifyOptions) error {
 	fmt.Println("Running in standalone mode")
+	// before the start: a signal while it runs ended the process with what it had set up in place, in
+	// router mode the routing of the whole network
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	return runStandalone(ctx, signals, hiddifySettingPath, configPath, defaultConfig)
+}
+
+// runStandalone runs the core until a signal comes, also while it starts.
+func runStandalone(ctx context.Context, signals chan os.Signal, hiddifySettingPath string, configPath string, defaultConfig config.HiddifyOptions) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	started := make(chan error, 1)
+	go func() { started <- beginStandalone(ctx, hiddifySettingPath, configPath, defaultConfig) }()
+	select {
+	case err := <-started:
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Waiting for CTRL+C to stop\n")
+		<-signals
+	case <-signals:
+	}
+	signal.Stop(signals) // a second one ends a stop that hangs
+	fmt.Printf("CTRL+C recived-->stopping\n")
+	cancel() // a start or an update under way gives up, and none begins after the stop
+	_, err := Stop()
+	return err
+}
+
+// beginStandalone starts the core with the config at configPath, and its updates.
+func beginStandalone(ctx context.Context, hiddifySettingPath string, configPath string, defaultConfig config.HiddifyOptions) error {
 	current, err := readAndBuildConfig(ctx, hiddifySettingPath, configPath, &defaultConfig)
 	if err != nil {
 		fmt.Printf("Error in read and build config %v", err)
 		return err
 	}
 	// the start sees the settings the config was built with: router mode, for one
-	static.HiddifyOptions = current.HiddifyHiddifyOptions
+	static.HiddifyOptions.Store(current.HiddifyHiddifyOptions)
 
 	_, err = startStandalone(ctx, current)
 	if err != nil {
@@ -38,16 +69,7 @@ func RunStandalone(ctx context.Context, hiddifySettingPath string, configPath st
 		return err
 	}
 	go updateConfigInterval(ctx, current, hiddifySettingPath, configPath)
-
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
-
-	fmt.Printf("Waiting for CTRL+C to stop\n")
-	<-sigChan
-	fmt.Printf("CTRL+C recived-->stopping\n")
-	_, err = Stop()
-
-	return err
+	return nil
 }
 
 type ConfigResult struct {
@@ -61,7 +83,7 @@ type ConfigResult struct {
 func readAndBuildConfig(ctx context.Context, hiddifySettingPath string, configPath string, defaultConfig *config.HiddifyOptions) (ConfigResult, error) {
 	var result ConfigResult
 
-	result, err := readConfigContent(configPath)
+	result, err := readConfigContent(ctx, configPath)
 	if err != nil {
 		return result, err
 	}
@@ -101,15 +123,19 @@ func readAndBuildConfig(ctx context.Context, hiddifySettingPath string, configPa
 	return result, nil
 }
 
-func readConfigContent(configPath string) (ConfigResult, error) {
+// standaloneDownloadLimit is how long a download of the subscription may take, its body included; a
+// variable for the tests.
+var standaloneDownloadLimit = 2 * time.Minute
+
+func readConfigContent(ctx context.Context, configPath string) (ConfigResult, error) {
 	var content string
 	var refreshInterval int
 
 	if strings.HasPrefix(configPath, "http://") || strings.HasPrefix(configPath, "https://") {
-		client := &http.Client{}
+		client := &http.Client{Timeout: standaloneDownloadLimit}
 
 		// Create a new request
-		req, err := http.NewRequest("GET", configPath, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, configPath, nil)
 		if err != nil {
 			fmt.Println("Error creating request:", err)
 			return ConfigResult{}, err
@@ -121,6 +147,9 @@ func readConfigContent(configPath string) (ConfigResult, error) {
 			return ConfigResult{}, err
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode > 299 {
+			return ConfigResult{}, fmt.Errorf("the subscription server answered %s", resp.Status)
+		}
 
 		body, err := ioutil.ReadAll(resp.Body)
 		if err != nil {
@@ -214,14 +243,36 @@ func buildStandaloneConfig(ctx context.Context, ropt *config.ReadOptions, hopts 
 	return string(configStr), nil
 }
 
+// maxRefreshInterval is the longest wait between two updates, in hours: a year. A provider's larger
+// number means never, and overflowed to no wait at all.
+const maxRefreshInterval = 365 * 24
+
+// refreshHour is the unit of the interval; a variable for the tests.
+var refreshHour = time.Hour
+
+// refreshWait is the wait before the next update: the interval of the last answer, or the one before it
+// when that gave none.
+func refreshWait(interval int, before time.Duration) time.Duration {
+	if interval <= 0 {
+		return before
+	}
+	return time.Duration(min(interval, maxRefreshInterval)) * refreshHour
+}
+
 func updateConfigInterval(ctx context.Context, current ConfigResult, hiddifySettingPath string, configPath string) {
-	if current.RefreshInterval <= 0 {
+	wait := refreshWait(current.RefreshInterval, 0)
+	if wait <= 0 {
 		return
 	}
 
 	down := false
 	for {
-		<-time.After(time.Duration(current.RefreshInterval) * time.Hour)
+		wait = refreshWait(current.RefreshInterval, wait)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
 		new, err := readAndBuildConfig(ctx, hiddifySettingPath, configPath, current.HiddifyHiddifyOptions)
 		if err != nil {
 			continue
@@ -275,27 +326,16 @@ var startStandalone = func(ctx context.Context, it ConfigResult) (*CoreInfoRespo
 	})
 }
 
+// ReadHiddifyOptionsAt reads a settings file over the defaults: what it does not name keeps its default,
+// as in the settings the app sends.
 func ReadHiddifyOptionsAt(path string) (*config.HiddifyOptions, error) {
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var options config.HiddifyOptions
-	err = json.Unmarshal(content, &options)
-	if err != nil {
+	options := config.DefaultHiddifyOptions()
+	if err := readHiddifySettings(string(content), options); err != nil {
 		return nil, err
 	}
-	if options.Warp.WireguardConfigStr != "" {
-		err := json.Unmarshal([]byte(options.Warp.WireguardConfigStr), &options.Warp.WireguardConfig)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if options.Warp2.WireguardConfigStr != "" {
-		err := json.Unmarshal([]byte(options.Warp2.WireguardConfigStr), &options.Warp2.WireguardConfig)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return &options, nil
+	return options, nil
 }

@@ -24,7 +24,7 @@ func TestRouteOffline(t *testing.T) {
 	require.NoError(t, Setup(&SetupRequest{BasePath: dir, WorkingDir: dir, TempDir: dir, Mode: SetupMode_OLD}, nil))
 	_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{}, false)
 	require.NoError(t, err)
-	before := *static.HiddifyOptions
+	before := *static.HiddifyOptions.Load()
 
 	var content bytes.Buffer
 	require.NoError(t, srs.Write(&content, option.PlainRuleSet{Rules: []option.HeadlessRule{{
@@ -77,7 +77,7 @@ func TestRouteOffline(t *testing.T) {
 	require.NotEmpty(t, test(&RouteTestRequest{Target: "example.com", Network: "udp"}).Error, "Block QUIC")
 
 	require.Equal(t, CoreStates_STOPPED, currentCoreState())
-	require.Equal(t, before.EnableTun, static.HiddifyOptions.EnableTun, "the test's settings are not kept")
+	require.Equal(t, before.EnableTun, static.HiddifyOptions.Load().EnableTun, "the test's settings are not kept")
 
 	// it leaves the core as it was: a start follows, and the test then runs on it
 	_, err = ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: hotReloadSettings(t, freeTCPPort(t), "warn")}, false)

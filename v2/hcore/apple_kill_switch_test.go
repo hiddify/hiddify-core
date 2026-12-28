@@ -20,8 +20,11 @@ func (p appleTunnel) IncludeAllNetworks() bool    { return p.allNetworks }
 
 // The config that runs, by what the tunnel says of its kill switch (hiddify-app#3048).
 func TestBuildRunningConfigAppleKillSwitch(t *testing.T) {
-	oldOptions, oldPlatform := static.HiddifyOptions, static.globalPlatformInterface
-	t.Cleanup(func() { static.HiddifyOptions, static.globalPlatformInterface = oldOptions, oldPlatform })
+	oldOptions, oldPlatform := static.HiddifyOptions.Load(), static.globalPlatformInterface
+	t.Cleanup(func() {
+		static.HiddifyOptions.Store(oldOptions)
+		static.globalPlatformInterface = oldPlatform
+	})
 	const profile = `{"outbounds":[{"type":"socks","tag":"a","server":"127.0.0.1","server_port":1080}]}`
 	for _, c := range []struct {
 		platform libbox.PlatformInterface
@@ -32,11 +35,11 @@ func TestBuildRunningConfigAppleKillSwitch(t *testing.T) {
 		{appleTunnel{allNetworks: true}, "system"},
 		{appleTunnel{extension: true, allNetworks: true}, ""},
 	} {
-		static.HiddifyOptions = config.DefaultHiddifyOptions()
-		static.HiddifyOptions.EnableTun, static.HiddifyOptions.TUNStack = true, "system"
+		static.HiddifyOptions.Store(config.DefaultHiddifyOptions())
+		static.HiddifyOptions.Load().EnableTun, static.HiddifyOptions.Load().TUNStack = true, "system"
 		static.globalPlatformInterface = c.platform
 		ctx := libbox.BaseContext(nil)
-		options, _, err := buildRunningConfig(context.WithoutCancel(ctx), &StartRequest{ConfigContent: profile})
+		options, _, err := buildRunningConfig(context.WithoutCancel(ctx), &StartRequest{ConfigContent: profile}, static.settings())
 		require.NoError(t, err)
 		found := false
 		for _, inbound := range options.Inbounds {

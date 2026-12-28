@@ -71,6 +71,13 @@ var crashMarker = regexp.MustCompile(`(?m)^(panic: |fatal error: |runtime: |SIG[
 // panic also has every goroutine in its crash report (debug.SetTraceback("all")).
 const goroutineSnapshotInterval = time.Minute
 
+// runRecordsOff: neither the goroutines nor the heartbeat (heartbeat.go) are written while the core runs.
+var runRecordsOff bool
+
+// SkipRunRecords, called before Setup, leaves out what the core writes about its run every few seconds:
+// the app sends it with a report, and `run` has no app. On a router it went to the flash, all day.
+func SkipRunRecords() { runRecordsOff = true }
+
 func goroutineSnapshotPath(workingPath string, mode SetupMode) string {
 	return filepath.Join(workingPath, "data", fmt.Sprintf("goroutines-%s.txt", strings.ToLower(mode.String())))
 }

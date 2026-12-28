@@ -325,6 +325,7 @@ func isUserProxy(tag, typ string) bool {
 // KeepOnlyProxies drops the profile's proxies that are not in keep, except those a kept one goes
 // through (its detour, and theirs), and returns how many were dropped.
 func KeepOnlyProxies(ctx context.Context, input *option.Options, keep map[string]bool) int {
+	settleDetours(input) // to the proxies themselves, not to a group of them
 	needed := make(map[string]bool, len(keep))
 	for tag := range keep {
 		needed[tag] = true

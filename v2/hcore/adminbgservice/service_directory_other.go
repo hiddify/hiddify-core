@@ -11,3 +11,6 @@ func prepareServiceDirectory(dir, action string) error {
 func writeBuildStamp(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o644)
 }
+
+// prepareCoreDirectory makes the engine's folder.
+func prepareCoreDirectory(path string) error { return os.MkdirAll(path, 0o700) }

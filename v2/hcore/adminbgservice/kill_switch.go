@@ -45,6 +45,10 @@ const userStopReleaseDelay = 5 * time.Second
 // user's stop: a close that hangs must not keep the computer offline.
 const userStopCloseLimit = 10 * time.Second
 
+// releaseRetryLimit is the longest wait between two tries to remove a rule that could not be removed: the
+// first is after userStopReleaseDelay, and each next one takes twice as long.
+const releaseRetryLimit = time.Minute
+
 // killSwitchStatusAge is how long Status reuses a look at the system's firewall: the app asks for
 // the status every two seconds, and on macOS a look runs pfctl.
 const killSwitchStatusAge = 3 * time.Second
@@ -70,6 +74,8 @@ type killSwitchGuard struct {
 	// pending is the release after the user's stop, and generation tells a timer replaced since.
 	pending    *time.Timer
 	generation uint64
+	// retryDelay is how long the last failed release waited for its next try, 0 after one that worked.
+	retryDelay time.Duration
 	// failure is why the last Engage failed, empty when it did not: Status reports it.
 	failure atomic.Value
 
@@ -126,30 +132,32 @@ func killSwitchOptions(allowLAN bool) killswitch.Options {
 }
 
 // apply sets or removes the rule as a start, reload or restart with settingsJSON wants it.
-func (g *killSwitchGuard) apply(settingsJSON string) {
+// set tells that the rule was not there, or not so, before.
+func (g *killSwitchGuard) apply(settingsJSON string) (set bool) {
 	if g == nil {
-		return
+		return false
 	}
 	settings, ok := killSwitchOf(settingsJSON)
 	if !ok {
 		log.Printf("admin_bgservice: kill switch: the settings cannot be read, the firewall stays as it is")
-		return
+		return false
 	}
 	g.access.Lock()
 	defer g.access.Unlock()
 	if g.closed {
-		return
+		return false
 	}
 	g.cancelPendingLocked()
 	if !settings.firewall {
 		g.releaseLocked("the kill switch or its firewall is off")
-		return
+		return false
 	}
 	options := killSwitchOptions(settings.allowLAN)
 	if g.inPlaceLocked(options) {
-		return
+		return false
 	}
 	g.engageLocked(options)
+	return g.failure.Load().(string) == ""
 }
 
 // inPlaceLocked says whether the rule is set with options already: a reload does not set it again.
@@ -188,17 +196,30 @@ func (g *killSwitchGuard) engageLocked(options killswitch.Options) {
 func (g *killSwitchGuard) releaseLocked(reason string) error {
 	g.failure.Store("")
 	_, found := g.firewall.Saved()
+	mayBeSet := found
 	if !found {
-		if active, err := g.firewall.Active(); err == nil && !active {
+		active, err := g.firewall.Active()
+		if err == nil && !active {
 			return nil
 		}
+		mayBeSet = err == nil // else the system has no such firewall, as a kernel without nftables
 	}
 	err := g.firewall.Release()
 	g.forgetCheck()
 	if err != nil {
 		log.Printf("admin_bgservice: kill switch: the firewall could not be removed (%s): %v", reason, err)
+		// The rule has to go, and nobody may ask again: with no VPN the computer is offline. Tried again
+		// until it goes or a start wants it, by the next service when this one ends before.
+		if mayBeSet {
+			_ = g.firewall.SetReleasePending(true)
+			if !g.closed {
+				g.retryDelay = min(max(2*g.retryDelay, g.delay), releaseRetryLimit)
+				g.releaseLaterLocked(g.retryDelay, reason)
+			}
+		}
 		return err
 	}
+	g.retryDelay = 0
 	log.Printf("admin_bgservice: kill switch: the firewall is removed: %s", reason)
 	return nil
 }
@@ -243,6 +264,12 @@ func (g *killSwitchGuard) releaseAfter(delay time.Duration) {
 		g.generation++
 	}
 	_ = g.firewall.SetReleasePending(true)
+	g.releaseLaterLocked(delay, "the user stopped the VPN")
+}
+
+// releaseLaterLocked removes the rule after delay, unless it is cancelled (cancelPendingLocked) or
+// replaced before.
+func (g *killSwitchGuard) releaseLaterLocked(delay time.Duration, reason string) {
 	generation := g.generation
 	g.pending = time.AfterFunc(delay, func() {
 		g.access.Lock()
@@ -252,7 +279,7 @@ func (g *killSwitchGuard) releaseAfter(delay time.Duration) {
 		}
 		g.pending = nil
 		g.generation++
-		_ = g.releaseLocked("the user stopped the VPN")
+		_ = g.releaseLocked(reason)
 	})
 }
 

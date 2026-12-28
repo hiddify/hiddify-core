@@ -90,7 +90,7 @@ func probeOffline(ctx context.Context, req *RouteTestRequest, target routeTarget
 		return nil, errCoreBusy
 	}
 
-	hopt := static.HiddifyOptions
+	hopt := static.settings()
 	if req.GetHiddifySettingsJson() != "" {
 		hopt = config.DefaultHiddifyOptions()
 		if err := readHiddifySettings(req.GetHiddifySettingsJson(), hopt); err != nil {

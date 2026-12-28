@@ -74,3 +74,6 @@ func writePublicBuildStamp(path string, data []byte) error {
 	}
 	return os.Rename(f.Name(), path)
 }
+
+// prepareCoreDirectory makes the engine's folder.
+func prepareCoreDirectory(path string) error { return os.MkdirAll(path, 0o700) }

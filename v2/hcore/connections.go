@@ -53,7 +53,7 @@ func (h *HiddifyInstance) ConnectionsListener(req *ConnectionsRequest, stream gr
 		interval = max(time.Duration(req.GetIntervalMs())*time.Millisecond, connectionsMinInterval)
 	}
 	findProcess := false
-	if options := static.HiddifyOptions; options != nil {
+	if options := static.HiddifyOptions.Load(); options != nil {
 		findProcess = options.FindProcess
 	}
 	list := connectionLister{previous: map[uuid.UUID][2]int64{}}

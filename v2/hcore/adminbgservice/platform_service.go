@@ -28,8 +28,11 @@ type hiddifyNext struct {
 	certificate *tls.Certificate
 	// see hiddifyAdminBG.stopByManager
 	stopByManager func() error
-	// ended closes when the service stops; it ends watchApp
+	// ended closes when the service stops; it ends watchApp and waitForPort
 	ended chan struct{}
+	// waitsForPort: a port another program has is waited for instead of failing, by a service that the
+	// system would start again only to fail again (see waitForPort)
+	waitsForPort bool
 }
 
 var port int = 18020
@@ -51,7 +54,37 @@ func CleanupLeftovers() {
 	hcore.CleanupLeftovers(work, func(_ hcore.LogLevel, message string) { log.Print(message) })
 }
 
+// portRetryInterval is how often waitForPort tries; a variable for the tests.
+var portRetryInterval = 2 * time.Second
+
+// waitForPort listens on address once the program that has it is gone; nil when the service stops first.
+//
+// The service has to be there meanwhile: with the kill switch's firewall in place after a crash or a
+// reboot, one that ended because of the port left the computer offline, and nothing in the app could
+// change that. While it runs, stopping it, or installing it again from the app, removes the firewall.
+func waitForPort(address string, ended <-chan struct{}) net.Listener {
+	for {
+		select {
+		case <-ended:
+			return nil
+		case <-time.After(portRetryInterval):
+		}
+		if listener, err := net.Listen("tcp", address); err == nil {
+			return listener
+		}
+	}
+}
+
 func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Server, error) {
+	var lis net.Listener
+	if !m.waitsForPort {
+		// before the kill switch's firewall: a service that can not run must not set it and end
+		var err error
+		if lis, err = net.Listen("tcp", listenAddressG); err != nil {
+			log.Printf("failed to listen: %v", err)
+			return nil, err
+		}
+	}
 	// the kill switch's firewall first: a service that died with it, or a reboot, must not leave a
 	// moment without it (see kill_switch.go)
 	m.adminBg = &hiddifyAdminBG{
@@ -64,10 +97,11 @@ func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Serve
 	// an engine killed with the service (a crash, SIGKILL) left its TUN's routing behind: the host
 	// has no network until the app connects again, so undo it before waiting for the app
 	CleanupLeftovers()
-	lis, err := net.Listen("tcp", listenAddressG)
-	if err != nil {
-		log.Printf("failed to listen: %v", err)
-		return nil, err
+	if lis == nil {
+		var err error
+		if lis, err = net.Listen("tcp", listenAddressG); err != nil {
+			log.Printf("failed to listen, trying again until the port is free: %v", err)
+		}
 	}
 	var serverOptions []grpc.ServerOption
 	if m.secret != "" {
@@ -82,8 +116,14 @@ func (m *hiddifyNext) StartAdminBgGrpcServer(listenAddressG string) (*grpc.Serve
 		adminbg.RegisterControl(s)
 	}
 
-	log.Printf("Server listening on %s", listenAddressG)
+	ended := m.ended
 	go func() {
+		if lis == nil {
+			if lis = waitForPort(listenAddressG, ended); lis == nil {
+				return
+			}
+		}
+		log.Printf("Server listening on %s", listenAddressG)
 		if err := s.Serve(lis); err != nil {
 			log.Printf("failed to serve: %v", err)
 		}
@@ -112,12 +152,13 @@ func (m *hiddifyNext) Start(s service.Service) error {
 	if s != nil && !service.Interactive() {
 		m.stopByManager = s.Stop
 	}
+	m.ended = make(chan struct{})
+	m.waitsForPort = true
 	if _, err = m.StartAdminBgGrpcServer(fmt.Sprintf("127.0.0.1:%d", port)); err != nil {
 		return err
 	}
 	// macOS's service has a copy of the app of its own, and is not told of the app's removal
 	if m.stopByManager != nil && runtime.GOOS != "darwin" {
-		m.ended = make(chan struct{})
 		go m.adminBg.watchApp(m.ended, func() { m.removeItself(s.Uninstall, s.Stop) })
 	}
 	return nil

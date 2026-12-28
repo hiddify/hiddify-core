@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -64,7 +63,7 @@ func build(path string, optionsPath string) error {
 
 	hiddifyOptions := &defaultConfigs // config.DefaultHiddifyOptions()
 	if optionsPath != "" {
-		hiddifyOptions, err = readHiddifyOptionsAt(optionsPath)
+		hiddifyOptions, err = hcore.ReadHiddifyOptionsAt(optionsPath)
 		if err != nil {
 			return err
 		}
@@ -107,32 +106,6 @@ func readConfigAt(ctx context.Context, path string) (*option.Options, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &options, nil
-}
-
-func readHiddifyOptionsAt(path string) (*config.HiddifyOptions, error) {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var options config.HiddifyOptions
-	err = json.Unmarshal(content, &options)
-	if err != nil {
-		return nil, err
-	}
-	if options.Warp.WireguardConfigStr != "" {
-		err := json.Unmarshal([]byte(options.Warp.WireguardConfigStr), &options.Warp.WireguardConfig)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if options.Warp2.WireguardConfigStr != "" {
-		err := json.Unmarshal([]byte(options.Warp2.WireguardConfigStr), &options.Warp2.WireguardConfig)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	return &options, nil
 }
 

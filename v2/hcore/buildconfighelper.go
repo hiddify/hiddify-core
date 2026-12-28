@@ -3,6 +3,7 @@ package hcore
 import (
 	"context"
 	"encoding/json"
+	"sync"
 
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/db"
@@ -15,11 +16,12 @@ import (
 
 func BuildConfigJson(ctx context.Context, in *StartRequest) (string, error) {
 	Log(LogLevel_DEBUG, LogType_CORE, "Stating Service ")
-	if isProtectedContent(ctx, in) || config.ChainProfileProtected(ctx, static.HiddifyOptions) {
+	hopt := static.settings()
+	if isProtectedContent(ctx, in) || config.ChainProfileProtected(ctx, hopt) {
 		return "", config.ErrProtected
 	}
 
-	parsedContent, err := BuildConfig(ctx, in)
+	parsedContent, err := buildConfigWith(ctx, in, hopt)
 	if err != nil {
 		return "", err
 	}
@@ -28,18 +30,22 @@ func BuildConfigJson(ctx context.Context, in *StartRequest) (string, error) {
 }
 
 func BuildConfig(ctx context.Context, in *StartRequest) (*option.Options, error) {
+	return buildConfigWith(ctx, in, static.settings())
+}
+
+func buildConfigWith(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (*option.Options, error) {
 	Log(LogLevel_DEBUG, LogType_CORE, "Building Config...")
 
 	readOpt := &config.ReadOptions{Content: in.ConfigContent, Path: in.ConfigPath}
 	if !in.EnableRawConfig {
-		// hcontent, err := json.MarshalIndent(static.HiddifyOptions, "", " ")
+		// hcontent, err := json.MarshalIndent(hopt, "", " ")
 		// if err != nil {
 		// 	return nil, err
 		// }
 
 		// Log(LogLevel_DEBUG, LogType_CORE, "Building config ", string(hcontent))
 		// Log(LogLevel_DEBUG, LogType_CORE, "Building config ")
-		return config.BuildConfig(ctx, static.HiddifyOptions, readOpt)
+		return config.BuildConfig(ctx, hopt, readOpt)
 	}
 	options, err := config.ReadSingOptions(ctx, readOpt)
 	if err != nil {
@@ -81,28 +87,48 @@ func (s *CoreService) ChangeHiddifySettings(ctx context.Context, in *ChangeHiddi
 	return ChangeHiddifySettings(in, true)
 }
 
-func ChangeHiddifySettings(in *ChangeHiddifySettingsRequest, insert bool) (*CoreInfoResponse, error) {
-	static.HiddifyOptions = config.DefaultHiddifyOptions()
-	defer func() {
-		applyLogLevel(static.HiddifyOptions.LogLevel)
-		scheduleLogLevelEnd(static.HiddifyOptions)
-	}()
+// settingsChange has one change of the settings at a time, so that the ones kept are the ones in use.
+// A start does not wait for it.
+var settingsChange sync.Mutex
 
-	if in.HiddifySettingsJson == "" {
-		return &CoreInfoResponse{}, nil
+// ChangeHiddifySettings replaces the settings, and keeps them for the next Setup with insert. Ones that
+// can not be read change nothing: the ones before stay, in use and kept.
+func ChangeHiddifySettings(in *ChangeHiddifySettingsRequest, insert bool) (*CoreInfoResponse, error) {
+	options := config.DefaultHiddifyOptions()
+	if in.HiddifySettingsJson != "" {
+		if err := readHiddifySettings(in.HiddifySettingsJson, options); err != nil {
+			return nil, err
+		}
 	}
-	if insert {
+	settingsChange.Lock()
+	defer settingsChange.Unlock()
+	if insert && in.HiddifySettingsJson != "" {
 		settings := db.GetTable[hcommon.AppSettings]()
 		settings.UpdateInsert(&hcommon.AppSettings{
 			Id:    "HiddifySettingsJson",
 			Value: in.HiddifySettingsJson,
 		})
 	}
-
-	if err := readHiddifySettings(in.HiddifySettingsJson, static.HiddifyOptions); err != nil {
-		return nil, err
-	}
+	useSettings(options)
 	return &CoreInfoResponse{}, nil
+}
+
+// useSettings puts options in place of the settings; they are not changed after it.
+func useSettings(options *config.HiddifyOptions) {
+	static.HiddifyOptions.Store(options)
+	applyLogLevel(options.LogLevel)
+	scheduleLogLevelEnd(options)
+}
+
+// restoreHiddifySettings puts the settings kept from an earlier run in use. What does not read in them,
+// of another version of the core, is its default: the rest is still what the user chose.
+func restoreHiddifySettings(settings string) error {
+	options := config.DefaultHiddifyOptions()
+	err := readHiddifySettings(settings, options)
+	settingsChange.Lock()
+	defer settingsChange.Unlock()
+	useSettings(options)
+	return err
 }
 
 // readHiddifySettings reads the settings the app sends into options, over what they hold.
@@ -132,10 +158,11 @@ func GenerateConfig(ctx context.Context, in *GenerateConfigRequest) (response *G
 		Log(LogLevel_ERROR, LogType_CONFIG, recovered.Error())
 		response, err = nil, recovered
 	})
-	if static.HiddifyOptions == nil {
-		static.HiddifyOptions = config.DefaultHiddifyOptions()
+	hopt := static.settings()
+	if hopt == nil {
+		hopt = config.DefaultHiddifyOptions()
 	}
-	config, err := config.ParseBuildConfigBytes(ctx, static.HiddifyOptions, &config.ReadOptions{Path: in.Path})
+	config, err := config.ParseBuildConfigBytes(ctx, hopt, &config.ReadOptions{Path: in.Path})
 	if err != nil {
 		return nil, err
 	}

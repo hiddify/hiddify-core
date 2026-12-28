@@ -101,15 +101,20 @@ func remoteDNSRouteRule(opt *HiddifyOptions, detour string) (option.Rule, bool) 
 	}, true
 }
 
+// getDnsAddress is a DNS address of the settings as a URL: one without a scheme is a plain DNS server.
 func getDnsAddress(d string) string {
+	d = strings.TrimSpace(d)
 	// the system resolver is no host: "udp://local" was a server named "local"
 	if d == C.DNSTypeLocal {
 		return d
 	}
-	if !strings.Contains(d, "://") {
-		return "udp://" + d
+	if strings.Contains(d, "://") {
+		return d
 	}
-	return d
+	if ip, err := netip.ParseAddr(d); err == nil && ip.Is6() {
+		return "udp://[" + d + "]"
+	}
+	return "udp://" + d
 }
 
 func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string][]string) error {
@@ -136,17 +141,18 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	if err != nil {
 		return err
 	}
-	remote_no_warp_dns, err := getDNSServerOptions(DNSRemoteNoWarpTag, opt.RemoteDnsAddress, DNSDirectTag, OutboundWARPConfigDetour)
+	remote_no_warp_dns, err := getDNSServerOptions(DNSRemoteNoWarpTag, remoteAddr, DNSDirectTag, OutboundWARPConfigDetour)
 	if err != nil {
 		return err
 	}
 
 	direct_detour := OutboundDirectFragmentTag
-	if strings.HasPrefix(opt.DirectDnsAddress, "udp://") || !strings.Contains(opt.DirectDnsAddress, "://") {
+	directAddr := getDnsAddress(opt.DirectDnsAddress)
+	if strings.HasPrefix(directAddr, "udp://") || directAddr == C.DNSTypeLocal {
 		direct_detour = ""
 	}
 
-	direct_dns, err := getDNSServerOptions(DNSDirectTag, opt.DirectDnsAddress, DNSLocalTag, direct_detour)
+	direct_dns, err := getDNSServerOptions(DNSDirectTag, directAddr, DNSLocalTag, direct_detour)
 	if err != nil {
 		return err
 	}
@@ -222,7 +228,7 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 		group := remoteGroup.Options.(*option.GroupDNSServerOptions)
 		group.Servers = append(group.Servers, server.Tag)
 	}
-	directGroup, directMembers, err := getDNSGroupOptions(DNSMultiDirectTag, *direct_dns, opt.DirectDnsAddress, DNSLocalTag, false, func(address string) string {
+	directGroup, directMembers, err := getDNSGroupOptions(DNSMultiDirectTag, *direct_dns, directAddr, DNSLocalTag, false, func(address string) string {
 		if strings.HasPrefix(address, "udp://") {
 			return ""
 		}

@@ -62,6 +62,8 @@ var (
 	applyEngine  = adminbg.Apply
 	reloadEngine = adminbg.Reload
 	stopEngine   = adminbg.StopEngine
+	// resetConnections closes the engine's connections, which are then made again
+	resetConnections = hcore.ResetConnections
 )
 
 // exitProcess ends the service's process; a variable for the tests.
@@ -153,14 +155,17 @@ func (s *hiddifyAdminBG) startBridge(cancel context.Context, in *AdminBgStartReq
 // for a start and a reload, which differ only in how the engine applies them.
 // fullCoreDirectories are the base and working dirs of the engine the service runs.
 func fullCoreDirectories() (base string, work string) {
-	base = filepath.Join(serviceDataDirectory(), "core")
+	base = filepath.Join(serviceDataDirectory(), coreDirectoryName)
 	return base, filepath.Join(base, "work")
 }
 
 func fullCoreOptions(in *AdminBgStartRequest) (*adminbg.Options, error) {
 	base, work := fullCoreDirectories()
 	temp := filepath.Join(base, "temp")
-	for _, directory := range []string{base, work, temp, filepath.Join(work, "data")} {
+	if err := prepareCoreDirectory(base); err != nil {
+		return nil, err
+	}
+	for _, directory := range []string{work, temp, filepath.Join(work, "data")} {
 		if err := os.MkdirAll(directory, 0o700); err != nil {
 			return nil, err
 		}
@@ -249,9 +254,7 @@ func (s *hiddifyAdminBG) Reload(ctx context.Context, in *AdminBgStartRequest) (r
 	}
 	options, err := fullCoreOptions(in)
 	if err == nil {
-		// the kill switch turned on or off with the other settings
-		s.killSwitch.apply(options.SettingsJSON)
-		err = reloadEngine(cancel, options, nil)
+		err = s.reloadWith(cancel, options, runtime.GOOS)
 	}
 	if err == nil {
 		s.lanSharing.apply(options.SettingsJSON)
@@ -260,6 +263,18 @@ func (s *hiddifyAdminBG) Reload(ctx context.Context, in *AdminBgStartRequest) (r
 		return &AdminBgResponse{Message: err.Error()}, err
 	}
 	return &AdminBgResponse{Message: "OK"}, nil
+}
+
+// reloadWith has the running engine take options, and the kill switch, which may be turned on or off with them.
+func (s *hiddifyAdminBG) reloadWith(cancel context.Context, options *adminbg.Options, system string) error {
+	set := s.killSwitch.apply(options.SettingsJSON)
+	err := reloadEngine(cancel, options, nil)
+	if set && system == "darwin" {
+		// pf lets a connection pass only from its first packet on: those the engine has to its servers
+		// would hang until they time out
+		resetConnections()
+	}
+	return err
 }
 
 var resourceNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)

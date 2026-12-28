@@ -30,6 +30,7 @@ func init() {
 
 func runCommand(cmd *cobra.Command, args []string) {
 	mode := hcore.SetupMode_GRPC_NORMAL_INSECURE
+	hcore.SkipRunRecords()
 	err := hcore.Setup(
 		&hcore.SetupRequest{
 			BasePath:          "./tmp",

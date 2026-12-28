@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -35,6 +36,9 @@ var leftovers struct {
 	running, applying engineLeftovers
 	// set by EnableUserSystemProxy, for a root core's engine
 	userProxy string
+	// where a core before this one left the system proxy, which could not be turned off yet: they stay
+	// in the marker for the next cleanup
+	unrestored []string
 }
 
 // engineLeftovers is what an engine's config changes in the host.
@@ -114,13 +118,20 @@ func engineApplied(applied bool) {
 func engineClosed() {
 	leftovers.access.Lock()
 	defer leftovers.access.Unlock()
+	if leftovers.running.proxy != "" {
+		leftovers.unrestored = nil // the inbound turned the system proxy off, wherever it pointed
+	}
 	leftovers.running, leftovers.applying = engineLeftovers{}, engineLeftovers{}
 	writeLeftoversLocked()
 }
 
+// markUserSystemProxy marks the system proxy EnableUserSystemProxy sets; "" once it is turned off.
 func markUserSystemProxy(address string) {
 	leftovers.access.Lock()
 	defer leftovers.access.Unlock()
+	if address == "" {
+		leftovers.unrestored = nil
+	}
 	leftovers.userProxy = address
 	writeLeftoversLocked()
 }
@@ -150,7 +161,7 @@ func routingTuns(options *option.Options) []tunLeftover {
 
 func writeLeftoversLocked() {
 	var addresses []string
-	for _, address := range []string{leftovers.running.proxy, leftovers.applying.proxy, leftovers.userProxy} {
+	for _, address := range append([]string{leftovers.running.proxy, leftovers.applying.proxy, leftovers.userProxy}, leftovers.unrestored...) {
 		if address != "" && !slices.Contains(addresses, address) {
 			addresses = append(addresses, address)
 		}
@@ -183,14 +194,20 @@ func writeMarker(path string, content []byte) {
 
 // cleanupLeftovers undoes what a core killed earlier in this core's working dir left in the host.
 func cleanupLeftovers() {
-	CleanupLeftovers(sWorkingPath, func(level LogLevel, message string) {
+	unrestored := CleanupLeftovers(sWorkingPath, func(level LogLevel, message string) {
 		Log(level, LogType_CORE, message)
 	})
+	leftovers.access.Lock()
+	leftovers.unrestored = unrestored
+	leftovers.access.Unlock()
 }
 
 // CleanupLeftovers undoes what a core killed earlier in workingDir left in the host. A service
 // calls it as it starts, before any core runs: its engine starts only when the app connects.
-func CleanupLeftovers(workingDir string, logf func(level LogLevel, message string)) {
+//
+// It returns where the system proxy still points, as it could not be turned off (no desktop session
+// yet, for one): the marker keeps them, for the next cleanup.
+func CleanupLeftovers(workingDir string, logf func(level LogLevel, message string)) (unrestored []string) {
 	cleanupForwarding(workingDir, logf)
 	if path := leftoverPath(workingDir, "tun.on"); path != "" {
 		if content, err := os.ReadFile(path); err == nil {
@@ -208,13 +225,19 @@ func CleanupLeftovers(workingDir string, logf func(level LogLevel, message strin
 	if path := leftoverPath(workingDir, "system-proxy.on"); path != "" {
 		if content, err := os.ReadFile(path); err == nil {
 			for _, address := range strings.Fields(string(content)) {
-				if err := restoreSystemProxy(address); err != nil {
+				if _, _, err := net.SplitHostPort(address); err != nil {
+					logf(LogLevel_WARNING, "reading the system proxy a stopped core left: "+err.Error())
+				} else if !systemProxyMayPointAt(address) {
+					logf(LogLevel_INFO, "the system proxy a stopped core left at "+address+" is not in use any more")
+				} else if err := restoreSystemProxy(address); err != nil {
+					unrestored = append(unrestored, address)
 					logf(LogLevel_WARNING, "restoring the system proxy a stopped core left at "+address+": "+err.Error())
 				} else {
 					logf(LogLevel_INFO, "restored the system proxy a stopped core left at "+address)
 				}
 			}
-			_ = os.Remove(path)
+			writeMarker(path, []byte(strings.Join(unrestored, "\n")))
 		}
 	}
+	return unrestored
 }

@@ -30,9 +30,9 @@ func encryptedProfiles(t *testing.T, password string) map[string]string {
 
 // Unlock with no password opened the profile with the app key, and gave out and saved its plain config.
 func TestUnlockTakesTheProvidersPassword(t *testing.T) {
-	previous := static.HiddifyOptions
-	t.Cleanup(func() { static.HiddifyOptions = previous })
-	static.HiddifyOptions = config.DefaultHiddifyOptions()
+	previous := static.HiddifyOptions.Load()
+	t.Cleanup(func() { static.HiddifyOptions.Store(previous) })
+	static.HiddifyOptions.Store(config.DefaultHiddifyOptions())
 	ctx := libbox.BaseContext(nil)
 	for _, provider := range []string{"", "provider"} {
 		for name, profile := range encryptedProfiles(t, provider) {
@@ -64,9 +64,9 @@ func TestUnlockTakesTheProvidersPassword(t *testing.T) {
 // The standalone mode (`HiddifyCli run`) starts an already built config, which was taken for a plain
 // profile: current-config.json and the last start request held it.
 func TestStandaloneKeepsAnEncryptedProfileProtected(t *testing.T) {
-	previous := static.HiddifyOptions
+	previous := static.HiddifyOptions.Load()
 	t.Cleanup(func() {
-		static.HiddifyOptions = previous
+		static.HiddifyOptions.Store(previous)
 		redact.Set(nil)
 	})
 	ctx := libbox.BaseContext(nil)
@@ -80,13 +80,13 @@ func TestStandaloneKeepsAnEncryptedProfileProtected(t *testing.T) {
 		require.NoError(t, err, name)
 		require.Equal(t, name != "plain", built.Protected, name)
 
-		static.HiddifyOptions = built.HiddifyHiddifyOptions
+		static.HiddifyOptions.Store(built.HiddifyHiddifyOptions)
 		request := &StartRequest{ConfigContent: built.Config, EnableRawConfig: true}
 		start := ctx
 		if built.Protected {
 			start = withProtectedSource(ctx)
 		}
-		options, err := buildConfigToRun(start, request)
+		options, err := buildConfigToRun(start, request, static.settings())
 		require.NoError(t, err, name)
 		saved := filepath.Join(dir, "current-config.json")
 		require.NoError(t, os.WriteFile(saved, []byte("older"), 0o600))
@@ -123,7 +123,7 @@ func TestAFailedHotReloadKeepsTheRunningProfileHidden(t *testing.T) {
 	cancelled, cancel := context.WithCancel(static.BaseContext)
 	cancel()
 	static.lock.Lock()
-	_, err = reloadRunning(cancelled, plain)
+	_, err = reloadRunning(cancelled, plain, static.settings())
 	static.lock.Unlock()
 	require.ErrorIs(t, err, context.Canceled)
 	require.Equal(t, "***", redact.String("hidden.example"))

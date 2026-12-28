@@ -30,8 +30,8 @@ import (
 // buildRunningConfig builds the config the core runs. A core that delegates the system proxy (see
 // config.InboundOptions.DelegateSystemProxy) takes it out of the config here and returns its
 // address, which is recorded (recordDelegatedSystemProxy) once the engine runs the config.
-func buildRunningConfig(ctx context.Context, in *StartRequest) (*option.Options, *config.SystemProxyTarget, error) {
-	options, err := buildConfigToRun(ctx, in)
+func buildRunningConfig(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (*option.Options, *config.SystemProxyTarget, error) {
+	options, err := buildConfigToRun(ctx, in, hopt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -39,7 +39,7 @@ func buildRunningConfig(ctx context.Context, in *StartRequest) (*option.Options,
 		freeClashAPIPort(options, static.startedService.Load() != nil)
 		fitAppleKillSwitch(options, static.globalPlatformInterface)
 	}
-	return options, takeDelegatedSystemProxy(options), nil
+	return options, takeDelegatedSystemProxy(options, hopt), nil
 }
 
 // fitAppleKillSwitch changes a TUN stack that cannot run under Apple's kill switch
@@ -54,8 +54,8 @@ func fitAppleKillSwitch(options *option.Options, platform libbox.PlatformInterfa
 	}
 }
 
-func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, error) {
-	options, err := buildConfigToRunUnprotected(ctx, in, static.HiddifyOptions)
+func buildConfigToRun(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (*option.Options, error) {
+	options, err := buildConfigToRunUnprotected(ctx, in, hopt)
 	if err != nil {
 		if isProtectedContent(ctx, in) {
 			err = protectedConfigError(ctx, in, err)
@@ -63,7 +63,7 @@ func buildConfigToRun(ctx context.Context, in *StartRequest) (*option.Options, e
 		return nil, err
 	}
 	// an encrypted profile behind the chain hop is protected as an encrypted main profile is
-	protectRun(ctx, isProtectedContent(ctx, in) || config.ChainProfileProtected(ctx, static.HiddifyOptions), options)
+	protectRun(ctx, isProtectedContent(ctx, in) || config.ChainProfileProtected(ctx, hopt), options)
 	return options, nil
 }
 
@@ -72,13 +72,13 @@ func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *co
 		return nil, errors.New("HiddifyOptions not initialized")
 	}
 	if in.EnableRawConfig { // a raw config keeps the tags the user wrote
-		return BuildConfig(ctx, in)
+		return buildConfigWith(ctx, in, hopt)
 	}
 	input, err := config.ReadSingOptions(ctx, &config.ReadOptions{Content: in.ConfigContent, Path: in.ConfigPath})
 	if err != nil {
 		return nil, err
 	}
-	stableProfileTags(ctx, in.ConfigPath, input)
+	stableProfileTags(ctx, profileKey(in), input)
 	// the profile's filter first: the proxies it drops are not the profile's for what follows
 	if keep := config.FilteredProxies(ctx, input, hopt); len(keep) > 0 {
 		total := len(config.UserProxyTags(input))
