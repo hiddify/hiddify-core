@@ -2087,13 +2087,14 @@ Define the message equivalent of SetupParameters
 <a name="hcore-SkippedLink"></a>
 
 ### SkippedLink
-A link that could not be read. It holds no part of the link.
+A link that could not be read. It holds no part of the link but its name.
 
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | number | [int32](#int32) |  | its place among the configs of the content, from 1; comments and blank lines are not counted; 0 when it is not known (an Xray outbound, a Clash relay group) |
 | reason | [string](#string) |  |  |
+| name | [string](#string) |  | the name the link has, for the user and not for a log; empty when it has none |
 
 
 

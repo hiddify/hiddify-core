@@ -7,6 +7,10 @@ Changelog
 
 Added
 ~~~~~
+- Links with patterniha's `dialMode=Decoy222.<mode>` are read: a decoy ClientHello that names an allowed site goes first and is
+  lost before the server (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md). On iOS and macOS the decoy is
+  inside the ClientHello.
+- `Parse` tells the name of every link left out too (`SkippedLink.name`), not only its number and reason.
 - `keep-top-same-country` (off by default): keep top keeps only the proxies whose server is in the country of
   their exit, and the automatic modes choose among those (hiddify-app #3092).
 - `mend` on a proxy and on its server repairs what the line loses, over UDP and TCP. Off unless it is set

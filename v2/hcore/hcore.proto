@@ -288,12 +288,14 @@ message ParseResponse {
   repeated SkippedLink skipped = 9;
 }
 
-// A link that could not be read. It holds no part of the link.
+// A link that could not be read. It holds no part of the link but its name.
 message SkippedLink {
   // its place among the configs of the content, from 1; comments and blank lines are not counted;
   // 0 when it is not known (an Xray outbound, a Clash relay group)
   int32 number = 1;
   string reason = 2;
+  // the name the link has, for the user and not for a log; empty when it has none
+  string name = 3;
 }
 
 message EncodifyEncodeRequest {

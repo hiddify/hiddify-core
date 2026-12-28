@@ -56,13 +56,17 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 	named := map[string]bool{} // connections (links without their fragment, with their chain) that a single-server config names
 	isXray := false
 	left := map[string]bool{} // the servers left out: an aggregate config repeats those of the others
-	skip := func(outbound map[string]any, reason string) {
+	skip := func(config, outbound map[string]any, reason string) {
 		connection := maps.Clone(outbound)
 		delete(connection, "tag")
 		content, _ := json.Marshal(connection) // decoded JSON or YAML
 		if !left[string(content)] {
 			left[string(content)] = true
-			skipped.Add(0, reason)
+			name, _ := outbound["tag"].(string)
+			if remarks, _ := config["remarks"].(string); remarks != "" && (name == "" || genericXrayTag.MatchString(name)) {
+				name = remarks
+			}
+			skipped.Add(0, name, reason)
 		}
 	}
 	for _, config := range configs {
@@ -85,7 +89,7 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 				if !protocolName.MatchString(protocol) {
 					protocol = "outbound"
 				}
-				skip(outbound, "not supported: "+protocol)
+				skip(config, outbound, "not supported: "+protocol)
 			}
 		}
 		if len(proxies) == 0 {
@@ -117,17 +121,17 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 			protocol, _ := outbound["protocol"].(string)
 			hops, reason := xrayHops(byTag, outbound)
 			if reason != "" {
-				skip(outbound, protocol+": "+reason)
+				skip(config, outbound, protocol+": "+reason)
 				continue
 			}
 			chain, ok := xrayChain(hops)
 			if !ok {
-				skip(outbound, protocol+": "+xrayHopLeft)
+				skip(config, outbound, protocol+": "+xrayHopLeft)
 				continue
 			}
 			link := xrayOutboundShareLink(outbound)
 			if link == "" {
-				skip(outbound, protocol+": its settings could not be read") // libxray does not tell why
+				skip(config, outbound, protocol+": its settings could not be read") // libxray does not tell why
 				continue
 			}
 			tag, _ := outbound["tag"].(string)

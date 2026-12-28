@@ -156,7 +156,7 @@ func parseProtected(ctx context.Context, in *ParseRequest, path string) (*ParseR
 func skippedLinks(links []ray2sing.SkippedLink) []*SkippedLink {
 	list := make([]*SkippedLink, len(links))
 	for i, link := range links {
-		list[i] = &SkippedLink{Number: int32(link.Number), Reason: link.Reason}
+		list[i] = &SkippedLink{Number: int32(link.Number), Name: link.Name, Reason: link.Reason}
 	}
 	return list
 }

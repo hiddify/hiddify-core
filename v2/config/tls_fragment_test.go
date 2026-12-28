@@ -224,3 +224,16 @@ func fragmentCertificate(t *testing.T) (tls.Certificate, string, string) {
 	}
 	return certificate, string(certPEM), string(keyPEM)
 }
+
+// A link's Decoy222 needs the ClientHello in one piece: the user's fragment is left out for it alone.
+func TestFragmentLeavesADecoyLinkAlone(t *testing.T) {
+	options := buildFragmentConfig(t, `{"enable-fragment":true,"fragment-size":"1-10","fragment-sleep":"0"}`,
+		`{"type":"vless","tag":"decoy","server":"192.0.2.1","server_port":443,"uuid":"`+fragmentUUID+`","tls":{"enabled":true,"server_name":"real.example"},"finalmask":{"tcp":[{"type":"decoy222","settings":{"mode":"auto.chatgpt.com"}}]}}`,
+		`{"type":"vless","tag":"plain","server":"192.0.2.2","server_port":443,"uuid":"`+fragmentUUID+`","tls":{"enabled":true,"server_name":"real.example"}}`)
+	if fragment, _ := fragmentOf(t, options, "decoy"); fragment.Enabled {
+		t.Error("the fragment splits the ClientHello of the decoy")
+	}
+	if fragment, _ := fragmentOf(t, options, "plain"); !fragment.Enabled {
+		t.Error("the other proxy has no fragment")
+	}
+}

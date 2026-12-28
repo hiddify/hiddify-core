@@ -67,7 +67,7 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 		var group clash.ProxyGroup
 		if err := document.Groups[i].Decode(&group); err != nil {
 			if group.Type == "relay" {
-				config.skipped.Add(0, clashReason("relay", err))
+				config.skipped.Add(0, group.Name, clashReason("relay", err))
 			}
 			continue // only the relay groups are used
 		}
@@ -108,7 +108,7 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 			failures[i] = hops.visit(proxy.Name).reason()
 		}
 		if failures[i] != nil {
-			config.skipped.Add(i+1, clashReason(proxy.Type, failures[i]))
+			config.skipped.Add(i+1, clashText(proxy.raw["name"]), clashReason(proxy.Type, failures[i]))
 			continue
 		}
 		proxy.DialerProxy = "" // see addClashHops
@@ -120,7 +120,7 @@ func readClashConfig(content []byte) (config *clashConfig, isClash bool) {
 			continue
 		}
 		if err := hops.visit(name).reason(); err != nil {
-			config.skipped.Add(0, clashReason("relay", err))
+			config.skipped.Add(0, name, clashReason("relay", err))
 		} else if path := hops.relays[name]; len(path) > 1 {
 			config.relays = append(config.relays, clashRelay{name: name, path: path})
 		}

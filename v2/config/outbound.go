@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/hiddify/finalmask"
 	"github.com/sagernet/sing-box/option"
 )
 
@@ -122,6 +123,9 @@ func patchOutboundFragment(base option.Outbound, configOpt HiddifyOptions) optio
 	if configOpt.TLSTricks.EnableFragment {
 		if opts, ok := base.Options.(option.DialerOptionsWrapper); ok {
 			dialer := opts.TakeDialerOptions()
+			if finalmask.HasDecoy222(dialer.FinalMask) {
+				return base // the link hides its ClientHello with a decoy, which needs it in one piece
+			}
 			dialer.TCPFastOpen = false
 			if !dialer.TLSFragment.Enabled {
 				dialer.TLSFragment = configOpt.TLSTricks.TLSFragment()

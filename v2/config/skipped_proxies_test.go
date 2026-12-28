@@ -118,15 +118,15 @@ func TestXrayServersWithoutALinkAreTold(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, tags, 1)
 	require.Equal(t, ray2sing.SkippedLinks{Count: 2, FirstReason: "not supported: wireguard", Links: []ray2sing.SkippedLink{
-		{Reason: "not supported: wireguard"},
-		{Reason: "trojan: its settings could not be read"},
+		{Name: "secret", Reason: "not supported: wireguard"},
+		{Name: "secret § 2", Reason: "trojan: its settings could not be read"},
 	}}, skipped)
 
 	tags, skipped, err = parseSkipping(t, config(xrayGood+","+broken))
 	require.NoError(t, err)
 	require.Len(t, tags, 1)
 	require.Equal(t, ray2sing.SkippedLinks{Count: 1, FirstReason: "trojan: its settings could not be read", Links: []ray2sing.SkippedLink{
-		{Reason: "trojan: its settings could not be read"},
+		{Name: "secret", Reason: "trojan: its settings could not be read"},
 	}}, skipped)
 
 	// an aggregate config repeats the servers of the others under another tag
@@ -146,7 +146,7 @@ func TestClashProxiesLeftOutAreListed(t *testing.T) {
 `)
 	require.NoError(t, err)
 	require.Equal(t, []ray2sing.SkippedLink{
-		{Number: 2, Reason: "not supported: snell"},
-		{Number: 4, Reason: "trojan: a proxy it connects through could not be read"},
+		{Number: 2, Name: "a", Reason: "not supported: snell"},
+		{Number: 4, Name: "c", Reason: "trojan: a proxy it connects through could not be read"},
 	}, skipped.Links)
 }
