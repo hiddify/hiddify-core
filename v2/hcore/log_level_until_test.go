@@ -21,19 +21,19 @@ func TestLogLevelEndsInTheCore(t *testing.T) {
 	_, err := ChangeHiddifySettings(traceSettings(time.Now().Add(150*time.Millisecond)), false)
 	require.NoError(t, err)
 	require.Equal(t, LogLevel_TRACE, LogLevel(static.logLevel.Load()))
-	require.True(t, static.debug)
+	require.True(t, static.debug.Load())
 
 	require.Eventually(t, func() bool { return LogLevel(static.logLevel.Load()) == LogLevel_WARNING }, 2*time.Second, 10*time.Millisecond)
 	logLevelEnd.Lock()
-	require.Equal(t, "warn", static.HiddifyOptions.LogLevel)
-	require.Empty(t, static.HiddifyOptions.LogLevelUntil)
+	require.Equal(t, "warn", static.HiddifyOptions.Load().LogLevel)
+	require.Empty(t, static.HiddifyOptions.Load().LogLevelUntil)
 	logLevelEnd.Unlock()
-	require.Equal(t, static.setupDebug, static.debug)
+	require.Equal(t, static.setupDebug, static.debug.Load())
 
 	_, err = ChangeHiddifySettings(traceSettings(time.Now().Add(-time.Minute)), false)
 	require.NoError(t, err)
 	require.Equal(t, LogLevel_WARNING, LogLevel(static.logLevel.Load()))
-	require.Equal(t, "warn", static.HiddifyOptions.LogLevel)
+	require.Equal(t, "warn", static.HiddifyOptions.Load().LogLevel)
 }
 
 // Settings set during a session replace its end: the old timer does not touch them.
@@ -46,7 +46,7 @@ func TestLogLevelEndOfReplacedSettings(t *testing.T) {
 	require.NoError(t, err)
 	time.Sleep(300 * time.Millisecond)
 	require.Equal(t, LogLevel_TRACE, LogLevel(static.logLevel.Load()))
-	require.Equal(t, "trace", static.HiddifyOptions.LogLevel)
+	require.Equal(t, "trace", static.HiddifyOptions.Load().LogLevel)
 }
 
 // The app's panic level is the core's fatal: it fell into the default and logged as info.

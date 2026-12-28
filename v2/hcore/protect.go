@@ -120,7 +120,7 @@ func parseProtected(ctx context.Context, in *ParseRequest, path string) (*ParseR
 		u = &config.Unprotected{Stored: opened.Content, Content: opened.Content}
 	}
 	ctx, skipped := config.WithSkippedLinks(ctx)
-	normalized, err := config.ParseConfigBytes(ctx, &config.ReadOptions{Content: string(u.Content)}, true, static.HiddifyOptions, false)
+	normalized, err := config.ParseConfigBytes(ctx, &config.ReadOptions{Content: string(u.Content)}, true, static.settings(), false)
 	if err != nil {
 		if u.Protection != confenc.None {
 			err = redact.New(confenc.SecretStrings(u.Content)).Error(err)

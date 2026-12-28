@@ -102,7 +102,7 @@ func TestKeepTopCountChangesInPlace(t *testing.T) {
 	}
 	require.Eventually(t, usedIs("proxy-1", "proxy-2", "proxy-3", "proxy-4", "proxy-5"), 60*time.Second, 20*time.Millisecond)
 	instance, atStart := static.startedService.Load().Instance(), profileProxies()
-	base := strings.TrimSuffix(hotReloadSettings(t, int(static.HiddifyOptions.MixedPort), "warn"), "}") + ","
+	base := strings.TrimSuffix(hotReloadSettings(t, int(static.HiddifyOptions.Load().MixedPort), "warn"), "}") + ","
 	reload := func(count int) {
 		t.Helper()
 		_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: base + settings(count) + "}"}, false)

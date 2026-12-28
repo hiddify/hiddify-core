@@ -29,7 +29,11 @@ start_service() {
   procd_set_param stderr "$log_stderr"
   procd_set_param limits core="unlimited"
   procd_set_param limits nofile="1000000 1000000"
-  procd_set_param respawn
+  # try again every 5 seconds, for good (the 0): with procd's defaults a router whose internet came up
+  # after the core, which could not download its subscription yet, stayed without it
+  procd_set_param respawn 3600 5 0
+  # router mode puts the routing and the forwarding back before it ends (procd kills it after 5)
+  procd_set_param term_timeout 15
   procd_close_instance
 }
 

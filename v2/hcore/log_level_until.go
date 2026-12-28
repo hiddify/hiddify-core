@@ -41,7 +41,7 @@ func coreLogLevel(name string) LogLevel {
 func applyLogLevel(name string) {
 	level := coreLogLevel(name)
 	static.logLevel.Store(int32(level))
-	static.debug = static.setupDebug || level <= LogLevel_DEBUG
+	static.debug.Store(static.setupDebug || level <= LogLevel_DEBUG)
 	if box := static.Box(); box != nil {
 		if boxLevel, err := log.ParseLevel(name); err == nil {
 			box.LogFactory().SetLevel(boxLevel)
@@ -77,7 +77,7 @@ func scheduleLogLevelEnd(opt *config.HiddifyOptions) {
 		logLevelEnd.Lock()
 		defer logLevelEnd.Unlock()
 		// settings set since then have their own end, or none
-		if static.HiddifyOptions != opt {
+		if static.HiddifyOptions.Load() != opt {
 			return
 		}
 		logLevelEnd.timer = nil
@@ -87,8 +87,12 @@ func scheduleLogLevelEnd(opt *config.HiddifyOptions) {
 
 func endLogLevelLocked(opt *config.HiddifyOptions) {
 	after := opt.LogLevelAfter
+	ended := *opt
+	ended.LogLevel = after
+	ended.LogLevelUntil, ended.LogLevelAfter = "", ""
+	if !static.HiddifyOptions.CompareAndSwap(opt, &ended) {
+		return // settings set since then
+	}
 	Log(LogLevel_INFO, LogType_CORE, "log level ", opt.LogLevel, " ended, back to ", after)
-	opt.LogLevel = after
-	opt.LogLevelUntil, opt.LogLevelAfter = "", ""
 	applyLogLevel(after)
 }

@@ -32,6 +32,7 @@ func Restart(ctx context.Context, in *StartRequest) (*CoreInfoResponse, error) {
 func queueRestartLocked(ctx context.Context, in *StartRequest) <-chan operationResult {
 	signalStopLocked()
 	ctx = withStopSignalLocked(ctx)
+	hopt := static.settings()
 	return enqueueLocked(operationStart, "restart", func() (*CoreInfoResponse, error) {
 		log.Debug("[Service] Restarting")
 		if response, err := stopLocked(); err != nil {
@@ -41,12 +42,12 @@ func queueRestartLocked(ctx context.Context, in *StartRequest) <-chan operationR
 			// what the old engine held goes back before the new one needs it (needsRoomToReload)
 			debug.FreeOSMemory()
 		}
-		if C.IsAndroid && static.HiddifyOptions.EnableTun {
+		if C.IsAndroid && hopt != nil && hopt.EnableTun {
 			sleepContext(ctx, time.Second)
 		}
 		if err := contextErr(ctx); err != nil {
 			return cancelledStart(err)
 		}
-		return startServiceLocked(ctx, in)
+		return startServiceLocked(ctx, in, hopt)
 	})
 }

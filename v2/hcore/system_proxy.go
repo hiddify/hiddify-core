@@ -25,10 +25,15 @@ var systemProxyState struct {
 	proxy settings.SystemProxy
 }
 
+// newSystemProxy is the system proxy of this system's settings; a variable for the tests.
+var newSystemProxy = func(server M.Socksaddr, supportSOCKS bool) (settings.SystemProxy, error) {
+	return settings.NewSystemProxy(context.Background(), server, supportSOCKS, nil)
+}
+
 // takeDelegatedSystemProxy takes the system proxy out of options when this core delegates it, and
 // returns where it pointed.
-func takeDelegatedSystemProxy(options *option.Options) *config.SystemProxyTarget {
-	if hopts := static.HiddifyOptions; hopts != nil && hopts.DelegateSystemProxy {
+func takeDelegatedSystemProxy(options *option.Options, hopt *config.HiddifyOptions) *config.SystemProxyTarget {
+	if hopt != nil && hopt.DelegateSystemProxy {
 		return config.TakeSystemProxy(options)
 	}
 	return nil
@@ -43,11 +48,13 @@ func recordDelegatedSystemProxy(target *config.SystemProxyTarget) {
 }
 
 // DelegatedSystemProxy is where the running config's system proxy points, for the user's core to
-// set; nil when it has none, or when this core sets its own.
+// set; nil when it has none, or when this core sets its own. The app asks once, right after the start,
+// which returns before the first ping: an engine runs then as much as in STARTED (see
+// cleanupStoppedEngine).
 func DelegatedSystemProxy() *config.SystemProxyTarget {
 	systemProxyState.access.Lock()
 	defer systemProxyState.access.Unlock()
-	if currentCoreState() != CoreStates_STARTED {
+	if static.startedService.Load() == nil {
 		return nil
 	}
 	return systemProxyState.delegated
@@ -109,17 +116,22 @@ func EnableUserSystemProxy(address string, supportSOCKS bool) error {
 	}
 	systemProxyState.access.Lock()
 	defer systemProxyState.access.Unlock()
-	disableUserSystemProxyLocked()
-	proxy, err := settings.NewSystemProxy(context.Background(), server, supportSOCKS, nil)
+	if err := disableUserSystemProxyLocked(); err != nil {
+		Log(LogLevel_WARNING, LogType_CORE, "turning off the system proxy set before: ", err.Error()) // replaced below
+	}
+	proxy, err := newSystemProxy(server, supportSOCKS)
 	if err != nil {
 		return E.Cause(err, "set system proxy")
 	}
-	if err := proxy.Enable(); err != nil {
-		_ = proxy.Close()
-		return E.Cause(err, "set system proxy")
-	}
+	// before Enable, which may set one desktop's proxy and fail at the next one's, or be killed half way
 	systemProxyState.proxy = proxy
 	markUserSystemProxy(server.String())
+	if err := proxy.Enable(); err != nil {
+		if disableErr := disableUserSystemProxyLocked(); disableErr != nil {
+			Log(LogLevel_WARNING, LogType_CORE, "turning off a system proxy that was set in part: ", disableErr.Error())
+		}
+		return E.Cause(err, "set system proxy")
+	}
 	return nil
 }
 
@@ -130,14 +142,18 @@ func DisableUserSystemProxy() error {
 	return disableUserSystemProxyLocked()
 }
 
+// disableUserSystemProxyLocked keeps the proxy and its marker when it can not turn it off: it points at
+// a port that closes, so the next disable, or the next core (cleanupLeftovers), has to.
 func disableUserSystemProxyLocked() error {
 	proxy := systemProxyState.proxy
 	if proxy == nil {
 		return nil
 	}
+	if err := proxy.Disable(); err != nil {
+		return err
+	}
 	systemProxyState.proxy = nil
-	err := proxy.Disable()
 	markUserSystemProxy("")
 	_ = proxy.Close()
-	return err
+	return nil
 }

@@ -17,7 +17,9 @@ type HiddifyInstance struct {
 	// (streams, commands, the connectivity watcher) reads it at any time, so it is atomic, and a
 	// reader takes it once (Instance) instead of reading it again for the box and the context.
 	startedService atomic.Pointer[daemon.StartedService]
-	HiddifyOptions *config.HiddifyOptions
+	// HiddifyOptions are the settings, whole: they are replaced, never changed in place, so an
+	// operation reads one set of them (settings) while others are sent.
+	HiddifyOptions atomic.Pointer[config.HiddifyOptions]
 	// activeConfigPath string
 	CoreLogFactory            log.Factory
 	coreInfoObserver          *monitoring.Broadcaster[*CoreInfoResponse]
@@ -29,7 +31,7 @@ type HiddifyInstance struct {
 	lock                      sync.Mutex
 	globalPlatformInterface   libbox.PlatformInterface
 	previousStartRequest      *StartRequest
-	debug                     bool
+	debug                     atomic.Bool
 	setupDebug                bool // debug as the platform set the core up; debug adds a verbose log level, which can end
 	ListenPort                uint16
 	BaseContext               context.Context
@@ -45,4 +47,15 @@ var static = &HiddifyInstance{
 	systemInfoObserver:        monitoring.NewBroadcaster[*SystemInfo](context.Background()),
 	outboundsInfoObserver:     monitoring.NewBroadcaster[*OutboundGroupList](context.Background()),
 	mainOutboundsInfoObserver: monitoring.NewBroadcaster[*OutboundGroupList](context.Background()),
+}
+
+// settings is a copy of the settings as they are now, nil when there are none: an operation takes it
+// once. A copy, since building a config fills in some of them.
+func (h *HiddifyInstance) settings() *config.HiddifyOptions {
+	current := h.HiddifyOptions.Load()
+	if current == nil {
+		return nil
+	}
+	settings := *current
+	return &settings
 }

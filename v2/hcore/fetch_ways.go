@@ -109,7 +109,7 @@ func githubFallbackNeeded(response *FetchUrlResponse) bool {
 // outbound of a running config does. Swapped by tests.
 var fragmentTransport = func() (http.RoundTripper, error) {
 	tricks := config.TLSTricks{}
-	if options := static.HiddifyOptions; options != nil {
+	if options := static.HiddifyOptions.Load(); options != nil {
 		tricks = options.TLSTricks
 	}
 	if tricks.FragmentSize == "" {

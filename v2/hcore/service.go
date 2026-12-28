@@ -127,7 +127,7 @@ func buildService(ctx context.Context, options option.Options, created *atomic.P
 	logInterface := LogInterface{}
 	bopts := daemon.ServiceOptions{
 		Context:     ctx,
-		Debug:       static.debug,
+		Debug:       static.debug.Load(),
 		LogMaxLines: 100,
 		// Options:           *options,
 		Handler:       &logInterface,
