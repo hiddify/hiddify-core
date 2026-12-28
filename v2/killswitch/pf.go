@@ -15,6 +15,11 @@ const pfAnchor = "com.apple/hiddify.killswitch"
 // whole ruleset: the passes let a packet out before the block, and nothing after the anchor lets
 // out what the block dropped.
 //
+// The passes keep no state. With state, pf lets a pass match only the packet that opens a TCP
+// connection (it adds "flags S/SA"), and the answers to a connection a device of the local network
+// opened to this one, or the packets of one that was open before the rule, would reach the block.
+// The rule looks at every packet that leaves and at none that comes in, so it needs no state.
+//
 // pf knows no process, so the core's sockets pass by their owner, root: the service runs as root.
 // Other daemons of root (software update, push) then go out directly too while the TUN is down;
 // every app of the user and the system's DNS (mDNSResponder) does not.
@@ -23,7 +28,7 @@ func pfRules(options Options) string {
 	rules.WriteString("# Hiddify kill switch: nothing leaves outside the tunnel\n")
 	for _, item := range passes(options) {
 		for _, line := range pfPass(item, options) {
-			fmt.Fprintf(&rules, "%s # %s\n", line, item.name)
+			fmt.Fprintf(&rules, "%s no state # %s\n", line, item.name)
 		}
 	}
 	rules.WriteString("block drop out quick all\n")
