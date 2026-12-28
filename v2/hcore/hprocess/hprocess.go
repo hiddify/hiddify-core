@@ -3,19 +3,7 @@
 // started them is gone, and both must keep full speed while the app is in the background.
 package hprocess
 
-import (
-	"os"
-	"time"
-)
-
-// Alive reports whether the process with the id is still running.
-func Alive(pid int32) bool {
-	process, err := os.FindProcess(int(pid))
-	if err != nil {
-		return false
-	}
-	return processSignalAlive(process)
-}
+import "time"
 
 // WaitOwnerGone returns true once the process pid has been gone for two checks in a row, or false
 // when done closes first (or there is no process to watch).

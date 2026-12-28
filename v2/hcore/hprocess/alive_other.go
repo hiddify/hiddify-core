@@ -1,9 +1,11 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package hprocess
 
 import "os"
 
-func processSignalAlive(process *os.Process) bool {
-	return process != nil
+// Alive reports whether the process with the id is still running.
+func Alive(pid int32) bool {
+	_, err := os.FindProcess(int(pid))
+	return err == nil
 }
