@@ -276,7 +276,15 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs a core through several stages")
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	// it also tells the exits' IP: the services on the internet do not answer through these proxies, and one that
+	// was put to rest while its place was being asked for stayed open until the last of them was given up
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ip" {
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.7","country_code":"DE"}`))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	t.Cleanup(target.Close)
 	// eight proxies: four answer, the fastest two of them last in the profile
 	delays := map[int]time.Duration{4: 250 * time.Millisecond, 2: 400 * time.Millisecond, 5: 150 * time.Millisecond, 7: 20 * time.Millisecond}
@@ -288,7 +296,7 @@ func TestKeepTopLoadsInStages(t *testing.T) {
 		}
 		outbounds = append(outbounds, socks(fmt.Sprint("proxy-", i), port))
 	}
-	path := keepTopCore(t, fmt.Sprintf(`"keep-top":3,"keep-top-batch":3,"connection-test-url":%q`, target.URL), outbounds...)
+	path := keepTopCore(t, fmt.Sprintf(`"keep-top":3,"keep-top-batch":3,"connection-test-url":%q,"ipinfo-url":%q`, target.URL, target.URL+"/ip"), outbounds...)
 	monitor := monitoring.Get(static.Context())
 	atStart := profileProxies()
 	require.Len(t, atStart, 8, "the config has the whole profile")
