@@ -133,10 +133,13 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 			renames[end.Tag] = rename(end.Tag)
 		}
 	}
-	var members []string
-	add := func(tag string) {
+	var members, autoMembers []string // autoMembers are those the lowest group picks from
+	add := func(tag string, isMessage bool) {
 		if !strings.Contains(tag, "§hide§") { // a hidden helper is not a choice
 			members = append(members, renames[tag])
+			if !isMessage {
+				autoMembers = append(autoMembers, renames[tag])
+			}
 		}
 	}
 	for _, out := range input.Outbounds {
@@ -151,7 +154,7 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 		for _, proxy := range withLegs([]option.Outbound{out}) {
 			chainProfileDetour(proxy.Options, detour, renames)
 		}
-		add(out.Tag)
+		add(out.Tag, isMessageOutbound(out))
 		out.Tag = renames[out.Tag]
 		*outbounds = append(*outbounds, out)
 	}
@@ -165,18 +168,22 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 		}
 		end = *patched
 		chainProfileDetour(end.Options, detour, renames)
-		add(end.Tag)
+		add(end.Tag, isMessageEndpoint(end))
 		end.Tag = renames[end.Tag]
 		*endpoints = append(*endpoints, end)
 	}
 	if len(members) == 0 {
 		return fmt.Errorf("%s: the hop's profile has no usable proxy", opt.ChainStatus)
 	}
-	if len(members) == 1 {
+	if len(autoMembers) < 2 {
+		first := members[0]
+		if len(autoMembers) == 1 {
+			first = autoMembers[0]
+		}
 		*outbounds = append(*outbounds, option.Outbound{
 			Type:    C.TypeSelector,
 			Tag:     tag,
-			Options: &option.SelectorOutboundOptions{Outbounds: option.OutboundReferences(members...), Default: option.OutboundReference{Tag: members[0]}, InterruptExistConnections: true},
+			Options: &option.SelectorOutboundOptions{Outbounds: option.OutboundReferences(members...), Default: option.OutboundReference{Tag: first}, InterruptExistConnections: true},
 		})
 		return nil
 	}
@@ -186,7 +193,7 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 			Type: C.TypeBalancer,
 			Tag:  lowest,
 			Options: &option.BalancerOutboundOptions{
-				Outbounds:                 members,
+				Outbounds:                 autoMembers,
 				Strategy:                  "lowest-delay",
 				DelayAcceptableRatio:      2,
 				Tolerance:                 BalancerTolerance,

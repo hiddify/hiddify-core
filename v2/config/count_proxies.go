@@ -66,6 +66,31 @@ func isUsableOutbound(out option.Outbound) bool {
 	return true
 }
 
+// isMessageOutbound says whether out is no server but a line of text for the user, as panels put the
+// traffic and days left at the top of a subscription: a proxy on port 1, or on no address. An automatic group
+// began on it, being the first, and lost every connection until a server answered its test
+// (hiddify-app #3145). A proxy on this device's own address may be one the user runs, so unlike
+// isUsableOutbound this does not take it for a message.
+func isMessageOutbound(out option.Outbound) bool {
+	server, ok := out.Options.(option.ServerOptionsWrapper)
+	if !ok {
+		return false
+	}
+	options := server.TakeServerOptions()
+	return isMessageServer(options.Server, options.ServerPort)
+}
+
+// isMessageEndpoint is isMessageOutbound for an endpoint.
+func isMessageEndpoint(end option.Endpoint) bool {
+	wireguard, ok := end.Options.(*option.WireGuardEndpointOptions)
+	return ok && len(wireguard.Peers) > 0 && isMessageServer(wireguard.Peers[0].Address, wireguard.Peers[0].Port)
+}
+
+func isMessageServer(address string, port uint16) bool {
+	ip, err := netip.ParseAddr(strings.Trim(address, "[]"))
+	return port == 1 || err == nil && ip.IsUnspecified()
+}
+
 func isUsableEndpoint(end option.Endpoint) bool {
 	if end.Type == C.TypeHInvalidConfig {
 		return false

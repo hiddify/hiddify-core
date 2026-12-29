@@ -219,7 +219,8 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	var endpoints []option.Endpoint
 	var tags []string
 	// balancerTags are the tags the "lowest" and "balance" groups pick from: every selectable one
-	// but a plain direct, which only the select group offers
+	// but a plain direct and a message of the panel (isMessageOutbound), which only the select group
+	// offers
 	var balancerTags []string
 	// OutboundMainProxyTag = OutboundSelectTag
 	// inbound==warp over proxies
@@ -258,7 +259,7 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 		}
 		if !strings.Contains(out.Tag, "§hide§") && !helpers[out.Tag] {
 			tags = append(tags, out.Tag)
-			if !plainDirect {
+			if !plainDirect && !isMessageOutbound(out) {
 				balancerTags = append(balancerTags, out.Tag)
 			}
 		}
@@ -281,7 +282,9 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 		// (see tailnet.go)
 		if isProxyEndpoint(*out) && !strings.Contains(out.Tag, "§hide§") && !helpers[out.Tag] {
 			tags = append(tags, out.Tag)
-			balancerTags = append(balancerTags, out.Tag)
+			if !isMessageEndpoint(*out) {
+				balancerTags = append(balancerTags, out.Tag)
+			}
 		}
 
 		endpoints = append(endpoints, *out)

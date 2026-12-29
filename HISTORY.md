@@ -38,6 +38,12 @@ Added
 
 Fixed
 ~~~~~
+- After the internet was gone and came back, the automatic modes find a working server within seconds. When the one in use did not
+  come back, nothing went through for up to 10 minutes, or until the user connected again (hiddify-app #3145).
+- The automatic modes no longer start on a message of the subscription (the traffic and days left, as a proxy on port 1 or
+  0.0.0.0): the first connections were lost to it. It stays in the list (hiddify-app #3145).
+- A server that answers nothing is found, and a site goes through another one, also when the app gives up before 6 seconds
+  (hiddify-app #3145).
 - A Soar profile that connected opened no site (hiddify-app #3136). Each lookup asked up to seven DNS servers half a second
   apart, most on ports a Soar server refuses, which filled the tunnel; now DoH is asked right after the user's own server, and the
   others only when these stay silent (DNSTT and MasterDNS too). And names resolve as soon as the tunnel is up: they waited half a

@@ -302,15 +302,22 @@ func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRul
 }
 
 // selectableProxies are the profile's proxies the user can pick in the select group, without its
-// lowest and balance groups.
+// lowest and balance groups, and without the messages of the panel (isMessageOutbound).
 func selectableProxies(options *option.Options) []string {
+	messages := map[string]bool{}
+	for _, out := range options.Outbounds {
+		messages[out.Tag] = isMessageOutbound(out)
+	}
+	for _, end := range options.Endpoints {
+		messages[end.Tag] = isMessageEndpoint(end)
+	}
 	for _, out := range options.Outbounds {
 		if out.Tag != OutboundSelectTag || out.Type != C.TypeSelector {
 			continue
 		}
 		var proxies []string
 		for _, tag := range out.Options.(*option.SelectorOutboundOptions).Outbounds {
-			if tag.Tag != OutboundURLTestTag && tag.Tag != OutboundRoundRobinTag {
+			if tag.Tag != OutboundURLTestTag && tag.Tag != OutboundRoundRobinTag && !messages[tag.Tag] {
 				proxies = append(proxies, tag.Tag)
 			}
 		}
