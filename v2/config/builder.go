@@ -484,6 +484,9 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				IdleTimeout:    badoption.Duration(hopt.URLTestInterval.Duration().Nanoseconds() * 3),
 				// failed connections have a proxy tested at most this often: each used to ask for a ping
 				RetestGap: badoption.Duration(30 * time.Second),
+				// which proxies worked in the other profiles is kept across a change of profile: enough
+				// for several subscriptions, and small enough to save with every pick (hiddify-app #3149)
+				Remembered: 1000,
 				// a proxy that answered its last test but whose connections to 5 sites fail within 30s
 				// (do not open, or get no answer) is tested with those sites (at most every 30s), and
 				// sites not known to work with other proxies too, so the groups leave a dead server in

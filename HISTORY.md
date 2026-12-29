@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- The proxies that worked in a profile are remembered while another one is used, and tested first when it is used
+  again, also those whose last test failed (hiddify-app #3149).
 - Links with patterniha's `dialMode=Decoy222.<mode>` are read: a decoy ClientHello that names an allowed site goes first and is
   lost before the server (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md). On iOS and macOS the decoy is
   inside the ClientHello.
