@@ -78,15 +78,19 @@ func TestStartDoesNotWaitForTheLastRequestToBeSaved(t *testing.T) {
 // The process may end after Stop, in the middle of the write.
 func TestStopWaitsForTheLastRequestToBeSaved(t *testing.T) {
 	setupOperationTest(t)
-	var saved atomic.Bool
+	var stopping, saved atomic.Bool
 	writeLastStart = func(items []*hcommon.AppSettings) error {
-		time.Sleep(300 * time.Millisecond)
+		for currentCoreState() != CoreStates_STOPPED || !stopping.Load() { // slower than the whole stop
+			time.Sleep(time.Millisecond)
+		}
+		time.Sleep(200 * time.Millisecond)
 		saved.Store(true)
 		return nil
 	}
 	t.Cleanup(func() { writeLastStart = writeSettings })
 	_, err := StartService(static.BaseContext, &StartRequest{ConfigContent: profile(socks("proxy-a", 1080)), ConfigName: "a"})
 	require.NoError(t, err)
+	stopping.Store(true)
 	_, err = Stop()
 	require.NoError(t, err)
 	require.True(t, saved.Load())
