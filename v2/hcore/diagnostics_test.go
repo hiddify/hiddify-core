@@ -207,6 +207,8 @@ func TestExportDiagnosticsEncryptsTheSensitivePart(t *testing.T) {
 	files = zipFiles(t, report)
 	require.Contains(t, files, "sensitive/logs/box.log")
 	require.Contains(t, string(files["README.txt"]), "NOT encrypted")
+	// STOPPED there while the background service ran the tunnel was read as a fault (hiddify-app#3161)
+	require.Contains(t, string(files["README.txt"]), "core.state is the state of that one")
 }
 
 func TestExportDiagnosticsRefusesAKeyThatIsNotAge(t *testing.T) {
