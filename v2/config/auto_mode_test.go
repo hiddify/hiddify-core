@@ -2,10 +2,12 @@ package config
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/option"
+	"github.com/stretchr/testify/require"
 )
 
 func builtConfig(t *testing.T, settings string, profile string) *option.Options {
@@ -145,5 +147,89 @@ func TestAutoModeSpeedTransferCheck(t *testing.T) {
 		if len(check.Endpoints) != 1 || check.Endpoints[0] != DefaultTransferCheckEndpoint {
 			t.Errorf("%s: endpoints %v", tc.settings, check.Endpoints)
 		}
+	}
+}
+
+// messageProfile is a profile of proxies, each "tag server port".
+func messageProfile(proxies ...string) string {
+	var rows []string
+	for _, proxy := range proxies {
+		fields := strings.Fields(proxy)
+		rows = append(rows, `{"type":"vless","tag":"`+fields[0]+`","server":"`+fields[1]+`","server_port":`+fields[2]+`,"uuid":"b831381d-6324-4d53-ad4f-8cda48b30811"}`)
+	}
+	return `{"outbounds":[` + strings.Join(rows, ",") + `]}`
+}
+
+// hiddify-app#3145: the traffic and days left, on 127.0.0.1:1 at the top of the subscription, were the first
+// member of the automatic groups, which sent it the first connections.
+func TestMessageRowsStayOutOfTheAutomaticGroups(t *testing.T) {
+	const message, nowhere = "left 127.0.0.1 1", "days 0.0.0.0 443"
+	const local, a, b = "local 127.0.0.1 1080", "a 203.0.113.1 443", "b 203.0.113.2 443"
+	for name, tc := range map[string]struct {
+		profile  string
+		auto     []string // the members of the automatic groups; none: there is no such group
+		selector []string
+		first    string // what the selector starts on
+	}{
+		"messages first":         {messageProfile(message, nowhere, a, b), []string{"a", "b"}, []string{"lowest", "balance", "left", "days", "a", "b"}, "balance"},
+		"a proxy of this device": {messageProfile(message, local, a), []string{"local", "a"}, []string{"lowest", "balance", "left", "local", "a"}, "balance"},
+		"one server":             {messageProfile(message, a), nil, []string{"left", "a"}, "a"},
+		"messages only":          {messageProfile(message, nowhere), nil, []string{"left", "days"}, "left"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			options := builtConfig(t, `{"default-proxy":"stable","chain-status":"off"}`, tc.profile)
+			groups := 0
+			for _, out := range options.Outbounds {
+				switch group := out.Options.(type) {
+				case *option.BalancerOutboundOptions:
+					groups++
+					require.Equal(t, tc.auto, []string(group.Outbounds), out.Tag)
+				case *option.SelectorOutboundOptions:
+					require.Equal(t, tc.first, group.Default.Tag)
+				}
+			}
+			require.Equal(t, tc.auto != nil, groups == 2)
+			require.Equal(t, tc.selector, selectorItems(options))
+		})
+	}
+}
+
+// A routing rule's group of proxies has them neither, though its filter matches their names.
+func TestMessageRowsStayOutOfARulesProxies(t *testing.T) {
+	options := builtConfig(t, `{"chain-status":"off","route-rule":{"rules":[{"list_order":0,"enabled":true,"name":"r","outbound":"proxy","proxy_filter":"nl","domain_suffix":["video.example"]}]}}`,
+		messageProfile("nl-days 127.0.0.1 1", "nl1 203.0.113.1 443", "nl2 203.0.113.2 443"))
+	groups := ruleProxyGroups(options)
+	require.Len(t, groups, 1)
+	require.Equal(t, []string{"nl1", "nl2"}, groups[0].members)
+}
+
+// Nor does the automatic group of a chain hop that takes its proxies from another profile.
+func TestMessageRowsStayOutOfAHopsProxies(t *testing.T) {
+	for name, tc := range map[string]struct {
+		profile string
+		auto    int
+		first   string
+	}{
+		"two servers": {messageProfile("left 127.0.0.1 1", "a 203.0.113.1 443", "b 203.0.113.2 443"), 2, ""},
+		"one server":  {messageProfile("left 127.0.0.1 1", "a 203.0.113.1 443"), 0, "a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var outbounds []option.Outbound
+			var endpoints []option.Endpoint
+			require.NoError(t, chainProfileHop(testContext(t), chainTestOptions(t, "{}"), ChainProfileOptions{Content: tc.profile}, ChainHopTag(ChainStatusExtraSecurity, ChainModeProfile), "",
+				&outbounds, &endpoints, &map[string][]string{}))
+			auto := 0
+			for _, out := range outbounds {
+				switch group := out.Options.(type) {
+				case *option.BalancerOutboundOptions:
+					auto = len(group.Outbounds)
+				case *option.SelectorOutboundOptions:
+					if tc.first != "" {
+						require.Equal(t, tc.first, ChainTagDisplay(group.Default.Tag))
+					}
+				}
+			}
+			require.Equal(t, tc.auto, auto)
+		})
 	}
 }
