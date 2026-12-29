@@ -38,6 +38,10 @@ Added
 
 Fixed
 ~~~~~
+- iOS: a VPN near its memory limit no longer keeps the processor busy: it collected its garbage up to 240 times a second, 15 times
+  on a phone nobody used, and looked at its memory ten times a second (hiddify-app #3147).
+- WARP over WireGuard and AmneziaWG, on lines that cut each connection to it off: a tunnel nobody uses sends its keepalives only. It
+  sent up to 34 packets a second and kept the radio of a phone awake (hiddify-app #3147).
 - A Soar profile that connected opened no site (hiddify-app #3136). Each lookup asked up to seven DNS servers half a second
   apart, most on ports a Soar server refuses, which filled the tunnel; now DoH is asked right after the user's own server, and the
   others only when these stay silent (DNSTT and MasterDNS too). And names resolve as soon as the tunnel is up: they waited half a
