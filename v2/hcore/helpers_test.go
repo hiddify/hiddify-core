@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,12 +12,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// givenPorts are those freeTCPPort returned: the system may give one again, such as one of otherPorts, which
+// the core listens on in every test.
+var givenPorts sync.Map
+
+// freeTCPPort is a port that was free, and that no other call returned. Other programs, and the other
+// packages' tests, may take it since: do not test that nothing listens on it.
 func freeTCPPort(t *testing.T) int {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer listener.Close()
-	return listener.Addr().(*net.TCPAddr).Port
+	for {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		port := listener.Addr().(*net.TCPAddr).Port
+		listener.Close()
+		if _, given := givenPorts.LoadOrStore(port, true); !given {
+			return port
+		}
+	}
 }
 
 var clashPort int

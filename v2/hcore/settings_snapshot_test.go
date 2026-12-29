@@ -20,7 +20,8 @@ func sendSettings(t *testing.T, settings string, keep bool) error {
 // the defaults, or the other profile's settings.
 func TestAStartKeepsTheSettingsItWasCalledWith(t *testing.T) {
 	mixedPort, _ := setupOperationTest(t)
-	other := freeTCPPort(t)
+	// taken, so that a start with these settings can not listen there
+	other := silentServer(t)
 
 	static.lock.Lock() // an operation before it
 	queue.Lock()
@@ -30,8 +31,7 @@ func TestAStartKeepsTheSettingsItWasCalledWith(t *testing.T) {
 	static.lock.Unlock()
 	_, err := wait(result)
 	require.NoError(t, err)
-	require.True(t, listening(mixedPort), "the settings of the start")
-	require.False(t, listening(other), "settings sent after it")
+	require.True(t, listening(mixedPort), "the settings of the start, not those sent after it")
 }
 
 // Run with -race: settings are sent while cores start and profiles are read.
