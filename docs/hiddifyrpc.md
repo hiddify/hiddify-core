@@ -130,6 +130,7 @@
     - [SystemProxyStatus](#hcore-SystemProxyStatus)
     - [TagInProfileRequest](#hcore-TagInProfileRequest)
     - [TagInProfileResponse](#hcore-TagInProfileResponse)
+    - [TransferCheck](#hcore-TransferCheck)
     - [UrlTestRequest](#hcore-UrlTestRequest)
     - [WarpAccount](#hcore-WarpAccount)
     - [WarpGenerationResponse](#hcore-WarpGenerationResponse)
@@ -1846,6 +1847,7 @@ One server a check tried.
 | upload_queued | [bool](#bool) |  | an upload test of it waits for its turn: for a free slot (a few run at once) or for its download test to end; upload_testing once it runs |
 | download_queued | [bool](#bool) |  | a download test of it waits for its turn, as upload_queued |
 | auth_challenge | [AuthChallenge](#hcore-AuthChallenge) | optional | its VPN server waits for more than the user name and password: the app asks the user and answers with AnswerAuthChallenge |
+| transfer_check | [TransferCheck](#hcore-TransferCheck) | optional | what the automatic transfer check (setting transfer-check, or the goal speed) last told of it, in this run; unset when it was not checked, which is so for all but the fastest few, and for a group |
 
 
 
@@ -2331,6 +2333,24 @@ A link that could not be read. It holds no part of the link but its name.
 | ----- | ---- | ----- | ----------- |
 | tag | [string](#string) |  | the proxy&#39;s tag in that content; empty with an error |
 | error | [string](#string) |  | why there is none, such as a proxy the profile no longer has |
+
+
+
+
+
+
+<a name="hcore-TransferCheck"></a>
+
+### TransferCheck
+TransferCheck is a result of the automatic transfer check: a small upload, download or both through
+the fastest proxies after the periodic URL tests. It is not a speed test: time_ms includes connecting.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| passed | [bool](#bool) |  |  |
+| time_ms | [int32](#int32) |  | how long its transfers took when it passed; 0 otherwise |
+| at | [int64](#int64) |  | when it was checked, in Unix milliseconds |
 
 
 

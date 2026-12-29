@@ -186,6 +186,18 @@ func resolveActiveOutbound(box *sbox.Box, tag string, history adapter.URLTestHis
 	return tag
 }
 
+// transferCheckMessage is what the automatic transfer check last told, nil when it told nothing.
+func transferCheckMessage(history *adapter.URLTestHistory) *TransferCheck {
+	if history == nil || history.Transfer == nil {
+		return nil
+	}
+	return &TransferCheck{
+		Passed: *history.Transfer,
+		TimeMs: int32(history.TransferTime),
+		At:     history.TransferAt.UnixMilli(),
+	}
+}
+
 func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory, detour adapter.Outbound) *OutboundInfo {
 	// historyStorage := h.UrlTestHistory()
 	// if historyStorage == nil {
@@ -247,6 +259,10 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 		out.Ipinfo = ipInfoMessage(url_test_history.IpInfo, url_test_history.IpInfoFromCache)
 		// where its server is, its entry, beside its exit (hiddify-app #2837)
 		out.ServerIpinfo = serverIpInfoMessage(url_test_history.ServerIpInfo, url_test_history.ServerIpInfoFromCache, protectedRun())
+	}
+	// a group shows the ping of a member, but the check went through the member
+	if !out.IsGroup {
+		out.TransferCheck = transferCheckMessage(url_test_history)
 	}
 	// not ready, so not tested: why it is not ready says more than an earlier test did
 	if err := adapter.StatusError(detour); err != nil {

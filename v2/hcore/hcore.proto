@@ -155,6 +155,7 @@ message OutboundInfo {
   bool upload_queued = 33; // an upload test of it waits for its turn: for a free slot (a few run at once) or for its download test to end; upload_testing once it runs
   bool download_queued = 34; // a download test of it waits for its turn, as upload_queued
   optional AuthChallenge auth_challenge = 35; // its VPN server waits for more than the user name and password: the app asks the user and answers with AnswerAuthChallenge
+  optional TransferCheck transfer_check = 36; // what the automatic transfer check (setting transfer-check, or the goal speed) last told of it, in this run; unset when it was not checked, which is so for all but the fastest few, and for a group
 }
 
 // AuthChallenge is a form a VPN server (OpenConnect, OpenVPN) shows during the login, such as one for
@@ -969,4 +970,12 @@ message DownloadFileProgress {
   int32 status_code = 6;
   // with done: how the file came, as FetchUrlResponse.via
   string via = 7;
+}
+
+// TransferCheck is a result of the automatic transfer check: a small upload, download or both through
+// the fastest proxies after the periodic URL tests. It is not a speed test: time_ms includes connecting.
+message TransferCheck {
+  bool passed = 1;
+  int32 time_ms = 2; // how long its transfers took when it passed; 0 otherwise
+  int64 at = 3; // when it was checked, in Unix milliseconds
 }

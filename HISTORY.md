@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- `OutboundInfo.transfer_check` tells what the automatic transfer check last found of a proxy, how long its transfers
+  took and when it ran (hiddify-app #3157).
 - The proxies that worked in a profile are remembered while another one is used, and tested first when it is used
   again, also those whose last test failed (hiddify-app #3149).
 - Links with patterniha's `dialMode=Decoy222.<mode>` are read: a decoy ClientHello that names an allowed site goes first and is

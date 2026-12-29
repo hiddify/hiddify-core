@@ -150,3 +150,28 @@ func TestLastUseGoesOverTheWire(t *testing.T) {
 	require.Equal(t, "hcommon.Empty", string(method.Input().FullName()))
 	require.Equal(t, "hcommon.Response", string(method.Output().FullName()))
 }
+
+// The proxies info carries what the automatic transfer check told of a proxy; a proxy that was not
+// checked, and a group, which shows its member's ping, have none (hiddify-app #3157).
+func TestProxyInfoSaysTransferCheck(t *testing.T) {
+	usedMarksIn(t)
+	h := &HiddifyInstance{}
+	proxy := &fakeProxy{outbound.NewAdapter(C.TypeVLESS, "proxy", nil, nil)}
+	at := time.UnixMilli(1_700_000_000_000)
+	passed, failed := true, false
+	his := &adapter.URLTestHistory{Delay: 120, Transfer: &passed, TransferTime: 640, TransferAt: at}
+	check := h.GetProxyInfo(his, proxy).TransferCheck
+	require.NotNil(t, check)
+	require.True(t, check.Passed)
+	require.EqualValues(t, 640, check.TimeMs)
+	require.Equal(t, at.UnixMilli(), check.At)
+
+	check = h.GetProxyInfo(&adapter.URLTestHistory{Delay: 120, Transfer: &failed, TransferAt: at}, proxy).TransferCheck
+	require.NotNil(t, check)
+	require.False(t, check.Passed)
+
+	require.Nil(t, h.GetProxyInfo(&adapter.URLTestHistory{Delay: 120}, proxy).TransferCheck)
+	require.Nil(t, h.GetProxyInfo(nil, proxy).TransferCheck)
+	group := &speedGroup{fakeProxy: fakeProxy{outbound.NewAdapter(C.TypeSelector, "select", nil, nil)}}
+	require.Nil(t, h.GetProxyInfo(his, group).TransferCheck)
+}
