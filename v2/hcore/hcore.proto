@@ -864,6 +864,16 @@ message CloseConnectionRequest {
   bool all = 2; // close every connection
 }
 
+message TagInProfileRequest {
+  string tag = 1; // a proxy that runs, as OutboundInfo.tag
+  string config_content = 2; // the profile as saved now; the VPN core can not read the app's folder
+}
+
+message TagInProfileResponse {
+  string tag = 1; // the proxy's tag in that content; empty with an error
+  string error = 2; // why there is none, such as a proxy the profile no longer has
+}
+
 // Where a connection to a domain or an address would go, without opening it.
 message RouteTestRequest {
   string target = 1; // a domain, an IP address, host:port or a URL

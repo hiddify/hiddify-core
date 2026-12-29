@@ -6753,6 +6753,116 @@ func (x *CloseConnectionRequest) GetAll() bool {
 	return false
 }
 
+type TagInProfileRequest struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Tag           string `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`                                          // a proxy that runs, as OutboundInfo.tag
+	ConfigContent string `protobuf:"bytes,2,opt,name=config_content,json=configContent,proto3" json:"config_content,omitempty"` // the profile as saved now; the VPN core can not read the app's folder
+}
+
+func (x *TagInProfileRequest) Reset() {
+	*x = TagInProfileRequest{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[74]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *TagInProfileRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TagInProfileRequest) ProtoMessage() {}
+
+func (x *TagInProfileRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[74]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TagInProfileRequest.ProtoReflect.Descriptor instead.
+func (*TagInProfileRequest) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{74}
+}
+
+func (x *TagInProfileRequest) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *TagInProfileRequest) GetConfigContent() string {
+	if x != nil {
+		return x.ConfigContent
+	}
+	return ""
+}
+
+type TagInProfileResponse struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Tag   string `protobuf:"bytes,1,opt,name=tag,proto3" json:"tag,omitempty"`     // the proxy's tag in that content; empty with an error
+	Error string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // why there is none, such as a proxy the profile no longer has
+}
+
+func (x *TagInProfileResponse) Reset() {
+	*x = TagInProfileResponse{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[75]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *TagInProfileResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TagInProfileResponse) ProtoMessage() {}
+
+func (x *TagInProfileResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[75]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TagInProfileResponse.ProtoReflect.Descriptor instead.
+func (*TagInProfileResponse) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *TagInProfileResponse) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *TagInProfileResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 // Where a connection to a domain or an address would go, without opening it.
 type RouteTestRequest struct {
 	state         protoimpl.MessageState
@@ -6779,7 +6889,7 @@ type RouteTestRequest struct {
 func (x *RouteTestRequest) Reset() {
 	*x = RouteTestRequest{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[74]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[76]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -6792,7 +6902,7 @@ func (x *RouteTestRequest) String() string {
 func (*RouteTestRequest) ProtoMessage() {}
 
 func (x *RouteTestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[74]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[76]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6805,7 +6915,7 @@ func (x *RouteTestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteTestRequest.ProtoReflect.Descriptor instead.
 func (*RouteTestRequest) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{74}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *RouteTestRequest) GetTarget() string {
@@ -6870,7 +6980,7 @@ type RouteTestDnsRule struct {
 func (x *RouteTestDnsRule) Reset() {
 	*x = RouteTestDnsRule{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[75]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[77]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -6883,7 +6993,7 @@ func (x *RouteTestDnsRule) String() string {
 func (*RouteTestDnsRule) ProtoMessage() {}
 
 func (x *RouteTestDnsRule) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[75]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[77]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6896,7 +7006,7 @@ func (x *RouteTestDnsRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteTestDnsRule.ProtoReflect.Descriptor instead.
 func (*RouteTestDnsRule) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{75}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *RouteTestDnsRule) GetIndex() int32 {
@@ -6932,7 +7042,7 @@ type RouteTestDnsServer struct {
 func (x *RouteTestDnsServer) Reset() {
 	*x = RouteTestDnsServer{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[76]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[78]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -6945,7 +7055,7 @@ func (x *RouteTestDnsServer) String() string {
 func (*RouteTestDnsServer) ProtoMessage() {}
 
 func (x *RouteTestDnsServer) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[76]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[78]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6958,7 +7068,7 @@ func (x *RouteTestDnsServer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteTestDnsServer.ProtoReflect.Descriptor instead.
 func (*RouteTestDnsServer) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{76}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *RouteTestDnsServer) GetTag() string {
@@ -7003,7 +7113,7 @@ type RouteTestResponse struct {
 func (x *RouteTestResponse) Reset() {
 	*x = RouteTestResponse{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[77]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[79]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7016,7 +7126,7 @@ func (x *RouteTestResponse) String() string {
 func (*RouteTestResponse) ProtoMessage() {}
 
 func (x *RouteTestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[77]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[79]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7029,7 +7139,7 @@ func (x *RouteTestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RouteTestResponse.ProtoReflect.Descriptor instead.
 func (*RouteTestResponse) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{77}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *RouteTestResponse) GetDomain() string {
@@ -7153,7 +7263,7 @@ type AppControlRequest struct {
 func (x *AppControlRequest) Reset() {
 	*x = AppControlRequest{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[78]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[80]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7166,7 +7276,7 @@ func (x *AppControlRequest) String() string {
 func (*AppControlRequest) ProtoMessage() {}
 
 func (x *AppControlRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[78]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[80]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7179,7 +7289,7 @@ func (x *AppControlRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppControlRequest.ProtoReflect.Descriptor instead.
 func (*AppControlRequest) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{78}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *AppControlRequest) GetId() string {
@@ -7217,7 +7327,7 @@ type AppControlResponse struct {
 func (x *AppControlResponse) Reset() {
 	*x = AppControlResponse{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[79]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[81]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7230,7 +7340,7 @@ func (x *AppControlResponse) String() string {
 func (*AppControlResponse) ProtoMessage() {}
 
 func (x *AppControlResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[79]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[81]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7243,7 +7353,7 @@ func (x *AppControlResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppControlResponse.ProtoReflect.Descriptor instead.
 func (*AppControlResponse) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{79}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *AppControlResponse) GetId() string {
@@ -7289,7 +7399,7 @@ type DownloadFileRequest struct {
 func (x *DownloadFileRequest) Reset() {
 	*x = DownloadFileRequest{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[80]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[82]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7302,7 +7412,7 @@ func (x *DownloadFileRequest) String() string {
 func (*DownloadFileRequest) ProtoMessage() {}
 
 func (x *DownloadFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[80]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[82]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7315,7 +7425,7 @@ func (x *DownloadFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadFileRequest.ProtoReflect.Descriptor instead.
 func (*DownloadFileRequest) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{80}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *DownloadFileRequest) GetUrl() string {
@@ -7382,7 +7492,7 @@ type DownloadFileProgress struct {
 func (x *DownloadFileProgress) Reset() {
 	*x = DownloadFileProgress{}
 	if protoimpl.UnsafeEnabled {
-		mi := &file_v2_hcore_hcore_proto_msgTypes[81]
+		mi := &file_v2_hcore_hcore_proto_msgTypes[83]
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		ms.StoreMessageInfo(mi)
 	}
@@ -7395,7 +7505,7 @@ func (x *DownloadFileProgress) String() string {
 func (*DownloadFileProgress) ProtoMessage() {}
 
 func (x *DownloadFileProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_v2_hcore_hcore_proto_msgTypes[81]
+	mi := &file_v2_hcore_hcore_proto_msgTypes[83]
 	if protoimpl.UnsafeEnabled && x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7408,7 +7518,7 @@ func (x *DownloadFileProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloadFileProgress.ProtoReflect.Descriptor instead.
 func (*DownloadFileProgress) Descriptor() ([]byte, []int) {
-	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{81}
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *DownloadFileProgress) GetReceived() int64 {
@@ -8290,7 +8400,16 @@ var file_v2_hcore_hcore_proto_rawDesc = []byte{
 	0x65, 0x43, 0x6f, 0x6e, 0x6e, 0x65, 0x63, 0x74, 0x69, 0x6f, 0x6e, 0x52, 0x65, 0x71, 0x75, 0x65,
 	0x73, 0x74, 0x12, 0x0e, 0x0a, 0x02, 0x69, 0x64, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x02,
 	0x69, 0x64, 0x12, 0x10, 0x0a, 0x03, 0x61, 0x6c, 0x6c, 0x18, 0x02, 0x20, 0x01, 0x28, 0x08, 0x52,
-	0x03, 0x61, 0x6c, 0x6c, 0x22, 0xe1, 0x01, 0x0a, 0x10, 0x52, 0x6f, 0x75, 0x74, 0x65, 0x54, 0x65,
+	0x03, 0x61, 0x6c, 0x6c, 0x22, 0x4e, 0x0a, 0x13, 0x54, 0x61, 0x67, 0x49, 0x6e, 0x50, 0x72, 0x6f,
+	0x66, 0x69, 0x6c, 0x65, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x10, 0x0a, 0x03, 0x74,
+	0x61, 0x67, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x74, 0x61, 0x67, 0x12, 0x25, 0x0a,
+	0x0e, 0x63, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x5f, 0x63, 0x6f, 0x6e, 0x74, 0x65, 0x6e, 0x74, 0x18,
+	0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0d, 0x63, 0x6f, 0x6e, 0x66, 0x69, 0x67, 0x43, 0x6f, 0x6e,
+	0x74, 0x65, 0x6e, 0x74, 0x22, 0x3e, 0x0a, 0x14, 0x54, 0x61, 0x67, 0x49, 0x6e, 0x50, 0x72, 0x6f,
+	0x66, 0x69, 0x6c, 0x65, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x10, 0x0a, 0x03,
+	0x74, 0x61, 0x67, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x03, 0x74, 0x61, 0x67, 0x12, 0x14,
+	0x0a, 0x05, 0x65, 0x72, 0x72, 0x6f, 0x72, 0x18, 0x02, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x65,
+	0x72, 0x72, 0x6f, 0x72, 0x22, 0xe1, 0x01, 0x0a, 0x10, 0x52, 0x6f, 0x75, 0x74, 0x65, 0x54, 0x65,
 	0x73, 0x74, 0x52, 0x65, 0x71, 0x75, 0x65, 0x73, 0x74, 0x12, 0x16, 0x0a, 0x06, 0x74, 0x61, 0x72,
 	0x67, 0x65, 0x74, 0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x06, 0x74, 0x61, 0x72, 0x67, 0x65,
 	0x74, 0x12, 0x12, 0x0a, 0x04, 0x70, 0x6f, 0x72, 0x74, 0x18, 0x02, 0x20, 0x01, 0x28, 0x0d, 0x52,
@@ -8576,7 +8695,7 @@ func file_v2_hcore_hcore_proto_rawDescGZIP() []byte {
 }
 
 var file_v2_hcore_hcore_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
-var file_v2_hcore_hcore_proto_msgTypes = make([]protoimpl.MessageInfo, 88)
+var file_v2_hcore_hcore_proto_msgTypes = make([]protoimpl.MessageInfo, 90)
 var file_v2_hcore_hcore_proto_goTypes = []any{
 	(CoreStates)(0),                      // 0: hcore.CoreStates
 	(MessageType)(0),                     // 1: hcore.MessageType
@@ -8669,29 +8788,31 @@ var file_v2_hcore_hcore_proto_goTypes = []any{
 	(*ConnectionsRequest)(nil),           // 88: hcore.ConnectionsRequest
 	(*ConnectionList)(nil),               // 89: hcore.ConnectionList
 	(*CloseConnectionRequest)(nil),       // 90: hcore.CloseConnectionRequest
-	(*RouteTestRequest)(nil),             // 91: hcore.RouteTestRequest
-	(*RouteTestDnsRule)(nil),             // 92: hcore.RouteTestDnsRule
-	(*RouteTestDnsServer)(nil),           // 93: hcore.RouteTestDnsServer
-	(*RouteTestResponse)(nil),            // 94: hcore.RouteTestResponse
-	(*AppControlRequest)(nil),            // 95: hcore.AppControlRequest
-	(*AppControlResponse)(nil),           // 96: hcore.AppControlResponse
-	(*DownloadFileRequest)(nil),          // 97: hcore.DownloadFileRequest
-	(*DownloadFileProgress)(nil),         // 98: hcore.DownloadFileProgress
-	nil,                                  // 99: hcore.AnswerAuthChallengeRequest.ValuesEntry
-	nil,                                  // 100: hcore.AuthBrowserResult.CookiesEntry
-	nil,                                  // 101: hcore.AuthBrowserResult.HeadersEntry
-	nil,                                  // 102: hcore.ExportDiagnosticsRequest.ExtraFilesEntry
-	nil,                                  // 103: hcore.ExportDiagnosticsRequest.GenericFilesEntry
-	nil,                                  // 104: hcore.EnsureAdminBgServiceRequest.ResourcesEntry
-	(*timestamppb.Timestamp)(nil),        // 105: google.protobuf.Timestamp
-	(hcommon.ResponseCode)(0),            // 106: hcommon.ResponseCode
+	(*TagInProfileRequest)(nil),          // 91: hcore.TagInProfileRequest
+	(*TagInProfileResponse)(nil),         // 92: hcore.TagInProfileResponse
+	(*RouteTestRequest)(nil),             // 93: hcore.RouteTestRequest
+	(*RouteTestDnsRule)(nil),             // 94: hcore.RouteTestDnsRule
+	(*RouteTestDnsServer)(nil),           // 95: hcore.RouteTestDnsServer
+	(*RouteTestResponse)(nil),            // 96: hcore.RouteTestResponse
+	(*AppControlRequest)(nil),            // 97: hcore.AppControlRequest
+	(*AppControlResponse)(nil),           // 98: hcore.AppControlResponse
+	(*DownloadFileRequest)(nil),          // 99: hcore.DownloadFileRequest
+	(*DownloadFileProgress)(nil),         // 100: hcore.DownloadFileProgress
+	nil,                                  // 101: hcore.AnswerAuthChallengeRequest.ValuesEntry
+	nil,                                  // 102: hcore.AuthBrowserResult.CookiesEntry
+	nil,                                  // 103: hcore.AuthBrowserResult.HeadersEntry
+	nil,                                  // 104: hcore.ExportDiagnosticsRequest.ExtraFilesEntry
+	nil,                                  // 105: hcore.ExportDiagnosticsRequest.GenericFilesEntry
+	nil,                                  // 106: hcore.EnsureAdminBgServiceRequest.ResourcesEntry
+	(*timestamppb.Timestamp)(nil),        // 107: google.protobuf.Timestamp
+	(hcommon.ResponseCode)(0),            // 108: hcommon.ResponseCode
 }
 var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	0,   // 0: hcore.CoreInfoResponse.core_state:type_name -> hcore.CoreStates
 	1,   // 1: hcore.CoreInfoResponse.message_type:type_name -> hcore.MessageType
 	2,   // 2: hcore.CloseRequest.mode:type_name -> hcore.SetupMode
 	2,   // 3: hcore.SetupRequest.mode:type_name -> hcore.SetupMode
-	105, // 4: hcore.OutboundInfo.url_test_time:type_name -> google.protobuf.Timestamp
+	107, // 4: hcore.OutboundInfo.url_test_time:type_name -> google.protobuf.Timestamp
 	32,  // 5: hcore.OutboundInfo.ipinfo:type_name -> hcore.IpInfo
 	3,   // 6: hcore.OutboundInfo.status:type_name -> hcore.Status
 	31,  // 7: hcore.OutboundInfo.needs_upgrade:type_name -> hcore.ServerUpgrade
@@ -8700,34 +8821,34 @@ var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	25,  // 10: hcore.AuthChallenge.fields:type_name -> hcore.AuthField
 	24,  // 11: hcore.AuthChallenge.browser:type_name -> hcore.AuthBrowser
 	26,  // 12: hcore.AuthField.options:type_name -> hcore.AuthChoice
-	99,  // 13: hcore.AnswerAuthChallengeRequest.values:type_name -> hcore.AnswerAuthChallengeRequest.ValuesEntry
+	101, // 13: hcore.AnswerAuthChallengeRequest.values:type_name -> hcore.AnswerAuthChallengeRequest.ValuesEntry
 	28,  // 14: hcore.AnswerAuthChallengeRequest.browser:type_name -> hcore.AuthBrowserResult
-	100, // 15: hcore.AuthBrowserResult.cookies:type_name -> hcore.AuthBrowserResult.CookiesEntry
-	101, // 16: hcore.AuthBrowserResult.headers:type_name -> hcore.AuthBrowserResult.HeadersEntry
-	105, // 17: hcore.ServerUpgrade.warn_from:type_name -> google.protobuf.Timestamp
-	105, // 18: hcore.ServerUpgrade.remove_at:type_name -> google.protobuf.Timestamp
+	102, // 15: hcore.AuthBrowserResult.cookies:type_name -> hcore.AuthBrowserResult.CookiesEntry
+	103, // 16: hcore.AuthBrowserResult.headers:type_name -> hcore.AuthBrowserResult.HeadersEntry
+	107, // 17: hcore.ServerUpgrade.warn_from:type_name -> google.protobuf.Timestamp
+	107, // 18: hcore.ServerUpgrade.remove_at:type_name -> google.protobuf.Timestamp
 	22,  // 19: hcore.OutboundGroup.items:type_name -> hcore.OutboundInfo
 	33,  // 20: hcore.OutboundGroupList.items:type_name -> hcore.OutboundGroup
 	22,  // 21: hcore.OutboundGroupList.chain_hop:type_name -> hcore.OutboundInfo
 	22,  // 22: hcore.OutboundGroupList.detours:type_name -> hcore.OutboundInfo
 	35,  // 23: hcore.WarpGenerationResponse.account:type_name -> hcore.WarpAccount
 	36,  // 24: hcore.WarpGenerationResponse.config:type_name -> hcore.WarpWireguardConfig
-	106, // 25: hcore.ParseResponse.response_code:type_name -> hcommon.ResponseCode
+	108, // 25: hcore.ParseResponse.response_code:type_name -> hcommon.ResponseCode
 	4,   // 26: hcore.ParseResponse.protection:type_name -> hcore.Protection
 	41,  // 27: hcore.ParseResponse.skipped:type_name -> hcore.SkippedLink
 	5,   // 28: hcore.EncodifyDecodeResponse.status:type_name -> hcore.EncodifyStatus
 	4,   // 29: hcore.ConfigInspectResponse.protection:type_name -> hcore.Protection
 	6,   // 30: hcore.LogMessage.level:type_name -> hcore.LogLevel
 	7,   // 31: hcore.LogMessage.type:type_name -> hcore.LogType
-	105, // 32: hcore.LogMessage.time:type_name -> google.protobuf.Timestamp
+	107, // 32: hcore.LogMessage.time:type_name -> google.protobuf.Timestamp
 	6,   // 33: hcore.LogRequest.level:type_name -> hcore.LogLevel
 	62,  // 34: hcore.CrashReportList.reports:type_name -> hcore.CrashReport
-	102, // 35: hcore.ExportDiagnosticsRequest.extra_files:type_name -> hcore.ExportDiagnosticsRequest.ExtraFilesEntry
-	103, // 36: hcore.ExportDiagnosticsRequest.generic_files:type_name -> hcore.ExportDiagnosticsRequest.GenericFilesEntry
+	104, // 35: hcore.ExportDiagnosticsRequest.extra_files:type_name -> hcore.ExportDiagnosticsRequest.ExtraFilesEntry
+	105, // 36: hcore.ExportDiagnosticsRequest.generic_files:type_name -> hcore.ExportDiagnosticsRequest.GenericFilesEntry
 	8,   // 37: hcore.NeedAdminBgServiceRequest.admin_preference:type_name -> hcore.AdminPreference
 	9,   // 38: hcore.NeedAdminBgServiceResponse.decision:type_name -> hcore.AdminBgServiceDecision
 	69,  // 39: hcore.NeedAdminBgServiceResponse.admin_needed_proxies:type_name -> hcore.AdminNeededProxy
-	104, // 40: hcore.EnsureAdminBgServiceRequest.resources:type_name -> hcore.EnsureAdminBgServiceRequest.ResourcesEntry
+	106, // 40: hcore.EnsureAdminBgServiceRequest.resources:type_name -> hcore.EnsureAdminBgServiceRequest.ResourcesEntry
 	10,  // 41: hcore.EnsureAdminBgServiceEvent.progress:type_name -> hcore.EnsureAdminBgServiceProgress
 	75,  // 42: hcore.FetchUrlRequest.headers:type_name -> hcore.HttpHeader
 	75,  // 43: hcore.FetchUrlResponse.headers:type_name -> hcore.HttpHeader
@@ -8744,8 +8865,8 @@ var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	83,  // 54: hcore.NetworkCheckReport.results:type_name -> hcore.NetworkCheckResult
 	16,  // 55: hcore.NetworkCheckReport.suggestion:type_name -> hcore.NetworkSuggestion
 	87,  // 56: hcore.ConnectionList.connections:type_name -> hcore.Connection
-	92,  // 57: hcore.RouteTestResponse.dns_rules:type_name -> hcore.RouteTestDnsRule
-	93,  // 58: hcore.RouteTestResponse.dns_servers:type_name -> hcore.RouteTestDnsServer
+	94,  // 57: hcore.RouteTestResponse.dns_rules:type_name -> hcore.RouteTestDnsRule
+	95,  // 58: hcore.RouteTestResponse.dns_servers:type_name -> hcore.RouteTestDnsServer
 	11,  // 59: hcore.DownloadFileProgress.error:type_name -> hcore.FetchUrlError
 	60,  // [60:60] is the sub-list for method output_type
 	60,  // [60:60] is the sub-list for method input_type
@@ -9649,7 +9770,7 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[74].Exporter = func(v any, i int) any {
-			switch v := v.(*RouteTestRequest); i {
+			switch v := v.(*TagInProfileRequest); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -9661,7 +9782,7 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[75].Exporter = func(v any, i int) any {
-			switch v := v.(*RouteTestDnsRule); i {
+			switch v := v.(*TagInProfileResponse); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -9673,7 +9794,7 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[76].Exporter = func(v any, i int) any {
-			switch v := v.(*RouteTestDnsServer); i {
+			switch v := v.(*RouteTestRequest); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -9685,7 +9806,7 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[77].Exporter = func(v any, i int) any {
-			switch v := v.(*RouteTestResponse); i {
+			switch v := v.(*RouteTestDnsRule); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -9697,7 +9818,7 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[78].Exporter = func(v any, i int) any {
-			switch v := v.(*AppControlRequest); i {
+			switch v := v.(*RouteTestDnsServer); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -9709,7 +9830,7 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[79].Exporter = func(v any, i int) any {
-			switch v := v.(*AppControlResponse); i {
+			switch v := v.(*RouteTestResponse); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -9721,7 +9842,7 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[80].Exporter = func(v any, i int) any {
-			switch v := v.(*DownloadFileRequest); i {
+			switch v := v.(*AppControlRequest); i {
 			case 0:
 				return &v.state
 			case 1:
@@ -9733,6 +9854,30 @@ func file_v2_hcore_hcore_proto_init() {
 			}
 		}
 		file_v2_hcore_hcore_proto_msgTypes[81].Exporter = func(v any, i int) any {
+			switch v := v.(*AppControlResponse); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_v2_hcore_hcore_proto_msgTypes[82].Exporter = func(v any, i int) any {
+			switch v := v.(*DownloadFileRequest); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
+		file_v2_hcore_hcore_proto_msgTypes[83].Exporter = func(v any, i int) any {
 			switch v := v.(*DownloadFileProgress); i {
 			case 0:
 				return &v.state
@@ -9755,7 +9900,7 @@ func file_v2_hcore_hcore_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_v2_hcore_hcore_proto_rawDesc,
 			NumEnums:      17,
-			NumMessages:   88,
+			NumMessages:   90,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

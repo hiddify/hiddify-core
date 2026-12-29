@@ -134,6 +134,9 @@ service Core {
   // Opens an HTTP proxy on 127.0.0.1 for the page of AuthChallenge.browser, for as long as the call is open. The
   // page takes the way of the VPN's own login: without it, it would go into the VPN that waits for it.
   rpc SignInProxy (SignInProxyRequest) returns (stream SignInProxyInfo);
+  // Tells the tag a running proxy has in its profile as saved, to share or edit it: a proxy keeps the tag
+  // it runs with when an update of the profile renames or renumbers it. Not for the proxies a chain hop
+  // took from another profile, which run under the tag of that one with the hop's name after it. A proxy
+  // not found is a response with its error set, not a gRPC error.
+  rpc TagInProfile (TagInProfileRequest) returns (TagInProfileResponse);
 }
-
-

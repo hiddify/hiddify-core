@@ -50,3 +50,33 @@ func stableProfileTags(ctx context.Context, key string, input *option.Options) [
 	lastProfile.key, lastProfile.items = key, items
 	return items
 }
+
+// TagInProfile tells the tag a proxy that runs has in the profile as the app saved it (config.TagInProfile).
+func (s *CoreService) TagInProfile(ctx context.Context, req *TagInProfileRequest) (*TagInProfileResponse, error) {
+	if req.ConfigContent == "" {
+		return &TagInProfileResponse{Error: "no profile content"}, nil
+	}
+	lastProfile.Lock()
+	running := lastProfile.items // replaced by a build, never changed
+	lastProfile.Unlock()
+	if len(running) == 0 {
+		return &TagInProfileResponse{Error: "no profile runs"}, nil
+	}
+	tag, err := tagInContent(req.ConfigContent, running, req.Tag)
+	if err != nil {
+		return &TagInProfileResponse{Error: err.Error()}, nil
+	}
+	if tag == "" {
+		return &TagInProfileResponse{Error: "the profile does not have this proxy"}, nil
+	}
+	return &TagInProfileResponse{Tag: tag}, nil
+}
+
+func tagInContent(content string, running []config.ProxyItem, tag string) (found string, err error) {
+	defer config.DeferPanicToError("tag in profile", func(e error) { err = e })
+	input, err := config.ReadSingOptions(static.BaseContext, &config.ReadOptions{Content: content})
+	if err != nil {
+		return "", err
+	}
+	return config.TagInProfile(static.BaseContext, input, running, tag)
+}

@@ -71,6 +71,7 @@ const (
 	Core_DisableEgressForwarding_FullMethodName = "/hcore.Core/DisableEgressForwarding"
 	Core_AnswerAuthChallenge_FullMethodName     = "/hcore.Core/AnswerAuthChallenge"
 	Core_SignInProxy_FullMethodName             = "/hcore.Core/SignInProxy"
+	Core_TagInProfile_FullMethodName            = "/hcore.Core/TagInProfile"
 )
 
 // CoreClient is the client API for Core service.
@@ -204,6 +205,11 @@ type CoreClient interface {
 	// Opens an HTTP proxy on 127.0.0.1 for the page of AuthChallenge.browser, for as long as the call is open. The
 	// page takes the way of the VPN's own login: without it, it would go into the VPN that waits for it.
 	SignInProxy(ctx context.Context, in *SignInProxyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SignInProxyInfo], error)
+	// Tells the tag a running proxy has in its profile as saved, to share or edit it: a proxy keeps the tag
+	// it runs with when an update of the profile renames or renumbers it. Not for the proxies a chain hop
+	// took from another profile, which run under the tag of that one with the hop's name after it. A proxy
+	// not found is a response with its error set, not a gRPC error.
+	TagInProfile(ctx context.Context, in *TagInProfileRequest, opts ...grpc.CallOption) (*TagInProfileResponse, error)
 }
 
 type coreClient struct {
@@ -841,6 +847,16 @@ func (c *coreClient) SignInProxy(ctx context.Context, in *SignInProxyRequest, op
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_SignInProxyClient = grpc.ServerStreamingClient[SignInProxyInfo]
 
+func (c *coreClient) TagInProfile(ctx context.Context, in *TagInProfileRequest, opts ...grpc.CallOption) (*TagInProfileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TagInProfileResponse)
+	err := c.cc.Invoke(ctx, Core_TagInProfile_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -972,6 +988,11 @@ type CoreServer interface {
 	// Opens an HTTP proxy on 127.0.0.1 for the page of AuthChallenge.browser, for as long as the call is open. The
 	// page takes the way of the VPN's own login: without it, it would go into the VPN that waits for it.
 	SignInProxy(*SignInProxyRequest, grpc.ServerStreamingServer[SignInProxyInfo]) error
+	// Tells the tag a running proxy has in its profile as saved, to share or edit it: a proxy keeps the tag
+	// it runs with when an update of the profile renames or renumbers it. Not for the proxies a chain hop
+	// took from another profile, which run under the tag of that one with the hop's name after it. A proxy
+	// not found is a response with its error set, not a gRPC error.
+	TagInProfile(context.Context, *TagInProfileRequest) (*TagInProfileResponse, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -1134,6 +1155,9 @@ func (UnimplementedCoreServer) AnswerAuthChallenge(context.Context, *AnswerAuthC
 }
 func (UnimplementedCoreServer) SignInProxy(*SignInProxyRequest, grpc.ServerStreamingServer[SignInProxyInfo]) error {
 	return status.Errorf(codes.Unimplemented, "method SignInProxy not implemented")
+}
+func (UnimplementedCoreServer) TagInProfile(context.Context, *TagInProfileRequest) (*TagInProfileResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TagInProfile not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -1983,6 +2007,24 @@ func _Core_SignInProxy_Handler(srv interface{}, stream grpc.ServerStream) error 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Core_SignInProxyServer = grpc.ServerStreamingServer[SignInProxyInfo]
 
+func _Core_TagInProfile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TagInProfileRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).TagInProfile(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_TagInProfile_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).TagInProfile(ctx, req.(*TagInProfileRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2141,6 +2183,10 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AnswerAuthChallenge",
 			Handler:    _Core_AnswerAuthChallenge_Handler,
+		},
+		{
+			MethodName: "TagInProfile",
+			Handler:    _Core_TagInProfile_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

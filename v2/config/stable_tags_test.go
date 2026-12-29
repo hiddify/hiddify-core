@@ -160,3 +160,52 @@ func TestStableProxyTagsKeepAProxyWhoseHopChanged(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"n § 0", "a § 1", "exit § 2", "b § 3", "exit § 4"}, tagsOf(input))
 }
+
+// A running proxy is found in the saved profile by what it is, not by its tag: an update may have renamed
+// it, or given its tag to another proxy (hiddify-app#3154).
+func TestTagInProfile(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	profile := func(outbounds ...string) *option.Options {
+		return parseOptions(t, ctx, `{"outbounds": [`+strings.Join(outbounds, ", ")+`]}`)
+	}
+	running := previousItems(t, ctx, profile(
+		ss("NL | 1", "a.example.com", 443),
+		ss("x § 1", "b.example.com", 443),
+		ss("x § 2", "c.example.com", 443),
+		ssVia("via", "d.example.com", 443, "x § 2"),
+		ss("moved", "e.example.com", 443),
+		ss("gone", "f.example.com", 443),
+		ss("same § 6", "g.example.com", 443),
+		ss("same § 7", "g.example.com", 443),
+	))
+	saved := profile(
+		ss("x § 0", "new.example.com", 443),
+		ss("NL | 2", "a.example.com", 443), // renamed
+		ss("x § 2", "b.example.com", 443),  // took the tag the next one runs with
+		ss("x § 3", "c.example.com", 443),
+		ssVia("via DE", "d.example.com", 443, "x § 3"),
+		ss("moved § 5", "other.example.com", 443), // the server's address changed
+		ss("same § 7", "g.example.com", 443),
+		ss("same § 8", "g.example.com", 443),
+	)
+	for tag, want := range map[string]string{
+		"NL | 1":   "NL | 2",
+		"x § 1":    "x § 2",
+		"x § 2":    "x § 3",
+		"via":      "via DE",
+		"moved":    "moved § 5",
+		"same § 6": "same § 7",
+		"same § 7": "same § 8",
+		"gone":     "",
+		"x § 0":    "", // of the profile, but not one that runs
+		"":         "",
+	} {
+		found, err := TagInProfile(ctx, saved, running, tag)
+		require.NoError(t, err)
+		require.Equal(t, want, found, "the proxy that runs as %q", tag)
+	}
+	// a proxy of the same name with other options is not taken for one of several
+	found, err := TagInProfile(ctx, profile(ss("x § 0", "z.example.com", 443)), running, "x § 1")
+	require.NoError(t, err)
+	require.Empty(t, found)
+}

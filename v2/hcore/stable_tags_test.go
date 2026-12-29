@@ -28,3 +28,30 @@ func TestStableTagsTellProfilesByTheirName(t *testing.T) {
 	require.Contains(t, build("C", "c.json", socks("C § 1", 1080)), "C § 1")
 	require.Contains(t, build("renamed", "c.json", socks("C § 2", 1080)), "C § 1")
 }
+
+// The app finds a proxy that runs in the profile it saved, to share or edit it (hiddify-app#3154).
+func TestTagInProfileAfterAnUpdateRenamedTheProxy(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	if static.BaseContext == nil {
+		static.BaseContext = ctx
+		t.Cleanup(func() { static.BaseContext = nil })
+	}
+	build := func(content string) {
+		_, err := buildConfigToRunUnprotected(ctx, &StartRequest{ConfigContent: content, ConfigName: "tag in profile"}, config.DefaultHiddifyOptions())
+		require.NoError(t, err)
+	}
+	build(profile(socks("NL | 12357", 1080), socks("DE", 1081)))
+	updated := profile(socks("NL | 12358", 1080), socks("DE", 1081))
+	build(updated)
+	ask := func(tag, content string) *TagInProfileResponse {
+		response, err := new(CoreService).TagInProfile(t.Context(), &TagInProfileRequest{Tag: tag, ConfigContent: content})
+		require.NoError(t, err)
+		return response
+	}
+	require.Equal(t, "NL | 12358", ask("NL | 12357", updated).Tag)
+	require.Equal(t, "DE", ask("DE", updated).Tag)
+	for _, response := range []*TagInProfileResponse{ask("NL | 12358", updated), ask("DE", ""), ask("DE", "not a config")} {
+		require.Empty(t, response.Tag)
+		require.NotEmpty(t, response.Error)
+	}
+}

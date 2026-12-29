@@ -128,6 +128,8 @@
     - [StopRequest](#hcore-StopRequest)
     - [SystemInfo](#hcore-SystemInfo)
     - [SystemProxyStatus](#hcore-SystemProxyStatus)
+    - [TagInProfileRequest](#hcore-TagInProfileRequest)
+    - [TagInProfileResponse](#hcore-TagInProfileResponse)
     - [UrlTestRequest](#hcore-UrlTestRequest)
     - [WarpAccount](#hcore-WarpAccount)
     - [WarpGenerationResponse](#hcore-WarpGenerationResponse)
@@ -2303,6 +2305,38 @@ A link that could not be read. It holds no part of the link but its name.
 
 
 
+<a name="hcore-TagInProfileRequest"></a>
+
+### TagInProfileRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tag | [string](#string) |  | a proxy that runs, as OutboundInfo.tag |
+| config_content | [string](#string) |  | the profile as saved now; the VPN core can not read the app&#39;s folder |
+
+
+
+
+
+
+<a name="hcore-TagInProfileResponse"></a>
+
+### TagInProfileResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tag | [string](#string) |  | the proxy&#39;s tag in that content; empty with an error |
+| error | [string](#string) |  | why there is none, such as a proxy the profile no longer has |
+
+
+
+
+
+
 <a name="hcore-UrlTestRequest"></a>
 
 ### UrlTestRequest
@@ -2724,6 +2758,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | DisableEgressForwarding | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Turns IPv4 forwarding off on the adapter EGRESS_FORWARDING_ON named, until the core stops, then tests the proxies again. It ends a mobile hotspot or a shared connection on that adapter, so the app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is a response with code FAILED, not a gRPC error. |
 | AnswerAuthChallenge | [AnswerAuthChallengeRequest](#hcore-AnswerAuthChallengeRequest) | [.hcommon.Response](#hcommon-Response) | Answers the form the VPN server of a proxy waits with (OutboundInfo.auth_challenge). The outcome comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a form the server no longer waits for, is a response with code FAILED, not a gRPC error. |
 | SignInProxy | [SignInProxyRequest](#hcore-SignInProxyRequest) | [SignInProxyInfo](#hcore-SignInProxyInfo) stream | Opens an HTTP proxy on 127.0.0.1 for the page of AuthChallenge.browser, for as long as the call is open. The page takes the way of the VPN&#39;s own login: without it, it would go into the VPN that waits for it. |
+| TagInProfile | [TagInProfileRequest](#hcore-TagInProfileRequest) | [TagInProfileResponse](#hcore-TagInProfileResponse) | Tells the tag a running proxy has in its profile as saved, to share or edit it: a proxy keeps the tag it runs with when an update of the profile renames or renumbers it. Not for the proxies a chain hop took from another profile, which run under the tag of that one with the hop&#39;s name after it. A proxy not found is a response with its error set, not a gRPC error. |
 
  
 

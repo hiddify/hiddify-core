@@ -13,6 +13,8 @@ Added
   lost before the server (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md). On iOS and macOS the decoy is
   inside the ClientHello.
 - `Parse` tells the name of every link left out too (`SkippedLink.name`), not only its number and reason.
+- `TagInProfile` tells the tag a running proxy has in its profile as saved, which an update may have renamed
+  (hiddify-app #3154).
 - `keep-top-same-country` (off by default): keep top keeps only the proxies whose server is in the country of
   their exit, and the automatic modes choose among those (hiddify-app #3092).
 - `mend` on a proxy and on its server repairs what the line loses, over UDP and TCP. Off unless it is set

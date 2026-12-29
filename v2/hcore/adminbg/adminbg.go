@@ -115,7 +115,8 @@ func Authenticate(ctx context.Context, secret string) error {
 // (it takes only a proxy tag), the connection list, closing a connection and the route test (it
 // only asks DNS and walks the rules), turning IPv4 forwarding off on the adapter the engine itself
 // dials through (no argument, undone at the stop), the answer to a VPN server that waits for one (a
-// proxy tag and text for that server only), and the diagnostics the app adds to its own report
+// proxy tag and text for that server only), the tag of a running proxy in a profile sent with the
+// call (only a tag comes back), and the diagnostics the app adds to its own report
 // (AllowCoreRequest limits those to the inline form). Lifecycle, file paths and system proxy
 // settings must never reach the privileged engine over these methods.
 func AllowCoreMethod(method string) error {
@@ -131,7 +132,7 @@ func AllowCoreMethod(method string) error {
 		hcore.Core_StartDeepSearch_FullMethodName, hcore.Core_ConnectionsListener_FullMethodName,
 		hcore.Core_CloseConnection_FullMethodName, hcore.Core_TestRoute_FullMethodName,
 		hcore.Core_DisableEgressForwarding_FullMethodName, hcore.Core_AnswerAuthChallenge_FullMethodName,
-		hcore.Core_SignInProxy_FullMethodName:
+		hcore.Core_SignInProxy_FullMethodName, hcore.Core_TagInProfile_FullMethodName:
 		return nil
 	}
 	return status.Error(codes.PermissionDenied, "method not allowed on the tunnel control service")
