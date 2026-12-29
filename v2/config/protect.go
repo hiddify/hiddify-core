@@ -89,15 +89,25 @@ func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 	return u, nil
 }
 
-// decodeStored is the first half of Unprotect: encodify is decoded, config encryption stays.
+// decodeStored is the first half of Unprotect: encodify is decoded, config encryption stays. A config
+// encrypted in full may come without its prefix, as the app shares it, bare or in the encodify text:
+// it gets the prefix back, which is how everything after this knows it.
 func decodeStored(ctx context.Context, content []byte) (*Unprotected, error) {
 	u := &Unprotected{Stored: content, Content: content}
+	if full, ok := confenc.RestorePrefix(content); ok {
+		u.Stored, u.Content = full, full
+		return u, nil
+	}
 	if looksEncodified(content) {
 		s := secretsOf(ctx)
 		res, err := encodify.Decode(string(content), s.HWID, s.Password)
 		switch {
 		case err == nil:
-			u.Stored, u.Content, u.Encodified = res.Content, res.Content, true
+			decoded := res.Content
+			if full, ok := confenc.RestorePrefix(decoded); ok {
+				decoded = full
+			}
+			u.Stored, u.Content, u.Encodified = decoded, decoded, true
 		case errors.Is(err, encodify.ErrNeedSecret):
 			// A locked text can not be checked without its secret, and a text that is none can look like
 			// one by chance. A locked text is no config, so one that reads as a config is not locked.

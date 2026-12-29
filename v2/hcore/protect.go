@@ -172,11 +172,16 @@ func (s *CoreService) EncodifyEncode(ctx context.Context, in *EncodifyEncodeRequ
 }
 
 // EncodifyDecode decodes an encodify text, and opens an envelope (a text that needs its opening
-// password), whether it came out of the encodify text or was pasted as it is. Secrets are tried in
-// order for both: this device's HWID, then a password the user typed.
+// password), whether it came out of the encodify text or was pasted as it is. A config encrypted in
+// full gets the prefix back that it was shared without. Secrets are tried in order for both:
+// this device's HWID, then a password the user typed.
 func (s *CoreService) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequest) (*EncodifyDecodeResponse, error) {
 	resp := &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_DECODED, Content: []byte(in.Text)}
-	// first: a bare envelope can look like a locked encodify text by chance, and one that opens is none
+	// first: a bare sealed text can look like a locked encodify text by chance, and one that opens is none
+	if full, ok := confenc.RestorePrefix(resp.Content); ok {
+		resp.Content = full
+		return resp, nil
+	}
 	if confenc.IsEnvelope(resp.Content) {
 		if opened, _, err := confenc.OpenEnvelope(resp.Content, in.Secrets...); err == nil {
 			return openedEnvelope(resp, opened), nil
@@ -190,9 +195,6 @@ func (s *CoreService) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequ
 		resp.Content, resp.Method, resp.Lang, resp.Locked = res.Content, string(res.Method), string(res.Lang), res.Locked
 	case confenc.IsEnvelope([]byte(in.Text)):
 	default:
-		if full, ok := bareSealed(in.Text); ok {
-			return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_DECODED, Content: []byte(full)}, nil
-		}
 		return &EncodifyDecodeResponse{Status: EncodifyStatus_ENCODIFY_NOT_ENCODED}, nil
 	}
 	if confenc.IsEnvelope(resp.Content) {
@@ -210,6 +212,10 @@ func (s *CoreService) EncodifyDecode(ctx context.Context, in *EncodifyDecodeRequ
 		}
 		return openedEnvelope(resp, opened), nil
 	}
+	// the app disguised a config encrypted in full without its prefix
+	if full, ok := confenc.RestorePrefix(resp.Content); ok {
+		resp.Content = full
+	}
 	return resp, nil
 }
 
@@ -222,20 +228,6 @@ func openedEnvelope(resp *EncodifyDecodeResponse, opened []byte) *EncodifyDecode
 	}
 	resp.Content, resp.Locked = content, true
 	return resp
-}
-
-// bareSealed gives back the prefix of a config encrypted for the app key that was shared without
-// it, when this build opens it.
-func bareSealed(text string) (string, bool) {
-	t := strings.TrimSpace(text)
-	if _, prefixed := confenc.CutPrefix(t); prefixed || len(t) < 44 || strings.ContainsAny(t, " \n:/.{") {
-		return "", false
-	}
-	full := confenc.FullPrefix + t
-	if o, err := confenc.Open([]byte(full), ""); err != nil || o.Protection != confenc.Full {
-		return "", false
-	}
-	return full, true
 }
 
 func (s *CoreService) ConfigEncrypt(ctx context.Context, in *ConfigEncryptRequest) (*ConfigEncryptResponse, error) {

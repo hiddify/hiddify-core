@@ -44,6 +44,8 @@ Added
 
 Fixed
 ~~~~~
+- A profile shared with "Lock: All" and no opening password is read again when it was disguised, and as the body of a
+  subscription link, bare or disguised. It was refused as "not a link" (hiddify-app #3155).
 - The Unblocker no longer shows as not connected for up to 10 minutes after one lost ping, while the servers behind it answer
   through it: it is tested a second time before it counts as failed, and again once something is answered through it
   (hiddify-app #3152).

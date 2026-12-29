@@ -167,3 +167,39 @@ func TestABareEnvelopeIsNotTakenForALockedText(t *testing.T) {
 	}
 	t.Skip("no envelope looked like a locked text")
 }
+
+// What the app shares with "Lock: All" has no prefix. Pasted (EncodifyDecode) or downloaded (Parse), it
+// is added and stays locked (hiddify-app #3155).
+func TestASharedLockedProfileIsReadAgain(t *testing.T) {
+	previous := static.HiddifyOptions.Load()
+	t.Cleanup(func() { static.HiddifyOptions.Store(previous) })
+	static.HiddifyOptions.Store(config.DefaultHiddifyOptions())
+	ctx := libbox.BaseContext(nil)
+	full := encryptedProfiles(t, "")["full"]
+	bare, _ := confenc.CutPrefix(full)
+	texts := map[string]string{"normal": bare}
+	for _, method := range encodify.Methods {
+		for _, lang := range encodify.Langs {
+			for name, content := range map[string]string{"bare": bare, "prefixed": full} {
+				text, err := encodify.Encode([]byte(content), encodify.Options{Method: method, Lang: lang})
+				require.NoError(t, err)
+				texts[string(method)+" "+string(lang)+" "+name] = text
+			}
+		}
+	}
+	for name, text := range texts {
+		pasted, err := (&CoreService{}).EncodifyDecode(ctx, &EncodifyDecodeRequest{Text: text, Secrets: []string{"hwid"}})
+		require.NoError(t, err, name)
+		require.Equal(t, EncodifyStatus_ENCODIFY_DECODED, pasted.Status, name)
+		require.Equal(t, full, string(pasted.Content), name)
+
+		path := filepath.Join(t.TempDir(), "profile.json")
+		response, err := Parse(ctx, &ParseRequest{Content: text, ConfigPath: path})
+		require.NoError(t, err, name)
+		require.Equal(t, Protection(confenc.Full), response.Protection, name)
+		require.Empty(t, response.Content, name)
+		stored, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Equal(t, full, string(stored), name)
+	}
+}

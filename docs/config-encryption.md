@@ -46,7 +46,9 @@ there what the app sends it, such as a password. Use the full config when the us
 
 **Full config** (`--mode full`, any format the core reads, or a subscription link). One line
 `henc://...`; comment lines such as `#profile-title:` may stand before it. The app shares it
-without the prefix, and puts the prefix back when such a text is pasted and opens with the app key. Texts made by
+without the prefix, and the core puts the prefix back when such a text opens with the app key: pasted, or
+as the body of a subscription link, bare or inside an encodify text. To publish an encrypted config, put the
+text the app shares with "Lock: All" in a file and give out the link of that file. Texts made by
 earlier versions start with `hiddify-enc:`, which is still read.
 
 Decryption opens an `enc:` value in every field of the list, in any section. A field that a newer version

@@ -96,6 +96,20 @@ func fullLine(content []byte) (string, bool) {
 	return "", false
 }
 
+// RestorePrefix gives back the prefix of a text of EncryptFull that was shared without it, as the app
+// shares it. ok is false for any other text: only one that this build opens is taken for it.
+func RestorePrefix(content []byte) (full []byte, ok bool) {
+	t := strings.TrimSpace(string(content))
+	if _, prefixed := secret.CutPrefix(t); prefixed || len(t) < 44 || strings.ContainsAny(t, " \n:/.{") {
+		return nil, false
+	}
+	full = []byte(FullPrefix + t)
+	if o, err := Open(full, ""); err != nil || o.Protection != Full {
+		return nil, false
+	}
+	return full, true
+}
+
 func openFull(blob, password string) ([]byte, error) {
 	return secret.Open(blob, password)
 }

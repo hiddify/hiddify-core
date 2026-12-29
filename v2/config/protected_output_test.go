@@ -64,3 +64,31 @@ func TestAnEncryptedProfileIsNeverGivenOutAsText(t *testing.T) {
 	_, err = BuildConfigJson(ctx, DefaultHiddifyOptions(), &ReadOptions{Content: secretProfile})
 	require.NoError(t, err)
 }
+
+// The body of a subscription link that holds what the app shares with "Lock: All": no prefix, bare or
+// disguised (hiddify-app #3155).
+func TestASealedConfigWithoutItsPrefixIsRead(t *testing.T) {
+	ctx := testContext(t)
+	full := protectedProfiles(t)["full"]
+	bare, ok := confenc.CutPrefix(full)
+	require.True(t, ok)
+	check := func(name, text string) {
+		t.Helper()
+		u, err := Unprotect(ctx, []byte(text))
+		require.NoError(t, err, name)
+		require.Equal(t, confenc.Full, u.Protection, name)
+		require.Equal(t, full, string(u.Stored), name)
+		require.JSONEq(t, secretProfile, string(u.Content), name)
+		require.True(t, Protected(ctx, []byte(text)), name)
+	}
+	check("bare", bare+"\n")
+	for _, method := range encodify.Methods {
+		for _, lang := range encodify.Langs {
+			for _, content := range []string{bare, full} {
+				text, err := encodify.Encode([]byte(content), encodify.Options{Method: method, Lang: lang})
+				require.NoError(t, err)
+				check(string(method)+" "+string(lang), text)
+			}
+		}
+	}
+}
