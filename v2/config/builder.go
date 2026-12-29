@@ -486,7 +486,7 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				RetestGap: badoption.Duration(30 * time.Second),
 				// which proxies worked in the other profiles is kept across a change of profile: enough
 				// for several subscriptions, and small enough to save with every pick (hiddify-app #3149)
-				Remembered: 1000,
+				Remembered: rememberedResults(C.IsIos),
 				// a proxy that answered its last test but whose connections to 5 sites fail within 30s
 				// (do not open, or get no answer) is tested with those sites (at most every 30s), and
 				// sites not known to work with other proxies too, so the groups leave a dead server in
@@ -1501,4 +1501,13 @@ func isPlainDirect(out option.Outbound) bool {
 		return true
 	}
 	return !direct.TLSFragment.Enabled && direct.FinalMask.IsEmpty()
+}
+
+// rememberedResults is how many results of other profiles' proxies are kept. Each save writes all of them
+// again, which took some 4 MB for a moment with 1000: too much beside the 50 MB an iOS VPN may use.
+func rememberedResults(ios bool) int {
+	if ios {
+		return 200
+	}
+	return 1000
 }

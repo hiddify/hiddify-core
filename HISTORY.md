@@ -46,6 +46,10 @@ Added
 
 Fixed
 ~~~~~
+- The first connections of the automatic modes go through another server when the first one is down. They failed until the
+  first test ended (hiddify-app #3145).
+- The saved test results no longer tell the names and addresses of the servers of deleted and encrypted profiles, and fewer
+  are kept on iOS, where memory is short.
 - A profile shared with "Lock: All" and no opening password is read again when it was disguised, and as the body of a
   subscription link, bare or disguised. It was refused as "not a link" (hiddify-app #3155).
 - The Unblocker no longer shows as not connected for up to 10 minutes after one lost ping, while the servers behind it answer
