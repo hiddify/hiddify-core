@@ -20,7 +20,7 @@ import (
 
 // at is an address in country.
 func at(country string) *ServiceCheckAddress {
-	return &ServiceCheckAddress{Ip: "62.210.91.10", CountryCode: country, Source: ipquerySource}
+	return &ServiceCheckAddress{Ip: "203.0.113.10", CountryCode: country, Source: ipquerySource}
 }
 
 func page(code int, body string) *servicePage {
@@ -192,10 +192,10 @@ func TestYouTubePremiumPrice(t *testing.T) {
 }
 
 func TestIPTypeVerdict(t *testing.T) {
-	scaleway, err := parseIPQuery(page(200, `{"ip":"62.210.91.10","isp":{"asn":"AS12876","org":"Scaleway SAS","isp":"Scaleway SAS"},"location":{"country":"France","country_code":"fr","city":"Paris","state":"Île-de-France","zipcode":"","latitude":48.86,"longitude":2.33,"timezone":"Europe/Paris","localtime":"2026-12-05T15:28:37"},"risk":{"is_mobile":false,"is_vpn":false,"is_tor":false,"is_proxy":false,"is_datacenter":true,"risk_score":0}}`))
+	scaleway, err := parseIPQuery(page(200, `{"ip":"203.0.113.10","isp":{"asn":"AS12876","org":"Scaleway SAS","isp":"Scaleway SAS"},"location":{"country":"France","country_code":"fr","city":"Paris","state":"Île-de-France","zipcode":"","latitude":48.86,"longitude":2.33,"timezone":"Europe/Paris","localtime":"2026-12-05T15:28:37"},"risk":{"is_mobile":false,"is_vpn":false,"is_tor":false,"is_proxy":false,"is_datacenter":true,"risk_score":0}}`))
 	require.NoError(t, err)
 	require.Equal(t, &ServiceCheckAddress{
-		Ip: "62.210.91.10", CountryCode: "FR", Country: "France", Region: "Île-de-France", City: "Paris",
+		Ip: "203.0.113.10", CountryCode: "FR", Country: "France", Region: "Île-de-France", City: "Paris",
 		Asn: "AS12876", Org: "Scaleway SAS", Isp: "Scaleway SAS", Timezone: "Europe/Paris", Latitude: 48.86, Longitude: 2.33,
 		Datacenter: true, Source: ipquerySource,
 	}, scaleway)
@@ -412,7 +412,7 @@ func TestServiceCheckStepOfAFailedRequest(t *testing.T) {
 func TestAddressFallsBackOnCloudflare(t *testing.T) {
 	transport, _ := serviceTestTransport(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/trace" {
-			_, _ = w.Write([]byte("fl=1\nip=62.210.91.10\nloc=FR\n"))
+			_, _ = w.Write([]byte("fl=1\nip=203.0.113.10\nloc=FR\n"))
 			return
 		}
 		w.WriteHeader(http.StatusBadGateway)
@@ -422,7 +422,7 @@ func TestAddressFallsBackOnCloudflare(t *testing.T) {
 	client := &serviceClient{transport: transport}
 	address, err := client.exitAddress(context.Background())
 	require.ErrorContains(t, err, "HTTP 502")
-	require.True(t, proto.Equal(&ServiceCheckAddress{Ip: "62.210.91.10", CountryCode: "FR", Source: cloudflareSource}, address), address.String())
+	require.True(t, proto.Equal(&ServiceCheckAddress{Ip: "203.0.113.10", CountryCode: "FR", Source: cloudflareSource}, address), address.String())
 	require.Len(t, client.takeSteps(), 2)
 }
 
@@ -437,7 +437,7 @@ func TestGooglePageIsFetchedOnceARun(t *testing.T) {
 		case "/gemini":
 			_, _ = w.Write([]byte(`,2,1,200,"IRN"`))
 		case "/ipquery":
-			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"DE"},"risk":{"is_datacenter":true}}`))
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.10","location":{"country_code":"DE"},"risk":{"is_datacenter":true}}`))
 		}
 	})
 	defer func(gemini, ipquery string) { geminiPage, ipqueryURL = gemini, ipquery }(geminiPage, ipqueryURL)
@@ -501,7 +501,7 @@ func TestMetaAIPassesTheBrowserCheck(t *testing.T) {
 		case r.URL.Path == "/__rd_verify_Q_6hBQVnrPzC" && r.Method == http.MethodPost && r.URL.Query().Get("challenge") == "3":
 			http.SetCookie(w, &http.Cookie{Name: "rd_challenge", Value: "1", Path: "/"})
 		case r.URL.Path == "/ipquery":
-			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FI"}}`))
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.10","location":{"country_code":"FI"}}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -529,7 +529,7 @@ func TestMetaAIBrowserCheckThatStays(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(metaChallengePage))
 		case "/ipquery":
-			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FI"}}`))
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.10","location":{"country_code":"FI"}}`))
 		}
 	})
 	defer func(site, ipquery string) { metaAISite, ipqueryURL = site, ipquery }(metaAISite, ipqueryURL)
@@ -600,7 +600,7 @@ func TestCheckTelegram(t *testing.T) {
 		case "/t.me":
 			_, _ = w.Write([]byte("<title>Telegram Messenger</title>"))
 		case "/ipquery":
-			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FR"}}`))
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.10","location":{"country_code":"FR"}}`))
 		}
 	})
 	defer func(server, site, ipquery string) { telegramServer, telegramSite, ipqueryURL = server, site, ipquery }(telegramServer, telegramSite, ipqueryURL)
@@ -634,7 +634,7 @@ func TestTelegramSiteThatHangsLeavesTheAddress(t *testing.T) {
 		case "/t.me":
 			<-r.Context().Done()
 		case "/ipquery":
-			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FR"}}`))
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.10","location":{"country_code":"FR"}}`))
 		}
 	})
 	defer func(server, site, ipquery string) { telegramServer, telegramSite, ipqueryURL = server, site, ipquery }(telegramServer, telegramSite, ipqueryURL)
@@ -708,7 +708,7 @@ func TestAWSConsoleThatHangsLeavesTheRest(t *testing.T) {
 		case "/console":
 			<-r.Context().Done()
 		case "/ipquery":
-			_, _ = w.Write([]byte(`{"ip":"62.210.91.10","location":{"country_code":"FR"}}`))
+			_, _ = w.Write([]byte(`{"ip":"203.0.113.10","location":{"country_code":"FR"}}`))
 		}
 	})
 	defer func(site, console, ipquery string) { awsSite, awsConsole, ipqueryURL = site, console, ipquery }(awsSite, awsConsole, ipqueryURL)
