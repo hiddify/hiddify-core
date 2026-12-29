@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,4 +73,21 @@ func TestStartDoesNotWaitForTheLastRequestToBeSaved(t *testing.T) {
 	require.Equal(t, "first", <-writes)
 	require.Equal(t, "third", <-writes)
 	require.Empty(t, writes, "only the last of those that waited is written")
+}
+
+// The process may end after Stop, in the middle of the write.
+func TestStopWaitsForTheLastRequestToBeSaved(t *testing.T) {
+	setupOperationTest(t)
+	var saved atomic.Bool
+	writeLastStart = func(items []*hcommon.AppSettings) error {
+		time.Sleep(300 * time.Millisecond)
+		saved.Store(true)
+		return nil
+	}
+	t.Cleanup(func() { writeLastStart = writeSettings })
+	_, err := StartService(static.BaseContext, &StartRequest{ConfigContent: profile(socks("proxy-a", 1080)), ConfigName: "a"})
+	require.NoError(t, err)
+	_, err = Stop()
+	require.NoError(t, err)
+	require.True(t, saved.Load())
 }

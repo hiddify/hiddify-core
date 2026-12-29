@@ -27,7 +27,11 @@ func (s *CoreService) Stop(ctx context.Context, empty *hcommon.Empty) (*CoreInfo
 
 // Stop stops the core after the operations queued before it, and returns the outcome. A start
 // queued before it gives up instead of completing to be stopped.
+//
+// The process often ends after it (the iOS and Android VPN, the engine of a desktop): what a start saves
+// beside it is on the disk by then. The status says STOPPED before that.
 func Stop() (*CoreInfoResponse, error) {
+	defer lastStart.wait()
 	queue.Lock()
 	result := queueStopLocked()
 	// disconnecting shows at once, not when the queue reaches the stop
