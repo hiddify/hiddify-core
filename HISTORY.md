@@ -123,6 +123,9 @@ Security
   nothing; the SSH server of a Tailscale endpoint is turned off.
 - A profile chooses no folder of the device: the files its Tailscale network sends, Tailscale's state and Psiphon's data
   stay in the core's own folder. They could go to any, as root in the desktop's VPN service.
+- A profile reads no file of the device: the fields that name one (`certificate_path`, `key_path`, `private_key_path`,
+  ...) are left out, and the log says so. The certificate or the key goes in the config itself (`certificate`,
+  `private_key`).
 - `HiddifyCli grpcweb` (a tool for developers) listens on this machine alone by default, and refuses other websites
   open in the browser: it has no password, and gave its core and files to the whole network.
 
