@@ -247,6 +247,7 @@ message OutboundGroup {
   bool Is_expand=5;
   repeated OutboundInfo items = 6;
   bool keep_top_picking = 7; // keep top still goes through the proxies: which of them stay in use is not settled
+  repeated string in_use = 8; // full list only (OutboundsInfo): the tags of the members that carry its connections now: one, or the few a balancer spreads them over; empty when it chooses among all its members for each connection
 }
 message OutboundGroupList{
   repeated OutboundGroup items = 1;

@@ -35,9 +35,14 @@ Added
   through the proxy; only one of them is partly (#282).
 - `SetConnectionListener` in the native API: the packet tunnel hears the running connection's state, ping and
   proxy as they change, so the iOS widget follows them with the app closed (hiddify-app #3110).
+- The full proxies list names the members each group uses now (`OutboundGroup.in_use`), so the app marks the servers in use
+  behind the automatic modes (hiddify-app #3150).
 
 Fixed
 ~~~~~
+- The Unblocker no longer shows as not connected for up to 10 minutes after one lost ping, while the servers behind it answer
+  through it: it is tested a second time before it counts as failed, and again once something is answered through it
+  (hiddify-app #3152).
 - After the internet was gone and came back, the automatic modes find a working server within seconds. When the one in use did not
   come back, nothing went through for up to 10 minutes, or until the user connected again (hiddify-app #3145).
 - The automatic modes no longer start on a message of the subscription (the traffic and days left, as a proxy on port 1 or
