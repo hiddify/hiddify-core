@@ -1777,6 +1777,7 @@ One server a check tried.
 | Is_expand | [bool](#bool) |  |  |
 | items | [OutboundInfo](#hcore-OutboundInfo) | repeated |  |
 | keep_top_picking | [bool](#bool) |  | keep top still goes through the proxies: which of them stay in use is not settled |
+| in_use | [string](#string) | repeated | full list only (OutboundsInfo): the tags of the members that carry its connections now: one, or the few a balancer spreads them over; empty when it chooses among all its members for each connection |
 
 
 

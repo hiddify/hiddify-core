@@ -35,6 +35,8 @@ Added
   through the proxy; only one of them is partly (#282).
 - `SetConnectionListener` in the native API: the packet tunnel hears the running connection's state, ping and
   proxy as they change, so the iOS widget follows them with the app closed (hiddify-app #3110).
+- The full proxies list names the members each group uses now (`OutboundGroup.in_use`), so the app marks the servers in use
+  behind the automatic modes (hiddify-app #3150).
 
 Fixed
 ~~~~~

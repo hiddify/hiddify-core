@@ -42,6 +42,19 @@ func connectedVia(group adapter.OutboundGroup) string {
 	return groupNow(group)
 }
 
+// membersInUse are the members that carry a group's connections now: the one it sends them all
+// through, or the few a balancer spreads them over (Balancer.InUse). None when it chooses among all
+// its members for each connection.
+func membersInUse(group adapter.OutboundGroup) []string {
+	if b, ok := group.(*balancer.Balancer); ok {
+		return b.InUse()
+	}
+	if now := groupNow(group); now != "" {
+		return []string{now}
+	}
+	return nil
+}
+
 // unreachableDelay is the delay a failed URL test records.
 const unreachableDelay = monitoring.TimeoutDelay
 
@@ -331,6 +344,11 @@ func (h *HiddifyInstance) GetAllProxiesInfo(hismap map[string]*adapter.URLTestHi
 			}
 		}
 		group.Selected = selectedTag
+		if !onlyGroupitems {
+			// not in the main list: nothing there shows it, and a pool's change of slots would
+			// send that list again for nothing
+			group.InUse = membersInUse(iGroup)
+		}
 
 		// outbounds_converted[iGroup.Tag()].GroupSelectedOutbound = &group.Selected
 		if cacheFile != nil {

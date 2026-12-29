@@ -180,6 +180,46 @@ type fakeFailing struct {
 func (f *fakeFailing) Status() adapter.Status { return adapter.StatusFailed }
 func (f *fakeFailing) StatusError() error     { return f.err }
 
+// The proxies page marks the servers in use: the full list names them for each group; the main list,
+// which nothing marks, does not.
+func TestGroupsNameTheirMembersInUse(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "data"), 0o755))
+	require.NoError(t, Setup(&SetupRequest{BasePath: dir, WorkingDir: dir, TempDir: dir, Mode: SetupMode_OLD}, nil))
+	inUse := func(strategy string) (full, main map[string][]string) {
+		plain := hotReloadSettings(t, freeTCPPort(t), "warn")
+		settings := strings.Replace(plain, "{", `{"balancer-strategy":"`+strategy+`",`, 1)
+		_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: settings}, false)
+		require.NoError(t, err)
+		defer func() {
+			Stop()
+			_, _ = ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: plain}, false)
+		}()
+		_, err = StartService(static.BaseContext, &StartRequest{ConfigContent: profile(socks("proxy-a", 1080), socks("proxy-b", 1081))})
+		require.NoError(t, err)
+		read := func(onlyMain bool) map[string][]string {
+			groups := map[string][]string{}
+			for _, group := range static.GetAllProxiesInfo(map[string]*adapter.URLTestHistory{}, onlyMain).Items {
+				groups[group.Tag] = group.InUse
+			}
+			return groups
+		}
+		return read(false), read(true)
+	}
+
+	full, main := inUse("round-robin")
+	require.Len(t, full[config.OutboundSelectTag], 1, "a selector sends all through its pick")
+	require.Len(t, full[config.OutboundURLTestTag], 1, "lowest, through its fastest")
+	require.Contains(t, full, config.OutboundRoundRobinTag)
+	require.Empty(t, full[config.OutboundRoundRobinTag], "round robin turns with every connection")
+	require.NotEmpty(t, main)
+	for tag, members := range main {
+		require.Empty(t, members, tag)
+	}
+	full, _ = inUse("lowest-delay")
+	require.Len(t, full[config.OutboundRoundRobinTag], 1)
+}
+
 // The app shows why a proxy failed: the error of its last URL test, or why it is not ready. A
 // result from the cache has no error to show, as it has no ping.
 func TestProxyInfoCarriesTheError(t *testing.T) {
