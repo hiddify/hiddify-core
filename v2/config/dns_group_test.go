@@ -245,3 +245,91 @@ func TestBuildConfigRemoteDNSOnly(t *testing.T) {
 		}
 	}
 }
+
+// remoteGroupServers builds the config of a profile and gives the addresses of its remote DNS group in
+// the order they are asked.
+func remoteGroupServers(t *testing.T, profile string, opts *HiddifyOptions) []string {
+	t.Helper()
+	options, err := BuildConfig(libbox.BaseContext(nil), opts, &ReadOptions{Content: profile})
+	if err != nil {
+		t.Fatalf("BuildConfig: %v", err)
+	}
+	if err := libbox.CheckConfigOptions(options); err != nil {
+		t.Fatalf("sing-box rejected the config: %v", err)
+	}
+	servers := map[string]string{}
+	var group []string
+	for _, server := range options.DNS.Servers {
+		switch o := server.Options.(type) {
+		case *option.RemoteDNSServerOptions:
+			servers[server.Tag] = server.Type + "://" + o.Server
+		case *option.RemoteTLSDNSServerOptions:
+			servers[server.Tag] = server.Type + "://" + o.Server
+		case *option.RemoteHTTPSDNSServerOptions:
+			servers[server.Tag] = server.Type + "://" + o.Server
+		case *option.GroupDNSServerOptions:
+			if server.Tag == DNSMultiRemoteTag {
+				group = o.Servers
+			}
+		}
+	}
+	var addresses []string
+	for _, tag := range group {
+		addresses = append(addresses, servers[tag])
+	}
+	return addresses
+}
+
+const (
+	soarTestOutbound = `{"type": "soar", "tag": "soar", "domain": "t.example.com", "public_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=", "resolvers": ["9.9.9.9"]}`
+	soarTestProfile  = `{"outbounds": [` + soarTestOutbound + `]}`
+)
+
+// A Soar server carries ports 80 and 443 only by default, and a DNS tunnel little of anything. The DoH
+// servers on 443 were asked last, after four that the server refuses, and no name was ever looked up
+// through a tunnel that worked (hiddify-app#3136).
+func TestBuildConfigDNSTunnelAsksDoHSecond(t *testing.T) {
+	const google, cloudflare, rethink = "https://8.8.8.8", "https://1.1.1.1", "https://sky.rethinkdns.com"
+	chosen := func(address string) *HiddifyOptions {
+		opts := DefaultHiddifyOptions()
+		opts.RemoteDnsAddress = address
+		return opts
+	}
+	for remote, want := range map[string][]string{
+		"tcp://8.8.8.8":                 {"tcp://8.8.8.8", google, cloudflare, rethink},
+		"tcp://9.9.9.9":                 {"tcp://9.9.9.9", google, cloudflare, rethink},
+		"udp://1.1.1.1":                 {"tcp://1.1.1.1", cloudflare, google, rethink}, // the host the user chose first
+		"https://1.1.1.1/dns-query":     {cloudflare, google, rethink, cloudflare},      // the user's own once
+		"https://dns.example/dns-query": {"https://dns.example", google, cloudflare, rethink},
+	} {
+		got := remoteGroupServers(t, soarTestProfile, chosen(remote))
+		if len(got) < 9 || !slices.Equal(got[:4], want) {
+			t.Errorf("remote DNS %s: asked in the order %v, want %v first", remote, got, want)
+		}
+	}
+	// a proxy next to a tunnel, and one in front of it
+	for name, profile := range map[string]string{
+		"mixed":   `{"outbounds": [{"type": "vless", "tag": "v", "server": "198.51.100.7", "server_port": 443, "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811"}, ` + soarTestOutbound + `]}`,
+		"through": `{"outbounds": [{"type": "socks", "tag": "s", "server": "127.0.0.1", "server_port": 1080, "detour": "soar"}, ` + soarTestOutbound + `]}`,
+	} {
+		if got := remoteGroupServers(t, profile, chosen("tcp://8.8.8.8")); got[1] != google {
+			t.Errorf("%s: asked in the order %v, want the DoH second", name, got)
+		}
+	}
+	// without a tunnel nothing changes, and with one server alone there is nothing to order
+	if got := remoteGroupServers(t, chainTestProfile, chosen("tcp://8.8.8.8")); got[1] != "tcp://1.1.1.1" || got[6] != google {
+		t.Errorf("no tunnel: %v", got)
+	}
+	only := chosen("tcp://8.8.8.8")
+	only.RemoteDnsOnly = true
+	if got := remoteGroupServers(t, soarTestProfile, only); !slices.Equal(got, []string{"tcp://8.8.8.8"}) {
+		t.Errorf("remote DNS only: %v", got)
+	}
+	// behind extra security the DoH servers go past the hop: they stay last
+	hop := chosen("tcp://8.8.8.8")
+	hop.ChainStatus = ChainStatusExtraSecurity
+	hop.ExtraSecurity.Mode = ChainModeWarp
+	if got := remoteGroupServers(t, soarTestProfile, hop); got[1] != "tcp://1.1.1.1" || got[len(got)-3] != google {
+		t.Errorf("extra security: %v", got)
+	}
+}

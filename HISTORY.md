@@ -38,6 +38,11 @@ Added
 
 Fixed
 ~~~~~
+- A Soar profile that connected opened no site (hiddify-app #3136). Each lookup asked up to seven DNS servers half a second
+  apart, most on ports a Soar server refuses, which filled the tunnel; now DoH is asked right after the user's own server, and the
+  others only when these stay silent (DNSTT and MasterDNS too). And names resolve as soon as the tunnel is up: they waited half a
+  minute when no app connected by address.
+- One DNS over HTTPS query that ran out of time no longer interrupts the others on its connection.
 - An encrypted text that needs no password no longer asks for one now and then.
 - The core crashed, and the VPN with it, when an XHTTP connection was made while another one was dialled: an XHTTP
   server with ECH whose key came from the remote DNS server, or one XHTTP server behind another (hiddify-app #3123).

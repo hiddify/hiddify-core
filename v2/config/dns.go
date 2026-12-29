@@ -228,6 +228,11 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 		group := remoteGroup.Options.(*option.GroupDNSServerOptions)
 		group.Servers = append(group.Servers, server.Tag)
 	}
+	// not behind extra security: the DoH servers go past the hop, so they stay the last ones there
+	if hasDNSTunnel(options) && OutboundMainDetour == OutboundSelectTag {
+		group := remoteGroup.Options.(*option.GroupDNSServerOptions)
+		group.Servers = dnsTunnelOrder(group.Servers, remoteAddr)
+	}
 	directGroup, directMembers, err := getDNSGroupOptions(DNSMultiDirectTag, *direct_dns, directAddr, DNSLocalTag, false, func(address string) string {
 		if strings.HasPrefix(address, "udp://") {
 			return ""
@@ -664,6 +669,61 @@ func tcpFirstOrder(addresses []string) []string {
 	out := slices.Clone(addresses)
 	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
 	return out
+}
+
+// hasDNSTunnel says whether a proxy of the profile is a DNS tunnel (Soar, DNSTT, MasterDNS), or dials
+// through one, which is an outbound of the config then.
+func hasDNSTunnel(options *option.Options) bool {
+	return slices.ContainsFunc(options.Outbounds, func(outbound option.Outbound) bool {
+		return C.IsDNSTunnel(outbound.Type)
+	})
+}
+
+// dnsTunnelOrder puts the DoH servers of the remote group right behind its first server, which is the
+// user's own, or its TCP twin when that is a UDP one. A DNS tunnel carries a few kilobytes a second, and
+// a Soar server reaches no port but 80 and 443 unless it was told to: the servers on 53 and 853 between
+// the user's and the first DoH were asked in vain, and what they took of the tunnel left nothing to the
+// DoH (hiddify-app#3136). DoH goes through every proxy that opens web sites, so the profile's other
+// proxies lose nothing.
+//
+// Of the DoH servers, the one at the host the user chose for plain DNS comes first, and the one given
+// by name, one more lookup, after those given by address.
+func dnsTunnelOrder(servers []string, remoteAddr string) []string {
+	host := func(address string) string {
+		u, err := url.Parse(address)
+		if err != nil {
+			return ""
+		}
+		return u.Hostname()
+	}
+	rank := func(address string) int {
+		_, notAddress := netip.ParseAddr(host(address))
+		switch {
+		case host(address) == host(remoteAddr) && strings.HasPrefix(remoteAddr, "https://"):
+			return 3 // the user's own server, asked already
+		case host(address) == host(remoteAddr):
+			return 0
+		case notAddress == nil:
+			return 1
+		}
+		return 2
+	}
+	doh := slices.Clone(remoteViaProfileServers)
+	slices.SortStableFunc(doh, func(a, b struct{ name, address string }) int {
+		return rank(a.address) - rank(b.address)
+	})
+	order := servers[:1:1]
+	for _, server := range doh {
+		if tag := DNSRemoteViaProfileTag + "-" + server.name; slices.Contains(servers, tag) {
+			order = append(order, tag)
+		}
+	}
+	for _, server := range servers {
+		if !slices.Contains(order, server) {
+			order = append(order, server)
+		}
+	}
+	return order
 }
 
 // getDNSGroupOptions builds a sequential DNS group: the already built selected server and a member
