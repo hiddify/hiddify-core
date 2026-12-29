@@ -131,6 +131,9 @@ service Core {
   // comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a
   // form the server no longer waits for, is a response with code FAILED, not a gRPC error.
   rpc AnswerAuthChallenge (AnswerAuthChallengeRequest) returns (hcommon.Response);
+  // Opens an HTTP proxy on 127.0.0.1 for the page of AuthChallenge.browser, for as long as the call is open. The
+  // page takes the way of the VPN's own login: without it, it would go into the VPN that waits for it.
+  rpc SignInProxy (SignInProxyRequest) returns (stream SignInProxyInfo);
 }
 
 

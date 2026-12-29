@@ -166,6 +166,20 @@ message AuthChallenge {
   string message = 2; // the server's text; may be empty
   string error = 3; // why it refused the answer before; empty for the first
   repeated AuthField fields = 4; // none: the server only wants the user to go on
+  optional AuthBrowser browser = 5; // the user signs in on a web page instead (SSO); there are no fields then
+}
+
+// AuthBrowser is a web page the user signs in on, for a server with single sign-on (SAML). The app opens it
+// in a browser of its own, through SignInProxy, and answers with an AuthBrowserResult once the page reached
+// what the server waits for: one of callback_prefixes, cookies or headers is set.
+message AuthBrowser {
+  string url = 1;
+  repeated string callback_prefixes = 2; // the page goes to an address that starts with one of these, which is final_url of the answer; nothing listens there
+  string final_url = 3; // with cookies: the page they are read on; empty: whichever page has all of them
+  repeated string cookies = 4; // the names of the cookies to answer with, of final_url or else of url
+  repeated string early_cookies = 5; // one of these, wherever the page is, is the whole answer: the sign-in failed
+  repeated string headers = 6; // the response headers of a page to answer with, all of these
+  repeated string alternative_headers = 7; // and at least one of these
 }
 
 message AuthField {
@@ -186,6 +200,22 @@ message AnswerAuthChallengeRequest {
   string tag = 1; // the proxy
   string id = 2; // AuthChallenge.id
   map<string, string> values = 3; // for each field, by its key
+  optional AuthBrowserResult browser = 4; // instead of values, for AuthChallenge.browser
+}
+
+message AuthBrowserResult {
+  string final_url = 1; // where the page ended: AuthBrowser.final_url, or the address of the callback; empty for headers and for an early cookie
+  map<string, string> cookies = 2;
+  map<string, string> headers = 3;
+}
+
+message SignInProxyRequest {
+  string tag = 1; // the proxy
+  string id = 2; // AuthChallenge.id
+}
+
+message SignInProxyInfo {
+  int32 port = 1; // of the HTTP proxy, on 127.0.0.1
 }
 
 // ServerUpgrade is a compatibility path (hiddify-sing-box hiddify/sunset) that a proxy takes because

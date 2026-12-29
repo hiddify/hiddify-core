@@ -27,6 +27,8 @@ Added
   tells why it cannot sign in: a wrong or missing password, a group or a one-time code, an untrusted certificate (hiddify-app #3102).
 - A VPN server that asks for a one-time code, a group or another choice during the login (OpenConnect, OpenVPN) shows its
   form to the app (`OutboundInfo.auth_challenge`), which answers with `AnswerAuthChallenge` (hiddify-app #3119).
+- A VPN server with single sign-on (AnyConnect, GlobalProtect, Fortinet, F5) gives the app the page to sign in on
+  (`AuthChallenge.browser`); `SignInProxy` is the way out for that page while the VPN waits for it (hiddify-app #3132).
 - `zedsecure://` links of an IKEv2 server are imported (user name and password, pre-shared key, or a
   certificate that is in the link), and `ssh://user,password,@host:port` ones (hiddify-core #256).
 - The service check asks Amazon Web Services too: whether aws.amazon.com and the console's sign-in page open

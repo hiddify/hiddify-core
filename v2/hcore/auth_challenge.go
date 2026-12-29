@@ -13,10 +13,10 @@ import (
 )
 
 // authChallenge is what the VPN server of a proxy waits for from the user, for the app: nil when
-// nothing, or when it wants a browser, which no form answers (the error says so).
+// nothing.
 func authChallenge(proxy adapter.Outbound) *AuthChallenge {
 	pending := adapter.PendingAuthChallenge(proxy)
-	if pending == nil || pending.Form == nil {
+	if pending == nil || pending.Form == nil && pending.Browser == nil {
 		return nil
 	}
 	text := pending.Message
@@ -24,6 +24,10 @@ func authChallenge(proxy adapter.Outbound) *AuthChallenge {
 		text = pending.Banner
 	}
 	challenge := &AuthChallenge{Id: pending.ID, Message: redact.String(text), Error: redact.String(pending.Error)}
+	if pending.Browser != nil {
+		challenge.Browser = authBrowser(pending.Browser)
+		return challenge
+	}
 	for _, field := range pending.Form.Fields {
 		if knownPassword(field) {
 			continue
@@ -37,6 +41,34 @@ func authChallenge(proxy adapter.Outbound) *AuthChallenge {
 		challenge.Fields = append(challenge.Fields, message)
 	}
 	return challenge
+}
+
+// authBrowser is the page the user signs in on, and what of it answers the server.
+func authBrowser(request *adapter.VPNBrowserRequest) *AuthBrowser {
+	browser := &AuthBrowser{Url: request.URL}
+	switch {
+	case request.Callback != nil:
+		browser.CallbackPrefixes = request.Callback.Prefixes
+	case request.Cookies != nil:
+		browser.FinalUrl = request.Cookies.FinalURL
+		browser.Cookies = request.Cookies.Names
+		browser.EarlyCookies = request.Cookies.EarlyNames
+	case request.Headers != nil:
+		browser.Headers = request.Headers.Required
+		browser.AlternativeHeaders = request.Headers.Alternatives
+	}
+	return browser
+}
+
+func browserResult(result *AuthBrowserResult) *adapter.VPNBrowserResult {
+	answer := &adapter.VPNBrowserResult{FinalURL: result.FinalUrl}
+	for name, value := range result.Cookies {
+		answer.Cookies = append(answer.Cookies, adapter.VPNBrowserCookie{Name: name, Value: value})
+	}
+	for name, value := range result.Headers {
+		answer.Headers = append(answer.Headers, adapter.VPNBrowserHeader{Name: name, Values: []string{value}})
+	}
+	return answer
 }
 
 // knownPassword is a password the client filled in from the config: it is neither sent to the app
@@ -78,7 +110,7 @@ func (h *HiddifyInstance) answerAuthChallenge(in *AnswerAuthChallengeRequest) er
 	if !loaded {
 		return E.New("proxy not found: ", in.Tag)
 	}
-	if err := answerAuth(proxy, in.Id, in.Values); err != nil {
+	if err := answerAuth(proxy, in); err != nil {
 		return err
 	}
 	// a client on demand connects only while something uses it: the test does, and gives its ping
@@ -88,17 +120,24 @@ func (h *HiddifyInstance) answerAuthChallenge(in *AnswerAuthChallengeRequest) er
 	return nil
 }
 
-func answerAuth(proxy adapter.Outbound, id string, values map[string]string) error {
+func answerAuth(proxy adapter.Outbound, in *AnswerAuthChallengeRequest) error {
 	endpoint, release := adapter.HoldAuthEndpoint(proxy)
 	defer release()
 	if endpoint == nil {
 		return adapter.ErrNoPendingVPNAuthChallenge
 	}
 	pending := endpoint.VPNStatus().AuthChallenge
-	if pending == nil || pending.ID != id || pending.Form == nil {
+	if pending == nil || pending.ID != in.Id {
 		return adapter.ErrNoPendingVPNAuthChallenge
 	}
-	return endpoint.CompleteAuthChallenge(id, adapter.VPNAuthResponse{
-		Form: &adapter.VPNAuthFormResponse{Values: answerForm(pending.Form, values)},
-	})
+	var response adapter.VPNAuthResponse
+	switch {
+	case pending.Browser != nil && in.Browser != nil:
+		response.Browser = browserResult(in.Browser)
+	case pending.Form != nil && in.Browser == nil:
+		response.Form = &adapter.VPNAuthFormResponse{Values: answerForm(pending.Form, in.Values)}
+	default:
+		return adapter.ErrNoPendingVPNAuthChallenge
+	}
+	return endpoint.CompleteAuthChallenge(in.Id, response)
 }

@@ -49,6 +49,10 @@
     - [AnswerAuthChallengeRequest.ValuesEntry](#hcore-AnswerAuthChallengeRequest-ValuesEntry)
     - [AppControlRequest](#hcore-AppControlRequest)
     - [AppControlResponse](#hcore-AppControlResponse)
+    - [AuthBrowser](#hcore-AuthBrowser)
+    - [AuthBrowserResult](#hcore-AuthBrowserResult)
+    - [AuthBrowserResult.CookiesEntry](#hcore-AuthBrowserResult-CookiesEntry)
+    - [AuthBrowserResult.HeadersEntry](#hcore-AuthBrowserResult-HeadersEntry)
     - [AuthChallenge](#hcore-AuthChallenge)
     - [AuthChoice](#hcore-AuthChoice)
     - [AuthField](#hcore-AuthField)
@@ -116,6 +120,8 @@
     - [ServiceCheckStep](#hcore-ServiceCheckStep)
     - [SetSystemProxyEnabledRequest](#hcore-SetSystemProxyEnabledRequest)
     - [SetupRequest](#hcore-SetupRequest)
+    - [SignInProxyInfo](#hcore-SignInProxyInfo)
+    - [SignInProxyRequest](#hcore-SignInProxyRequest)
     - [SkippedLink](#hcore-SkippedLink)
     - [SpeedTestRequest](#hcore-SpeedTestRequest)
     - [StartRequest](#hcore-StartRequest)
@@ -759,6 +765,7 @@ and cache it locally. Mirrors proxy.php?url=&lt;hex&gt;.
 | tag | [string](#string) |  | the proxy |
 | id | [string](#string) |  | AuthChallenge.id |
 | values | [AnswerAuthChallengeRequest.ValuesEntry](#hcore-AnswerAuthChallengeRequest-ValuesEntry) | repeated | for each field, by its key |
+| browser | [AuthBrowserResult](#hcore-AuthBrowserResult) | optional | instead of values, for AuthChallenge.browser |
 
 
 
@@ -815,6 +822,78 @@ The app&#39;s answer to an AppControlRequest.
 
 
 
+<a name="hcore-AuthBrowser"></a>
+
+### AuthBrowser
+AuthBrowser is a web page the user signs in on, for a server with single sign-on (SAML). The app opens it
+in a browser of its own, through SignInProxy, and answers with an AuthBrowserResult once the page reached
+what the server waits for: one of callback_prefixes, cookies or headers is set.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| url | [string](#string) |  |  |
+| callback_prefixes | [string](#string) | repeated | the page goes to an address that starts with one of these, which is final_url of the answer; nothing listens there |
+| final_url | [string](#string) |  | with cookies: the page they are read on; empty: whichever page has all of them |
+| cookies | [string](#string) | repeated | the names of the cookies to answer with, of final_url or else of url |
+| early_cookies | [string](#string) | repeated | one of these, wherever the page is, is the whole answer: the sign-in failed |
+| headers | [string](#string) | repeated | the response headers of a page to answer with, all of these |
+| alternative_headers | [string](#string) | repeated | and at least one of these |
+
+
+
+
+
+
+<a name="hcore-AuthBrowserResult"></a>
+
+### AuthBrowserResult
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| final_url | [string](#string) |  | where the page ended: AuthBrowser.final_url, or the address of the callback; empty for headers and for an early cookie |
+| cookies | [AuthBrowserResult.CookiesEntry](#hcore-AuthBrowserResult-CookiesEntry) | repeated |  |
+| headers | [AuthBrowserResult.HeadersEntry](#hcore-AuthBrowserResult-HeadersEntry) | repeated |  |
+
+
+
+
+
+
+<a name="hcore-AuthBrowserResult-CookiesEntry"></a>
+
+### AuthBrowserResult.CookiesEntry
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  |  |
+| value | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-AuthBrowserResult-HeadersEntry"></a>
+
+### AuthBrowserResult.HeadersEntry
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| key | [string](#string) |  |  |
+| value | [string](#string) |  |  |
+
+
+
+
+
+
 <a name="hcore-AuthChallenge"></a>
 
 ### AuthChallenge
@@ -830,6 +909,7 @@ user name and password: those are corrected in the profile instead.
 | message | [string](#string) |  | the server&#39;s text; may be empty |
 | error | [string](#string) |  | why it refused the answer before; empty for the first |
 | fields | [AuthField](#hcore-AuthField) | repeated | none: the server only wants the user to go on |
+| browser | [AuthBrowser](#hcore-AuthBrowser) | optional | the user signs in on a web page instead (SSO); there are no fields then |
 
 
 
@@ -2085,6 +2165,37 @@ Define the message equivalent of SetupParameters
 
 
 
+<a name="hcore-SignInProxyInfo"></a>
+
+### SignInProxyInfo
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| port | [int32](#int32) |  | of the HTTP proxy, on 127.0.0.1 |
+
+
+
+
+
+
+<a name="hcore-SignInProxyRequest"></a>
+
+### SignInProxyRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| tag | [string](#string) |  | the proxy |
+| id | [string](#string) |  | AuthChallenge.id |
+
+
+
+
+
+
 <a name="hcore-SkippedLink"></a>
 
 ### SkippedLink
@@ -2611,6 +2722,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | GetCoreVersion | [.hcommon.Empty](#hcommon-Empty) | [CoreVersionResponse](#hcore-CoreVersionResponse) | The version and the commit this core was built from, for the app&#39;s About page and reports. |
 | DisableEgressForwarding | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Turns IPv4 forwarding off on the adapter EGRESS_FORWARDING_ON named, until the core stops, then tests the proxies again. It ends a mobile hotspot or a shared connection on that adapter, so the app calls it only when the user asks. Needs the administrator rights a VPN core has. A failure is a response with code FAILED, not a gRPC error. |
 | AnswerAuthChallenge | [AnswerAuthChallengeRequest](#hcore-AnswerAuthChallengeRequest) | [.hcommon.Response](#hcommon-Response) | Answers the form the VPN server of a proxy waits with (OutboundInfo.auth_challenge). The outcome comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a form the server no longer waits for, is a response with code FAILED, not a gRPC error. |
+| SignInProxy | [SignInProxyRequest](#hcore-SignInProxyRequest) | [SignInProxyInfo](#hcore-SignInProxyInfo) stream | Opens an HTTP proxy on 127.0.0.1 for the page of AuthChallenge.browser, for as long as the call is open. The page takes the way of the VPN&#39;s own login: without it, it would go into the VPN that waits for it. |
 
  
 

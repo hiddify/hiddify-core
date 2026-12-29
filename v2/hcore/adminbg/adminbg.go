@@ -130,7 +130,8 @@ func AllowCoreMethod(method string) error {
 		hcore.Core_CheckServices_FullMethodName, hcore.Core_ClearUsedMarks_FullMethodName,
 		hcore.Core_StartDeepSearch_FullMethodName, hcore.Core_ConnectionsListener_FullMethodName,
 		hcore.Core_CloseConnection_FullMethodName, hcore.Core_TestRoute_FullMethodName,
-		hcore.Core_DisableEgressForwarding_FullMethodName, hcore.Core_AnswerAuthChallenge_FullMethodName:
+		hcore.Core_DisableEgressForwarding_FullMethodName, hcore.Core_AnswerAuthChallenge_FullMethodName,
+		hcore.Core_SignInProxy_FullMethodName:
 		return nil
 	}
 	return status.Error(codes.PermissionDenied, "method not allowed on the tunnel control service")
