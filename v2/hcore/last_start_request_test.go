@@ -1,10 +1,13 @@
 package hcore
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/stretchr/testify/require"
 )
 
@@ -14,7 +17,7 @@ func TestLastStartRequestKeepsTheMemoryLimitSetting(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, Setup(&SetupRequest{BasePath: dir, WorkingDir: dir, TempDir: dir, Mode: SetupMode_OLD}, nil))
 
-	require.NoError(t, saveLastStartRequest(&StartRequest{ConfigPath: "configs/a.json", ConfigName: "a", DisableMemoryLimit: true}))
+	saveLastStartRequest(&StartRequest{ConfigPath: "configs/a.json", ConfigName: "a", DisableMemoryLimit: true})
 	request, err := loadLastStartRequestIfNeeded(&StartRequest{})
 	require.NoError(t, err)
 	require.Equal(t, filepath.Join(dir, "configs/a.json"), request.ConfigPath) // relative to the working directory
@@ -32,7 +35,7 @@ func TestLastStartRequestFollowsAMovedWorkingDirectory(t *testing.T) {
 	require.NoError(t, os.WriteFile(config, []byte("{}"), 0o644))
 
 	// saved now: relative, so it follows the directory
-	require.NoError(t, saveLastStartRequest(&StartRequest{ConfigPath: config, ConfigName: "a"}))
+	saveLastStartRequest(&StartRequest{ConfigPath: config, ConfigName: "a"})
 	request, err := loadLastStartRequestIfNeeded(&StartRequest{})
 	require.NoError(t, err)
 	require.Equal(t, config, request.ConfigPath)
@@ -40,4 +43,33 @@ func TestLastStartRequestFollowsAMovedWorkingDirectory(t *testing.T) {
 	// saved before, in the old place
 	old := filepath.Join(root, "Caches", "Working", "configs", "a.json")
 	require.Equal(t, config, inWorkingDir(old))
+}
+
+// Each start waited for the disk to have the request before the engine started, seconds on a slow one, and
+// a Stop waited behind it.
+func TestStartDoesNotWaitForTheLastRequestToBeSaved(t *testing.T) {
+	_, states := setupOperationTest(t)
+	release := make(chan struct{})
+	writes := make(chan string, 8)
+	writeLastStart = func(items []*hcommon.AppSettings) error {
+		<-release
+		writes <- items[2].Value.(string)
+		return writeSettings(items)
+	}
+	t.Cleanup(func() { writeLastStart = writeSettings })
+	unblock := time.AfterFunc(5*time.Second, func() { close(release) }) // for a start that waits
+	service := &CoreService{}
+	service.StartService(context.Background(), &StartRequest{ConfigContent: profile(socks("proxy-a", 1080)), ConfigName: "first"})
+	waitStates(t, states, CoreStates_WAITING)
+	require.True(t, unblock.Stop(), "the start waited")
+
+	saveLastStartRequest(&StartRequest{ConfigPath: "configs/b.json", ConfigName: "second"})
+	saveLastStartRequest(&StartRequest{ConfigPath: "configs/c.json", ConfigName: "third"})
+	close(release)
+	request, err := loadLastStartRequestIfNeeded(&StartRequest{}) // waits for what is being saved
+	require.NoError(t, err)
+	require.Equal(t, "third", request.ConfigName)
+	require.Equal(t, "first", <-writes)
+	require.Equal(t, "third", <-writes)
+	require.Empty(t, writes, "only the last of those that waited is written")
 }

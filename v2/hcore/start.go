@@ -108,34 +108,6 @@ func CurrentProfileName() string {
 	return ""
 }
 
-func saveLastStartRequest(in *StartRequest) error {
-	if in.ConfigContent == "" && in.ConfigPath == "" {
-		return nil
-	}
-	currentProfileName.Store(in.ConfigName)
-	settings := db.GetTable[hcommon.AppSettings]()
-	return settings.UpdateInsert(
-		&hcommon.AppSettings{
-			Id:    "lastStartRequestPath",
-			Value: workingRelative(in.ConfigPath),
-		},
-		&hcommon.AppSettings{
-			Id:    "lastStartRequestContent",
-			Value: lastStartContent(in),
-		},
-		&hcommon.AppSettings{
-			Id:    "lastStartRequestName",
-			Value: in.ConfigName,
-		},
-		// a start without a request (Android's tile, shortcut and always-on, an iOS on-demand
-		// start) runs with the user's memory limit setting too, not with the limit always on
-		&hcommon.AppSettings{
-			Id:    "lastStartRequestDisableMemoryLimit",
-			Value: in.DisableMemoryLimit,
-		},
-	)
-}
-
 // workingRelative is path relative to the working directory when it is inside it: the directory
 // can move (iOS moved it out of Library/Caches), and a start without a request (always-on, an
 // on-demand start) then found the saved absolute path gone and could not start.
@@ -176,6 +148,7 @@ func loadLastStartRequestIfNeeded(in *StartRequest) (*StartRequest, error) {
 	if in != nil && (in.ConfigContent != "" || in.ConfigPath != "") {
 		return in, nil
 	}
+	lastStart.wait()
 	settings := db.GetTable[hcommon.AppSettings]()
 	lastPath, err := settings.Get("lastStartRequestPath")
 	if err != nil {

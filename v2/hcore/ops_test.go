@@ -21,6 +21,7 @@ func setupOperationTest(t *testing.T) (int, <-chan *CoreInfoResponse) {
 	states := static.coreInfoObserver.Subscribe(64)
 	t.Cleanup(func() {
 		Stop()
+		lastStart.wait() // it writes in the test's directory
 		static.coreInfoObserver.Unsubscribe(states)
 	})
 	return mixedPort, states

@@ -51,6 +51,7 @@ Fixed
 - `TagInProfile` finds the proxies of a chain hop too, after an update of the hop's profile (hiddify-app #3154).
 - The saved test results no longer tell the names and addresses of the servers of deleted and encrypted profiles, and fewer
   are kept on iOS, where memory is short.
+- A start does not wait until the disk has saved what was started, which took seconds on a slow disk and held a Stop back too.
 - A profile shared with "Lock: All" and no opening password is read again when it was disguised, and as the body of a
   subscription link, bare or disguised. It was refused as "not a link" (hiddify-app #3155).
 - The Unblocker no longer shows as not connected for up to 10 minutes after one lost ping, while the servers behind it answer
