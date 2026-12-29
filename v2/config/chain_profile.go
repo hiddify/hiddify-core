@@ -83,6 +83,45 @@ func ChainProfileProtected(ctx context.Context, opt *HiddifyOptions) bool {
 	return err == nil && confenc.Detect(content) != confenc.None
 }
 
+// ChainHopItems are the proxies of the profile a chain hop takes its proxies from, as that profile was when
+// the config was built.
+type ChainHopItems struct {
+	Tag   string // of the hop's group
+	Items []ProxyItem
+}
+
+type chainHopItemsKey struct{}
+
+// WithChainHopItems has a build with ctx note its profile hop's proxies in items; it leaves items as it is
+// when the config has no such hop.
+func WithChainHopItems(ctx context.Context, items *ChainHopItems) context.Context {
+	return context.WithValue(ctx, chainHopItemsKey{}, items)
+}
+
+// noteChainHopItems is for WithChainHopItems. Sharing a proxy needs them, not the connection: an error leaves
+// them out.
+func noteChainHopItems(ctx context.Context, tag string, profile *option.Options) {
+	items, _ := ctx.Value(chainHopItemsKey{}).(*ChainHopItems)
+	if items == nil {
+		return
+	}
+	*items = ChainHopItems{}
+	if proxies, err := profileItems(ctx, profile); err == nil {
+		*items = ChainHopItems{Tag: tag, Items: proxies}
+	}
+}
+
+// TagOf is the tag that the proxy running as running has in the hop's profile; false when it is none of the
+// hop's proxies.
+func (h ChainHopItems) TagOf(running string) (string, bool) {
+	for _, item := range h.Items {
+		if ChainProfileMemberTag(h.Tag, item.Tag) == running {
+			return item.Tag, true
+		}
+	}
+	return "", false
+}
+
 // chainProfileHop makes the proxies of another subscription the chain hop, as a group of its own
 // like a proxy filter's group (route_rules.go) and the selectable mode: a lowest-delay balancer
 // (auto) and the selector named tag over the balancer (its default) and every proxy, so the app
@@ -103,6 +142,7 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 	if err != nil {
 		return fmt.Errorf("%s: reading the hop's profile: %w", opt.ChainStatus, err)
 	}
+	noteChainHopItems(ctx, tag, input)
 	withoutProfileResolvers(input)
 	withoutWay := settleDetours(input)
 	rename := func(old string) string { return ChainProfileMemberTag(tag, old) }

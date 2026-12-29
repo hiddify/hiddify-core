@@ -15,8 +15,9 @@ import (
 // pick, and tests only what changed.
 var lastProfile struct {
 	sync.Mutex
-	key   string             // see profileKey
-	items []config.ProxyItem // the profile's proxies as last built, with their stable tags
+	key   string               // see profileKey
+	items []config.ProxyItem   // the profile's proxies as last built, with their stable tags
+	hop   config.ChainHopItems // those of the profile the chain hop uses, as last built
 }
 
 // profileKey tells a profile from another one: by its file, or by its name where only its content comes
@@ -51,18 +52,30 @@ func stableProfileTags(ctx context.Context, key string, input *option.Options) [
 	return items
 }
 
-// TagInProfile tells the tag a proxy that runs has in the profile as the app saved it (config.TagInProfile).
+// rememberChainHop notes the proxies the chain hop of the config that was built takes from its profile.
+func rememberChainHop(hop config.ChainHopItems) {
+	lastProfile.Lock()
+	defer lastProfile.Unlock()
+	lastProfile.hop = hop
+}
+
+// TagInProfile tells the tag a proxy that runs has in the profile as the app saved it (config.TagInProfile):
+// the running profile, or for a proxy of a chain hop the one the hop takes its proxies from. That one may
+// have been updated since the hop was built, as nothing reconnects for it.
 func (s *CoreService) TagInProfile(ctx context.Context, req *TagInProfileRequest) (*TagInProfileResponse, error) {
 	if req.ConfigContent == "" {
 		return &TagInProfileResponse{Error: "no profile content"}, nil
 	}
 	lastProfile.Lock()
-	running := lastProfile.items // replaced by a build, never changed
+	running, tag := lastProfile.items, req.Tag // replaced by a build, never changed
+	if hopTag, ofHop := lastProfile.hop.TagOf(req.Tag); ofHop {
+		running, tag = lastProfile.hop.Items, hopTag
+	}
 	lastProfile.Unlock()
 	if len(running) == 0 {
 		return &TagInProfileResponse{Error: "no profile runs"}, nil
 	}
-	tag, err := tagInContent(req.ConfigContent, running, req.Tag)
+	tag, err := tagInContent(req.ConfigContent, running, tag)
 	if err != nil {
 		return &TagInProfileResponse{Error: err.Error()}, nil
 	}

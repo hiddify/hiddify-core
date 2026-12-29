@@ -81,6 +81,19 @@ func Fingerprints(items []ProxyItem) map[string]string {
 	return fingerprints
 }
 
+// profileItems are ProxyItems of a profile's options.
+func profileItems(ctx context.Context, input *option.Options) ([]ProxyItem, error) {
+	raw, err := input.MarshalJSONContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var tree map[string]any
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return nil, err
+	}
+	return ProxyItems(tree), nil
+}
+
 // ProxyItems are the profile's proxies in tree, the profile's options as a JSON tree.
 func ProxyItems(tree map[string]any) []ProxyItem {
 	var items []ProxyItem
@@ -220,15 +233,10 @@ func matchedTags(oldItems, newItems []ProxyItem) map[string]string {
 // may have that tag now. A proxy whose options changed too is known by its name, when no other proxy has it on
 // either side. Empty when the profile does not have the proxy.
 func TagInProfile(ctx context.Context, input *option.Options, running []ProxyItem, tag string) (string, error) {
-	raw, err := input.MarshalJSONContext(ctx)
+	saved, err := profileItems(ctx, input)
 	if err != nil {
 		return "", err
 	}
-	var tree map[string]any
-	if err := json.Unmarshal(raw, &tree); err != nil {
-		return "", err
-	}
-	saved := ProxyItems(tree)
 	matched := matchedTags(running, saved)
 	for _, item := range saved {
 		if runningTag, runs := matched[item.Tag]; runs && runningTag == tag {

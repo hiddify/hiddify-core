@@ -206,8 +206,8 @@ type CoreClient interface {
 	// page takes the way of the VPN's own login: without it, it would go into the VPN that waits for it.
 	SignInProxy(ctx context.Context, in *SignInProxyRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SignInProxyInfo], error)
 	// Tells the tag a running proxy has in its profile as saved, to share or edit it: a proxy keeps the tag
-	// it runs with when an update of the profile renames or renumbers it. Not for the proxies a chain hop
-	// took from another profile, which run under the tag of that one with the hop's name after it. A proxy
+	// it runs with when an update of the profile renames or renumbers it. For a proxy a chain hop
+	// took from another profile, that profile's content is given. A proxy
 	// not found is a response with its error set, not a gRPC error.
 	TagInProfile(ctx context.Context, in *TagInProfileRequest, opts ...grpc.CallOption) (*TagInProfileResponse, error)
 }
@@ -989,8 +989,8 @@ type CoreServer interface {
 	// page takes the way of the VPN's own login: without it, it would go into the VPN that waits for it.
 	SignInProxy(*SignInProxyRequest, grpc.ServerStreamingServer[SignInProxyInfo]) error
 	// Tells the tag a running proxy has in its profile as saved, to share or edit it: a proxy keeps the tag
-	// it runs with when an update of the profile renames or renumbers it. Not for the proxies a chain hop
-	// took from another profile, which run under the tag of that one with the hop's name after it. A proxy
+	// it runs with when an update of the profile renames or renumbers it. For a proxy a chain hop
+	// took from another profile, that profile's content is given. A proxy
 	// not found is a response with its error set, not a gRPC error.
 	TagInProfile(context.Context, *TagInProfileRequest) (*TagInProfileResponse, error)
 	mustEmbedUnimplementedCoreServer()

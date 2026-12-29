@@ -55,3 +55,38 @@ func TestTagInProfileAfterAnUpdateRenamedTheProxy(t *testing.T) {
 		require.NotEmpty(t, response.Error)
 	}
 }
+
+// A proxy of a chain hop was looked up by its running tag, and the hop's profile may have been updated since,
+// as nothing reconnects for it: it was not found, or another one was given for it.
+func TestTagInProfileOfAChainHopAfterItsProfileWasUpdated(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	if static.BaseContext == nil {
+		static.BaseContext = ctx
+		t.Cleanup(func() { static.BaseContext = nil })
+	}
+	hopt := config.DefaultHiddifyOptions()
+	hopt.ChainStatus = config.ChainStatusUnblocker
+	hopt.Unblocker.Mode = config.ChainModeProfile
+	hopt.Unblocker.Profile.Content = profile(socks("NL § 1", 1080), socks("NL § 2", 1081))
+	main := &StartRequest{ConfigContent: profile(socks("NL § 1", 1090)), ConfigName: "tag of a hop"}
+	_, err := buildConfigToRunUnprotected(ctx, main, hopt)
+	require.NoError(t, err)
+
+	tagOf := func(tag, content string) string {
+		response, err := new(CoreService).TagInProfile(t.Context(), &TagInProfileRequest{Tag: tag, ConfigContent: content})
+		require.NoError(t, err)
+		return response.Tag
+	}
+	running := func(tag string) string {
+		return config.ChainProfileMemberTag(config.ChainHopTag(config.ChainStatusUnblocker, config.ChainModeProfile), tag)
+	}
+	updated := profile(socks("NL § 1", 1082), socks("NL § 2", 1080), socks("NL § 3", 1081))
+	require.Equal(t, "NL § 2", tagOf(running("NL § 1"), updated))
+	require.Equal(t, "NL § 3", tagOf(running("NL § 2"), updated))
+	require.Empty(t, tagOf(running("NL § 1"), profile(socks("NL § 1", 1082), socks("NL § 2", 1081))))
+	require.Equal(t, "NL § 1", tagOf("NL § 1", main.ConfigContent), "the main profile's")
+
+	_, err = buildConfigToRunUnprotected(ctx, main, config.DefaultHiddifyOptions())
+	require.NoError(t, err)
+	require.Empty(t, tagOf(running("NL § 1"), updated), "no hop runs")
+}

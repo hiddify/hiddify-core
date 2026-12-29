@@ -48,6 +48,7 @@ Fixed
 ~~~~~
 - The first connections of the automatic modes go through another server when the first one is down. They failed until the
   first test ended (hiddify-app #3145).
+- `TagInProfile` finds the proxies of a chain hop too, after an update of the hop's profile (hiddify-app #3154).
 - The saved test results no longer tell the names and addresses of the servers of deleted and encrypted profiles, and fewer
   are kept on iOS, where memory is short.
 - A profile shared with "Lock: All" and no opening password is read again when it was disguised, and as the body of a

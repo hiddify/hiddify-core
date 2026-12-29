@@ -67,7 +67,14 @@ func buildConfigToRun(ctx context.Context, in *StartRequest, hopt *config.Hiddif
 	return options, nil
 }
 
-func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (*option.Options, error) {
+func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (_ *option.Options, err error) {
+	var hop config.ChainHopItems
+	ctx = config.WithChainHopItems(ctx, &hop)
+	defer func() {
+		if err == nil {
+			rememberChainHop(hop)
+		}
+	}()
 	if hopt == nil {
 		return nil, errors.New("HiddifyOptions not initialized")
 	}
