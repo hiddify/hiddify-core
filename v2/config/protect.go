@@ -11,7 +11,7 @@ import (
 	"github.com/hiddify/hiddify-core/v2/encodify"
 )
 
-// ErrNeedPassword: the content is an encodify text locked with a password
+// ErrNeedPassword: the content is an encodify text or an envelope locked with a password
 // that was not given (or was wrong).
 var ErrNeedPassword = errors.New("the content is locked: enter its password")
 
@@ -46,13 +46,13 @@ func refuseProtected(ctx context.Context, input *ReadOptions, opt *HiddifyOption
 
 type secretsKey struct{}
 
-// Secrets open an encodify text: the HWID first, then a password.
+// Secrets open an encodify text or an envelope: the HWID first, then a password.
 type Secrets struct {
 	HWID     string
 	Password string
 }
 
-// WithSecrets returns ctx carrying the secrets for encodify texts.
+// WithSecrets returns ctx carrying the secrets for encodify texts and envelopes.
 func WithSecrets(ctx context.Context, s Secrets) context.Context {
 	return context.WithValue(ctx, secretsKey{}, s)
 }
@@ -64,7 +64,7 @@ func secretsOf(ctx context.Context) Secrets {
 
 // Unprotected is a content with encodify decoded and config encryption opened.
 type Unprotected struct {
-	// Stored is the content after encodify, still encrypted: what may be written to disk.
+	// Stored is the content after encodify and out of its envelope, still encrypted: what may be written to disk.
 	Stored []byte
 	// Content is the plain content, only for memory.
 	Content    []byte
@@ -73,8 +73,8 @@ type Unprotected struct {
 	Encodified bool
 }
 
-// Unprotect decodes an encodify text (trying no secret, the HWID, then the
-// password of ctx) and opens config encryption with the app key. Content
+// Unprotect decodes an encodify text and opens an envelope (trying no secret, the HWID, then
+// the password of ctx), and opens config encryption with the app key. Content
 // that is neither comes back as it is.
 func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 	u, err := decodeStored(ctx, content)
@@ -89,7 +89,8 @@ func Unprotect(ctx context.Context, content []byte) (*Unprotected, error) {
 	return u, nil
 }
 
-// decodeStored is the first half of Unprotect: encodify is decoded, config encryption stays. A config
+// decodeStored is the first half of Unprotect: encodify is decoded and an envelope (a text sealed with an
+// opening password) opened, config encryption stays. A config
 // encrypted in full may come without its prefix, as the app shares it, bare or in the encodify text:
 // it gets the prefix back, which is how everything after this knows it.
 func decodeStored(ctx context.Context, content []byte) (*Unprotected, error) {
@@ -98,8 +99,14 @@ func decodeStored(ctx context.Context, content []byte) (*Unprotected, error) {
 		u.Stored, u.Content = full, full
 		return u, nil
 	}
+	s := secretsOf(ctx)
+	// first: a bare envelope can look like a locked encodify text by chance, and one that opens is none
+	if envelope := bytes.TrimSpace(content); confenc.IsEnvelope(envelope) {
+		if opened, _, err := confenc.OpenEnvelope(envelope, s.HWID, s.Password); err == nil {
+			return u, u.openedEnvelope(opened)
+		}
+	}
 	if looksEncodified(content) {
-		s := secretsOf(ctx)
 		res, err := encodify.Decode(string(content), s.HWID, s.Password)
 		switch {
 		case err == nil:
@@ -111,12 +118,41 @@ func decodeStored(ctx context.Context, content []byte) (*Unprotected, error) {
 		case errors.Is(err, encodify.ErrNeedSecret):
 			// A locked text can not be checked without its secret, and a text that is none can look like
 			// one by chance. A locked text is no config, so one that reads as a config is not locked.
-			if _, err := parseOpenedContent(ctx, content, DefaultHiddifyOptions(), false); err != nil {
-				return nil, ErrNeedPassword
+			if readsAsConfig(ctx, content) {
+				return u, nil
 			}
+			return nil, ErrNeedPassword
 		}
 	}
-	return u, nil
+	envelope := bytes.TrimSpace(u.Stored)
+	if !confenc.IsEnvelope(envelope) {
+		return u, nil
+	}
+	opened, _, err := confenc.OpenEnvelope(envelope, s.HWID, s.Password)
+	switch {
+	case err == nil:
+		return u, u.openedEnvelope(opened)
+	case !u.Encodified && readsAsConfig(ctx, content):
+		return u, nil // links in base64 can look like an envelope by chance too
+	case errors.Is(err, confenc.ErrNeedOpeningPassword):
+		return nil, ErrNeedPassword
+	}
+	return nil, err
+}
+
+// openedEnvelope puts what an envelope held in u. A subscription link stays encrypted for the app key.
+func (u *Unprotected) openedEnvelope(opened []byte) error {
+	content, err := confenc.HideLink(opened)
+	if err != nil {
+		return err
+	}
+	u.Stored, u.Content = content, content
+	return nil
+}
+
+func readsAsConfig(ctx context.Context, content []byte) bool {
+	_, err := parseOpenedContent(ctx, content, DefaultHiddifyOptions(), false)
+	return err == nil
 }
 
 // looksEncodified skips the encodify detection for content that is plainly

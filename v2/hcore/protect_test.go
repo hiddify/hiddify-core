@@ -2,6 +2,7 @@ package hcore
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
@@ -202,4 +203,60 @@ func TestASharedLockedProfileIsReadAgain(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, full, string(stored), name)
 	}
+}
+
+// The text the app shares with an opening password could be pasted, but a subscription that served it
+// failed with "none of the 1 lines is a config" (hiddify-app#3185).
+func TestParseOpensAnEnvelope(t *testing.T) {
+	previous := static.HiddifyOptions.Load()
+	t.Cleanup(func() { static.HiddifyOptions.Store(previous) })
+	static.HiddifyOptions.Store(config.DefaultHiddifyOptions())
+	ctx := libbox.BaseContext(nil)
+	profiles := encryptedProfiles(t, "")
+	profiles["plain"] = hiddenProfile
+	for name, inner := range profiles {
+		envelope, err := confenc.EncryptEnvelope([]byte(inner), "", "open-me")
+		require.NoError(t, err)
+		texts := map[string]string{"bare": envelope, "prefixed": confenc.FullPrefix + envelope}
+		for _, method := range []encodify.Method{"letters", "mini", "compact", "sentence", "stealth", "zwc"} {
+			text, err := encodify.Encode([]byte(envelope), encodify.Options{Method: method, Lang: "en"})
+			require.NoError(t, err)
+			texts[string(method)] = text
+		}
+		for form, text := range texts {
+			at := name + " " + form
+			path := filepath.Join(t.TempDir(), "profile.json")
+			// a file on a server usually ends with a new line
+			for _, password := range []string{"", "wrong"} {
+				response, err := Parse(ctx, &ParseRequest{Content: text + "\n", ConfigPath: path, Hwid: "device", Password: password})
+				require.ErrorIs(t, err, config.ErrNeedPassword, at)
+				require.True(t, response.NeedPassword, at)
+				require.NoFileExists(t, path, at)
+			}
+			for _, secrets := range []*ParseRequest{{Hwid: "device", Password: "open-me"}, {Hwid: "open-me"}} {
+				secrets.Content, secrets.ConfigPath = text+"\n", path
+				response, err := Parse(ctx, secrets)
+				require.NoError(t, err, at)
+				require.Equal(t, name != "plain", response.Protection != Protection_PROTECTION_NONE, at)
+				stored, err := os.ReadFile(path)
+				require.NoError(t, err)
+				if name != "plain" {
+					require.NotContains(t, string(stored), "hidden.example", at)
+				}
+				// the stored profile opens with no password
+				_, err = Parse(ctx, &ParseRequest{Content: string(stored)})
+				require.NoError(t, err, at)
+			}
+		}
+	}
+}
+
+// Base64 of links whose first byte reads as an envelope's header is still a subscription.
+func TestLinksThatLookLikeAnEnvelopeAreRead(t *testing.T) {
+	encryptedProfiles(t, "")
+	links := "//profile-title: some\nvless://b831381d-6324-4d53-ad4f-8cda48b30811@example.com:443?security=tls&type=tcp#a"
+	text := base64.RawURLEncoding.EncodeToString([]byte(links))
+	require.True(t, confenc.IsEnvelope([]byte(text)))
+	_, err := Parse(libbox.BaseContext(nil), &ParseRequest{Content: text})
+	require.NoError(t, err)
 }
