@@ -53,6 +53,8 @@ Added
 
 Fixed
 ~~~~~
+- Hiddify Manager's XHTTP links connect when the panel's mux setting is on: they are for an Xray server (`core=xray`), which has
+  no sing-box multiplex. `muxpad=True` in a link turns the padding on (hiddify-app #3100). Update the subscription, or add the link again.
 - The "highest speed" goal no longer stops videos on a weak line: its speed check leaves the line to the user between its downloads, and
   ends when the network changes or the device sleeps. It downloaded without a pause after every test, since 6.2.2.b4 twice as often (hiddify-app #3178).
 - The automatic modes go back to the fastest server 30 seconds after a network change. They could stay on a slow one until the next
