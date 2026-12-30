@@ -76,6 +76,9 @@ Fixed
   0.0.0.0): the first connections were lost to it. It stays in the list (hiddify-app #3145).
 - A server that answers nothing is found, and a site goes through another one, also when the app gives up before 6 seconds
   (hiddify-app #3145).
+- Soar connected with a good ping, and Telegram and most sites did not open, where the network passes only short DNS names:
+  its confirmations of what had arrived left no room for data. It also finds the longest names that pass now, so it
+  carries more, and new connections and the lookups of names no longer wait behind all others.
 - A Soar profile that connected opened no site (hiddify-app #3136). Each lookup asked up to seven DNS servers half a second
   apart, most on ports a Soar server refuses, which filled the tunnel; now DoH is asked right after the user's own server, and the
   others only when these stay silent (DNSTT and MasterDNS too). And names resolve as soon as the tunnel is up: they waited half a
