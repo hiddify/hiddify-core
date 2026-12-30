@@ -253,6 +253,9 @@ type ChainProfileOptions struct {
 	Content string `json:"content,omitempty"`
 	// Path overrides where the config is read from (tests, the CLI).
 	Path string `json:"path,omitempty"`
+	// Filter picks which of that profile's proxies the hop runs. Unset (a request of an older app), the
+	// main profile's keep-top picks among them too. See ChainProfileFilter.
+	Filter *ChainProfileFilter `json:"filter,omitempty"`
 }
 
 // ChainModeDisplayName is the user-facing WARP/Psiphon label for a chain mode.

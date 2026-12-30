@@ -7,6 +7,9 @@ Changelog
 
 Added
 ~~~~~
+- The extra security and unblocker hop has a filter of its own for the profile it takes its proxies from:
+  `profile.filter`, with the keys of a profile's filter (`keep-top`, `keep-top-max-ping`, `keep-tags`, `keep-names`, ...).
+  The main profile's filter and keep top no longer touch the hop's proxies when it is sent (hiddify-app #3166).
 - `OutboundInfo.transfer_check` tells what the automatic transfer check last found of a proxy, how long its transfers
   took and when it ran (hiddify-app #3157).
 - The proxies that worked in a profile are remembered while another one is used, and tested first when it is used

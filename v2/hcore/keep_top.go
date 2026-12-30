@@ -86,34 +86,18 @@ func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *co
 		return nil, err
 	}
 	stableProfileTags(ctx, profileKey(in), input)
-	// the ones that run only for others to go through: in no group, so nothing picks them
-	var helpers map[string]bool
-	// the profile's filter first: the proxies it drops are not the profile's for what follows
-	if keep := config.FilteredProxies(ctx, input, hopt); len(keep) > 0 {
-		total := len(config.UserProxyTags(input))
-		stopped := config.KeepOnlyProxies(ctx, input, keep)
-		helpers = config.HelperProxies(input, keep)
-		Log(LogLevel_INFO, LogType_CORE, fmt.Sprintf("filter: running %d of the %d proxies", total-stopped, total))
-	} else if keep != nil {
-		Log(LogLevel_WARNING, LogType_CORE, "filter: it leaves none of the profile's proxies; all of them run")
+	// helpers run only for others to go through: in no group, so nothing picks them
+	helpers, byHand := config.RunOnlyChosen(ctx, input, hopt, func(warning bool, message string) {
+		level := LogLevel_INFO
+		if warning {
+			level = LogLevel_WARNING
+		}
+		Log(level, LogType_CORE, message)
+	})
+	var candidates []string
+	if !byHand { // the ones the user chose all run, whatever keep top says
+		candidates = config.LazyProxyTags(input)
 	}
-	// the proxies the user chose run, and only them, while any of them is still in the profile
-	if keep := config.WithoutHelpers(config.ChosenProxies(input, hopt.KeepTags), helpers); len(keep) > 0 {
-		total := len(config.UserProxyTags(input))
-		stopped := config.KeepOnlyProxies(ctx, input, keep)
-		Log(LogLevel_INFO, LogType_CORE, fmt.Sprintf("keep chosen: running %d of the %d proxies", total-stopped, total))
-		return config.BuildConfig(ctx, hopt, &config.ReadOptions{Options: input, Helpers: config.HelperProxies(input, keep)})
-	}
-	// of the protocols and transports the user keeps, only those, while any is in the profile
-	if keep := config.WithoutHelpers(config.KindProxies(input, hopt), helpers); keep != nil {
-		total := len(config.UserProxyTags(input))
-		stopped := config.KeepOnlyProxies(ctx, input, keep)
-		helpers = config.HelperProxies(input, keep)
-		Log(LogLevel_INFO, LogType_CORE, fmt.Sprintf("keep kinds: %d of the %d proxies are of the protocols and transports kept", total-stopped, total))
-	} else if len(hopt.KeepTopProtocols)+len(hopt.KeepTopTransports) > 0 {
-		Log(LogLevel_WARNING, LogType_CORE, "keep kinds: no proxy is of the protocols and transports kept; all of them run")
-	}
-	candidates := config.LazyProxyTags(input)
 	options, err := config.BuildConfig(ctx, hopt, &config.ReadOptions{Options: input, Helpers: helpers})
 	if err != nil {
 		return nil, err

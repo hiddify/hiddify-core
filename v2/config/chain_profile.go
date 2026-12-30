@@ -130,7 +130,8 @@ func (h ChainHopItems) TagOf(running string) (string, bool) {
 // are patched with the user's settings as the main profile's are (patchOutbound, patchEndpoint).
 // Each proxy dials through detour (the main select for extra security, direct for the unblocker).
 // Its tags carry the hop's name after a §, so they never meet the main profile's and the app
-// shows the proxy's own name. Keep top manages them like the main profile's (ApplyKeepTop).
+// shows the proxy's own name. The hop's own filter (ChainProfileFilter) says which of them run, and
+// keep top manages them by it, apart from the main profile's (ApplyKeepTop).
 func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProfileOptions, tag, detour string,
 	outbounds *[]option.Outbound, endpoints *[]option.Endpoint, staticIPs *map[string][]string,
 ) error {
@@ -143,6 +144,12 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 		return fmt.Errorf("%s: reading the hop's profile: %w", opt.ChainStatus, err)
 	}
 	noteChainHopItems(ctx, tag, input)
+	var helpers map[string]bool // the ones only for others to go through: no choice of the hop
+	if profile.Filter != nil {
+		// the whole profile was noted above: a proxy left out still has its tag
+		hopt := profile.Filter.over(opt)
+		helpers, _ = RunOnlyChosen(ctx, input, &hopt, nil)
+	}
 	withoutProfileResolvers(input)
 	withoutWay := settleDetours(input)
 	rename := func(old string) string { return ChainProfileMemberTag(tag, old) }
@@ -194,7 +201,9 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 		for _, proxy := range withLegs([]option.Outbound{out}) {
 			chainProfileDetour(proxy.Options, detour, renames)
 		}
-		add(out.Tag, isMessageOutbound(out))
+		if !helpers[out.Tag] {
+			add(out.Tag, isMessageOutbound(out))
+		}
 		out.Tag = renames[out.Tag]
 		*outbounds = append(*outbounds, out)
 	}
@@ -208,7 +217,9 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 		}
 		end = *patched
 		chainProfileDetour(end.Options, detour, renames)
-		add(end.Tag, isMessageEndpoint(end))
+		if !helpers[end.Tag] {
+			add(end.Tag, isMessageEndpoint(end))
+		}
 		end.Tag = renames[end.Tag]
 		*endpoints = append(*endpoints, end)
 	}
