@@ -54,7 +54,7 @@ Added
 Fixed
 ~~~~~
 - The "highest speed" goal no longer stops videos on a weak line: its speed check leaves the line to the user between its downloads, and
-  ends when the network changes. It downloaded without a pause after every test, since 6.2.2.b4 twice as often (hiddify-app #3178).
+  ends when the network changes or the device sleeps. It downloaded without a pause after every test, since 6.2.2.b4 twice as often (hiddify-app #3178).
 - The automatic modes go back to the fastest server 30 seconds after a network change. They could stay on a slow one until the next
   test, 10 minutes by default (found with hiddify-app #3178).
 - A sleeping phone no longer tests every server each time its network changes, which on a poor mobile line could keep its radio on. They
