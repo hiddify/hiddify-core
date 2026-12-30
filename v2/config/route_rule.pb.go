@@ -253,9 +253,11 @@ type Rule struct {
 	// profile's proxies, e.g. "🇩🇪|germany". The rule's traffic goes to a group of the proxies whose
 	// name matches it: a selector beside the main one, shown with the filter as its name (its tag
 	// ends in "§rule-N§"), with its own auto and balance groups, where the user picks as in the main
-	// one. Rules with the same filter share it. Empty, matching no proxy, not a valid expression, or
-	// the extra security chain: the main proxy. A filter that matches most proxies (".") makes keep
-	// top keep the group's fastest too, so it keeps more. The rule's domains are resolved by the
+	// one. Rules with the same filter share it. Empty uses the main proxy. An invalid expression, no
+	// match or the extra security chain also uses the main proxy unless strict-proxy-filter is on.
+	// Then the rule blocks traffic and its DNS rule, if applicable, returns REFUSED.
+	// A filter that matches most proxies (".") makes keep
+	// top keep the group's fastest too, so it keeps more. Proxied domains are resolved by the
 	// remote DNS, through the main proxy, as for any proxy rule.
 	ProxyFilter string `protobuf:"bytes,19,opt,name=proxy_filter,proto3" json:"proxy_filter,omitempty"`
 }

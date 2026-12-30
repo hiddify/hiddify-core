@@ -115,6 +115,8 @@ type HiddifyOptions struct {
 	// GeoIPPath        string      `json:"geoip-path"`
 	// GeoSitePath      string      `json:"geosite-path"`
 	Rules []Rule `json:"rules,omitempty" overridable:"true"`
+	// StrictProxyFilter blocks a filtered proxy rule when its filter cannot be applied.
+	StrictProxyFilter bool `json:"strict-proxy-filter,omitempty"`
 	// the app's rule list; when set it replaces block-ads, bypass-lan and the region rules
 	RouteRule *RouteRuleOptions `json:"route-rule,omitempty"`
 	Warp      WarpOptions       `json:"warp,omitempty"`
@@ -340,7 +342,8 @@ type WarpOptions struct {
 
 func DefaultHiddifyOptions() *HiddifyOptions {
 	return &HiddifyOptions{
-		EnableNTP: true,
+		StrictProxyFilter: false,
+		EnableNTP:         true,
 		DNSOptions: DNSOptions{
 			RemoteDnsAddress:        "1.1.1.1",
 			RemoteDnsDomainStrategy: option.DomainStrategy(C.DomainStrategyAsIS),

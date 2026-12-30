@@ -9,6 +9,8 @@ Added
 ~~~~~
 - `keep-top-ports`: only the profile's proxies whose server is on one of these ports run. One with no single port (WARP,
   port hopping) stays only when `keep-top-protocols` names its protocol. The hop's `profile.filter` has it too.
+- Set `strict-proxy-filter` to block traffic when a nonempty proxy filter is invalid, matches no proxy or cannot
+  apply under the extra security chain. Matching DNS rules return REFUSED. By default these rules still use the main proxy.
 - `openconnect://` links take `secret` (the camouflage secret of an ocserv) and `bmtu` (the MTU of the network under the tunnel); the
   endpoint has `camouflage_secret` (hiddify-app #3175).
 - `keep-top-max`: with `keep-top` -2 (the working proxies), no more than this many run: the first that answer, and the test
