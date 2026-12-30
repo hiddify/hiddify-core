@@ -46,6 +46,8 @@ Added
 
 Fixed
 ~~~~~
+- With a subscription of thousands of proxies and a rule with a proxy filter, a start and a stop no longer hang for minutes,
+  and the app no longer tells of a crash for it (hiddify-app #3163).
 - The first connections of the automatic modes go through another server when the first one is down. They failed until the
   first test ended (hiddify-app #3145).
 - `TagInProfile` finds the proxies of a chain hop too, after an update of the hop's profile (hiddify-app #3154).
