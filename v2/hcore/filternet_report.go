@@ -3,7 +3,6 @@ package hcore
 import (
 	"context"
 	"errors"
-	"net"
 	"path/filepath"
 	"strings"
 	"time"
@@ -94,16 +93,11 @@ func runFilternetReport(
 }
 
 // dropUnknownGateway takes the local gateway's result out of rep when FilterNet did not find the
-// gateway. It reads it from /proc/net/route, so on Windows, macOS, iOS and Android it finds none and
-// measures 127.0.0.1:80, this device, instead: connections refused there count as loss, and the report
-// blamed the user's Wi-Fi. A gateway is never a loopback address, so that target always means
-// "not found". The verdict is made again without it.
+// gateway, as on phones, where the system does not tell it to an app. FilterNet then sends no probe
+// and leaves the tier failed, and the page would show it as an issue of the user's network, with 0%
+// loss. FilterNet's verdict and score leave such a tier out by themselves.
 func dropUnknownGateway(rep *filternet.Report) {
-	host, _, err := net.SplitHostPort(rep.Speedtest.LocalGateway.Target)
-	if err != nil {
-		return
-	}
-	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+	if rep.Speedtest.LocalGateway.Sent > 0 {
 		return
 	}
 	// OK, as the report shows a tier that is not as a fault of the user's network
@@ -112,7 +106,6 @@ func dropUnknownGateway(rep *filternet.Report) {
 		Target: "not measured (gateway unknown)",
 		OK:     true,
 	}
-	rep.Summary = filternet.BuildDiagnosisSummary(rep)
 	// The finding on the operator's access network compares the gateway with the domestic servers: it would
 	// tell of 0% loss at a gateway nothing measured.
 	for i, finding := range rep.Summary.FindingsEN {

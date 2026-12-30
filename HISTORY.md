@@ -164,6 +164,8 @@ Fixed
 ~~~~~
 - Service check, Gemini, Antigravity and NotebookLM: an address Google takes for a country where the app
   is not offered is unknown, not available (hiddify-core #279).
+- The FilterNet report is made by FilterNet 3.0.1: it finds the router on Windows and macOS too, asks it on more ports and
+  with a ping before it calls the Wi-Fi weak, and has a logo.
 - The FilterNet report no longer blames the user's Wi-Fi where it cannot find the router (Windows, macOS, phones).
 - The FilterNet report is made by FilterNet 2.6.0: a dark and light page that fits a phone, a score for each layer
   (DNS, encrypted DNS, transport, DPI, CDN, speed), more tests of the operator's filtering, and no more report of
