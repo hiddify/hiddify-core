@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- `openconnect://` links take `secret` (the camouflage secret of an ocserv) and `bmtu` (the MTU of the network under the tunnel); the
+  endpoint has `camouflage_secret` (hiddify-app #3175).
 - `keep-top-max`: with `keep-top` -2 (the working proxies), no more than this many run: the first that answer, and the test
   stops there. The hop's `profile.filter` has it too (hiddify-app #3169).
 - The extra security and unblocker hop has a filter of its own for the profile it takes its proxies from:
