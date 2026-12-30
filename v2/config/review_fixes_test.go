@@ -313,6 +313,7 @@ func TestStrictProxyFilter(t *testing.T) {
 		{"unfiltered", "", OutboundSelectTag, true},
 		{"matched", "^PROXY-A$", "proxy-a", true},
 		{"unknown outbound", "absent", OutboundSelectTag, false},
+		{"strict unknown outbound", "absent", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			chain := `"chain-status":"off"`
@@ -321,7 +322,7 @@ func TestStrictProxyFilter(t *testing.T) {
 			}
 			settings := fmt.Sprintf(`{%s,"connection-test-urls":["http://127.0.0.1:7443"],"strict-proxy-filter":%t,
 				"route-rule":{"rules":[{"enabled":true,"outbound":"proxy","domain_suffix":["protected.test"],"proxy_filter":%q}]}}`, chain, tc.strict, tc.filter)
-			if tc.name == "unknown outbound" {
+			if strings.HasSuffix(tc.name, "unknown outbound") {
 				settings = strings.Replace(settings, `"outbound":"proxy"`, `"outbound":42`, 1)
 			}
 			o := buildChainConfig(t, settings)

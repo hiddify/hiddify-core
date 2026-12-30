@@ -1,8 +1,10 @@
 package config
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -53,6 +55,7 @@ type appRouteRules struct {
 
 	routeRules  []option.Rule
 	dnsRules    []option.DefaultDNSRule
+	dnsServers  []option.DNSServerOptions
 	ruleSets    []option.RuleSet
 	outbounds   []option.Outbound
 	tagByURL    map[string]string
@@ -67,7 +70,7 @@ type appRouteRules struct {
 
 // buildAppRouteRules builds the app's rules for the config built so far (options), whose
 // selectable proxies a proxy filter picks from.
-func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) *appRouteRules {
+func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) (*appRouteRules, error) {
 	b := &appRouteRules{
 		region:      hopt.Region,
 		fakeDNS:     hopt.EnableFakeDNS,
@@ -87,14 +90,22 @@ func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) *appRoute
 		b.takenTags[end.Tag] = true
 	}
 	if hopt.RouteRule == nil || hopt.RouteRule.RouteRule == nil {
-		return b
+		return b, nil
 	}
 	for _, rule := range sortedRules(hopt.RouteRule.GetRules()) {
 		if rule.GetEnabled() {
-			b.add(rule)
+			var proxy string
+			if rule.GetProxyDns() != "" {
+				proxy = b.proxyOutbound(rule.GetProxyFilter())
+			}
+			server, err := b.proxyDNS(rule, proxy)
+			if err != nil {
+				return nil, fmt.Errorf("route rule %d proxy_dns: %w", rule.GetListOrder(), err)
+			}
+			b.add(rule, proxy, server)
 		}
 	}
-	return b
+	return b, nil
 }
 
 // prefixables parses the CIDRs of a rule: sing-box takes them as prefixes, and a bare address is a
@@ -157,7 +168,65 @@ func sortedRules(rules []*Rule) []*Rule {
 	return sorted
 }
 
-func (b *appRouteRules) add(rule *Rule) {
+// A resolver name would itself need a lookup outside this rule. Use a literal
+// address and the same detour as the traffic, with no fallback group.
+func (b *appRouteRules) proxyDNS(rule *Rule, proxy string) (string, error) {
+	if rule.GetProxyDns() == "" {
+		return DNSMultiRemoteTag, nil
+	}
+	if rule.GetOutbound() != Outbound_proxy || strings.TrimSpace(rule.GetProxyFilter()) == "" || b.fakeDNS {
+		return "", fmt.Errorf("requires a proxy filter and fake DNS off")
+	}
+	if len(rule.GetDomains())+len(rule.GetDomainSuffixes())+len(rule.GetDomainKeywords())+len(rule.GetDomainRegexes()) == 0 ||
+		rule.GetNetwork() != Network_all || len(rule.GetProtocols())+len(rule.GetPortRanges())+len(rule.GetSourcePortRanges())+len(rule.GetIpCidrs())+len(rule.GetSourceIpCidrs())+len(rule.GetRuleSets()) != 0 {
+		return "", fmt.Errorf("requires a domain rule without network, protocol, port, IP or rule-set conditions")
+	}
+	// The DNS transport takes the decoded path. An escaped slash would change the endpoint.
+	address := getDnsAddress(rule.GetProxyDns())
+	u, err := url.Parse(address)
+	if err != nil || strings.Contains(address, "%") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.HasSuffix(u.Host, ":") {
+		return "", fmt.Errorf("invalid resolver address")
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	if err != nil || ip.Zone() != "" {
+		return "", fmt.Errorf("requires a literal IP address")
+	}
+	switch u.Scheme {
+	case C.DNSTypeHTTPS, C.DNSTypeHTTP3:
+	case C.DNSTypeTCP, C.DNSTypeUDP, C.DNSTypeTLS, C.DNSTypeQUIC:
+		if u.Path != "" {
+			return "", fmt.Errorf("only HTTPS and HTTP/3 accept a path")
+		}
+	default:
+		return "", fmt.Errorf("unsupported resolver type")
+	}
+	if u.Port() != "" {
+		port, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || port == 0 {
+			return "", fmt.Errorf("invalid resolver port")
+		}
+	}
+	if proxy == OutboundMainDetour {
+		return "", nil
+	}
+	// The DNS cache is keyed by transport tag. Reordering the rules must
+	// neither mix two resolvers' answers nor open duplicate connections.
+	sum := sha256.Sum256([]byte(proxy + "\x00" + address))
+	tag := fmt.Sprintf("dns-rule-%x", sum[:16])
+	for _, server := range b.dnsServers {
+		if server.Tag == tag {
+			return tag, nil
+		}
+	}
+	server, err := getDNSServerOptions(tag, address, "", proxy)
+	if err != nil {
+		return "", err
+	}
+	b.dnsServers = append(b.dnsServers, *server)
+	return tag, nil
+}
+
+func (b *appRouteRules) add(rule *Rule, proxy, server string) {
 	var ruleSets, dnsRuleSets []string
 	for _, url := range rule.GetRuleSets() {
 		tag, ok := b.ruleSet(url)
@@ -204,7 +273,6 @@ func (b *appRouteRules) add(rule *Rule) {
 	}
 
 	outbound := rule.GetOutbound()
-	var proxy string
 	action := option.RuleAction{Action: C.RuleActionTypeRoute}
 	switch outbound {
 	case Outbound_direct:
@@ -215,8 +283,10 @@ func (b *appRouteRules) add(rule *Rule) {
 		// Rejected below, as is an unavailable strict filter.
 	default:
 		filter := strings.TrimSpace(rule.GetProxyFilter())
-		proxy = b.proxyOutbound(filter)
-		if outbound == Outbound_proxy && b.hopt.StrictProxyFilter && filter != "" && proxy == OutboundMainDetour {
+		if proxy == "" {
+			proxy = b.proxyOutbound(filter)
+		}
+		if (b.hopt.StrictProxyFilter || rule.GetProxyDns() != "") && filter != "" && proxy == OutboundMainDetour {
 			outbound = Outbound_block
 			break
 		}
@@ -242,14 +312,14 @@ func (b *appRouteRules) add(rule *Rule) {
 		DefaultOptions: option.DefaultRule{RawDefaultRule: raw, RuleAction: action},
 	})
 
-	b.addDNSRule(outbound, proxy, raw, dnsRuleSets)
+	b.addDNSRule(outbound, proxy, server, raw, dnsRuleSets)
 }
 
 // addDNSRule resolves the names a rule sends direct with the direct DNS (and refuses the ones it
 // blocks), so a direct site isn't looked up through the proxy. Only rules that match on names alone
 // get one: a port, network, protocol or IP condition can't be checked on a DNS query. Like the other
 // rules that answer the apps, it gives AAAA only where the route rules let IPv6 through.
-func (b *appRouteRules) addDNSRule(outbound Outbound, proxy string, raw option.RawDefaultRule, dnsRuleSets []string) {
+func (b *appRouteRules) addDNSRule(outbound Outbound, proxy, server string, raw option.RawDefaultRule, dnsRuleSets []string) {
 	if len(raw.Network) > 0 || len(raw.Protocol) > 0 || len(raw.Port) > 0 || len(raw.PortRange) > 0 ||
 		len(raw.SourcePort) > 0 || len(raw.SourcePortRange) > 0 || len(raw.IPCIDR) > 0 || len(raw.SourceIPCIDR) > 0 {
 		return
@@ -301,7 +371,7 @@ func (b *appRouteRules) addDNSRule(outbound Outbound, proxy string, raw option.R
 		action = option.DNSRuleAction{
 			Action: C.RuleActionTypeRoute,
 			RouteOptions: option.DNSRouteActionOptions{
-				Server: DNSMultiRemoteTag,
+				Server: server,
 				AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
 					Strategy:       clientDNSStrategy(b.hopt.RemoteDnsDomainStrategy, b.hopt.IPv6Mode),
 					IPv6ByOutbound: ipv6ByOutbound(b.hopt, proxy),

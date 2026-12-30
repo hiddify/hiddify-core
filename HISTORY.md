@@ -9,6 +9,8 @@ Added
 ~~~~~
 - `keep-top-ports`: only the profile's proxies whose server is on one of these ports run. One with no single port (WARP,
   port hopping) stays only when `keep-top-protocols` names its protocol. The hop's `profile.filter` has it too.
+- A domain rule with a proxy filter can set `proxy_dns` to an IP-based resolver such as `https://192.0.2.1:7443/dns-query`.
+  It uses the filtered proxy for DNS. An unavailable filter blocks the rule and refuses its DNS queries.
 - Set `strict-proxy-filter` to block traffic when a nonempty proxy filter is invalid, matches no proxy or cannot
   apply under the extra security chain. Matching DNS rules return REFUSED. By default these rules still use the main proxy.
 - `openconnect://` links take `secret` (the camouflage secret of an ocserv) and `bmtu` (the MTU of the network under the tunnel); the
