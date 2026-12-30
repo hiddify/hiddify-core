@@ -51,6 +51,8 @@ Added
 
 Fixed
 ~~~~~
+- An XHTTP link whose download server uses REALITY with the newer Xray name of the public key (`password` in place of
+  `publicKey`) is imported. It was refused with "invalid public_key".
 - With a subscription of thousands of proxies and a rule with a proxy filter, a start and a stop no longer hang for minutes,
   and the app no longer tells of a crash for it (hiddify-app #3163).
 - The first connections of the automatic modes go through another server when the first one is down. They failed until the
