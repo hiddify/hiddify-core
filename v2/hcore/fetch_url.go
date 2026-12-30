@@ -184,12 +184,13 @@ func (t chromeTransport) RoundTrip(request *http.Request) (*http.Response, error
 			return dialer.DialContext(ctx, "tcp", address)
 		}
 	}
-	conn, err := dial(ctx, net.JoinHostPort(host, port))
+	rawConn, err := dial(ctx, net.JoinHostPort(host, port))
 	if err != nil {
 		return nil, err
 	}
-	// the handshake and the request end with the request's context
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	// Cancellation must not read conn while the handshake replaces it with the TLS wrapper.
+	stop := context.AfterFunc(ctx, func() { rawConn.Close() })
+	conn := rawConn
 	fail := func(err error) (*http.Response, error) {
 		stop()
 		conn.Close()
