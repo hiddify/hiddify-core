@@ -53,6 +53,10 @@ Added
 
 Fixed
 ~~~~~
+- The "highest speed" goal no longer stops videos on a weak line: its speed check leaves the line to the user between its downloads, and
+  ends when the network changes. It downloaded without a pause after every test, since 6.2.2.b4 twice as often (hiddify-app #3178).
+- The automatic modes go back to the fastest server 30 seconds after a network change. They could stay on a slow one until the next
+  test, 10 minutes by default (found with hiddify-app #3178).
 - A sleeping phone no longer tests every server each time its network changes, which on a poor mobile line could keep its radio on. They
   are tested once after it wakes, also when none worked before it slept (found with hiddify-app #3176).
 - An XHTTP link whose download server uses REALITY with the newer Xray name of the public key (`password` in place of

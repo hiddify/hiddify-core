@@ -140,9 +140,9 @@ func TestAutoModeSpeedTransferCheck(t *testing.T) {
 		if check == nil {
 			continue
 		}
-		if check.UploadBytes != tc.upload || check.DownloadBytes != tc.download || check.Candidates != tc.candidates || check.Concurrency != tc.concurrency {
-			t.Errorf("%s: check up %d down %d candidates %d concurrency %d, want %d %d %d %d", tc.settings,
-				check.UploadBytes, check.DownloadBytes, check.Candidates, check.Concurrency, tc.upload, tc.download, tc.candidates, tc.concurrency)
+		if check.UploadBytes != tc.upload || check.DownloadBytes != tc.download || check.Candidates != tc.candidates || check.Concurrency != tc.concurrency || (check.Rest == speedTransferRest) != (tc.concurrency == 1) {
+			t.Errorf("%s: check up %d down %d candidates %d concurrency %d rest %v, want %d %d %d %d", tc.settings,
+				check.UploadBytes, check.DownloadBytes, check.Candidates, check.Concurrency, check.Rest, tc.upload, tc.download, tc.candidates, tc.concurrency)
 		}
 		if len(check.Endpoints) != 1 || check.Endpoints[0] != DefaultTransferCheckEndpoint {
 			t.Errorf("%s: endpoints %v", tc.settings, check.Endpoints)

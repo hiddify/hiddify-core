@@ -67,9 +67,14 @@ const (
 // the path's speed shows (a few round trips at any speed), through the six fastest proxies by
 // ping of each group and its selection, one at a time so they do not share the device's
 // bandwidth. 512 KiB in the 10s timeout is about 0.4 Mbps: a slower proxy fails the check.
+//
+// After each of them the line is the user's for twice as long as it took. They ran one right after the other,
+// after every cycle: on a line of 2 Mbps for 25 seconds, half of it theirs, and a video stopped six times
+// at every check (hiddify-app #3178).
 const (
 	speedTransferMinDownload = 512 << 10
 	speedTransferCandidates  = 6
+	speedTransferRest        = 2
 )
 
 // transferCheck is the monitoring's transfer check for the user's setting (the app's "select by
@@ -114,6 +119,7 @@ func transferCheck(setting TransferCheckOptions, mode string) *option.TransferCh
 	if speed {
 		check.Candidates = speedTransferCandidates
 		check.Concurrency = 1
+		check.Rest = speedTransferRest
 	}
 	return check
 }
