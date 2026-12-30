@@ -53,6 +53,8 @@ Added
 
 Fixed
 ~~~~~
+- DNSTT works with VayDNS servers v0.4.0 for every record type, also the new `private`, `https`, `ptr` and numbers: with any but
+  `txt`, every resolver failed its test. The client is VayDNS v0.4.0, whose tunnel connects again by itself.
 - Hiddify Manager's XHTTP links connect when the panel's mux setting is on: they are for an Xray server (`core=xray`), which has
   no sing-box multiplex. `muxpad=True` in a link turns the padding on (hiddify-app #3100). Update the subscription, or add the link again.
 - The "highest speed" goal no longer stops videos on a weak line: its speed check leaves the line to the user between its downloads, and
