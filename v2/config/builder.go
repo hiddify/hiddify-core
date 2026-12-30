@@ -92,6 +92,7 @@ const (
 )
 
 var (
+	// Deprecated: read the built configuration instead. A build no longer changes this default.
 	OutboundMainDetour       = OutboundSelectTag
 	OutboundWARPConfigDetour = OutboundDirectFragmentTag
 	PredefinedOutboundTags   = []string{OutboundDirectTag, OutboundBypassTag, OutboundSelectTag, OutboundURLTestTag, OutboundRoundRobinTag, OutboundDirectFragmentTag, ChainExtraSecurityTag, ChainUnblockerTag}
@@ -222,11 +223,6 @@ func setOutbounds(ctx context.Context, options *option.Options, input *option.Op
 	// but a plain direct and a message of the panel (isMessageOutbound), which only the select group
 	// offers
 	var balancerTags []string
-	// OutboundMainProxyTag = OutboundSelectTag
-	// inbound==warp over proxies
-	// outbound==proxies over warp
-	OutboundMainDetour = OutboundSelectTag
-	OutboundWARPConfigDetour = OutboundDirectFragmentTag
 	chainPsiphon := chainUsesPsiphon(opt)
 	keptPsiphon := ""
 	removedPsiphon := map[string]bool{}
@@ -783,6 +779,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) error {
 }
 
 func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
+	mainDetour := hopt.mainDetour()
 	dnsRules := []option.DefaultDNSRule{}
 	routeRules := []option.Rule{}
 	rulesets := []option.RuleSet{}
@@ -874,7 +871,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 		// the main proxy, and each proxy filter's group or proxy the app's rules send to:
 		// ipv6_unavailable_via judges by where the later rules route the connection, so one rule
 		// per target covers all the rules that use it
-		ipv6Via := []string{ipv6ByOutbound(hopt, OutboundMainDetour)}
+		ipv6Via := []string{ipv6ByOutbound(hopt, mainDetour)}
 		if ipv6ForClients(hopt.IPv6Mode) {
 			ipv6Via = append(ipv6Via, appRules.proxyTargets...)
 		}
@@ -932,12 +929,12 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			RuleAction: option.RuleAction{
 				Action: C.RuleActionTypeRoute,
 				RouteOptions: option.RouteActionOptions{
-					Outbound: option.OutboundReference{Tag: OutboundMainDetour},
+					Outbound: option.OutboundReference{Tag: mainDetour},
 				},
 			},
 		},
 	})
-	if rule, ok := remoteDNSRouteRule(hopt, OutboundMainDetour); ok {
+	if rule, ok := remoteDNSRouteRule(hopt, mainDetour); ok {
 		routeRules = append(routeRules, rule)
 	}
 	userRulesAt := len(routeRules)
@@ -1226,7 +1223,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 			routeRules = append(routeRules, appRule)
 		}
 		routeRules = append(routeRules, rule)
-	} else if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == OutboundMainDetour {
+	} else if hopt.RouteOptions.BlockQuic && defaultOutbound(hopt) == mainDetour {
 		routeRules = append(routeRules, rejectQuicRule(option.RawDefaultRule{Protocol: []string{C.ProtocolQUIC}}))
 	}
 	routeRules = withResolveDestination(routeRules, userRulesAt, hopt)
@@ -1282,7 +1279,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 						Server: DNSFakeTag,
 						AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
 							Strategy:       clientDNSStrategy(hopt.RemoteDnsDomainStrategy, hopt.IPv6Mode),
-							IPv6ByOutbound: ipv6ByOutbound(hopt, OutboundMainDetour),
+							IPv6ByOutbound: ipv6ByOutbound(hopt, mainDetour),
 							RewriteTTL:     &DEFAULT_DNS_TTL,
 							DisableCache:   true,
 							BypassIfFailed: true,
@@ -1303,7 +1300,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 					// no AAAA for the apps unless the IPv6 mode turns IPv6 on, and then none
 					// through a proxy found without IPv6 (hiddify-app #2307, #2420)
 					Strategy:       clientDNSStrategy(hopt.RemoteDnsDomainStrategy, hopt.IPv6Mode),
-					IPv6ByOutbound: ipv6ByOutbound(hopt, OutboundMainDetour),
+					IPv6ByOutbound: ipv6ByOutbound(hopt, mainDetour),
 					RewriteTTL:     &DEFAULT_DNS_TTL,
 					BypassIfFailed: false,
 				},
@@ -1412,12 +1409,12 @@ func getIPs(domains ...string) []string {
 	for ip := range resChan {
 		res = append(res, ip)
 	}
-	if len(res) == 0 && ipMaps[domains[0]] != nil {
+	ipMapsMutex.Lock()
+	defer ipMapsMutex.Unlock()
+	if len(res) == 0 {
 		return ipMaps[domains[0]]
 	}
-	ipMapsMutex.Lock()
 	ipMaps[domains[0]] = res
-	ipMapsMutex.Unlock()
 
 	return res
 }

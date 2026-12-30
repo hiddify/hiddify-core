@@ -348,7 +348,7 @@ func setChainHop(ctx context.Context, opt *HiddifyOptions, outbounds *[]option.O
 		return nil
 	case ChainStatusExtraSecurity:
 		hop = opt.ExtraSecurity
-		tag = ChainHopTag(ChainStatusExtraSecurity, hop.Mode)
+		tag = opt.mainDetour()
 		detour = OutboundSelectTag // the hop follows the proxy chosen in select
 	case ChainStatusUnblocker:
 		hop = opt.Unblocker
@@ -369,7 +369,6 @@ func setChainHop(ctx context.Context, opt *HiddifyOptions, outbounds *[]option.O
 	}
 
 	if opt.ChainStatus == ChainStatusExtraSecurity {
-		OutboundMainDetour = tag
 		return nil
 	}
 	// the resolver the proxies use without the hop (route.default_domain_resolver)

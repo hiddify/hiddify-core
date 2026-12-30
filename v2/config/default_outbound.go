@@ -10,17 +10,24 @@ const (
 	defaultOutboundBlock  = "block"
 )
 
+func (hopt *HiddifyOptions) mainDetour() string {
+	if hopt.ChainStatus == ChainStatusExtraSecurity {
+		return ChainHopTag(ChainStatusExtraSecurity, hopt.ExtraSecurity.Mode)
+	}
+	return OutboundSelectTag
+}
+
 // defaultOutbound is the outbound of the traffic no rule matches (route.final): the main proxy,
 // or direct with default-outbound "direct" (hiddify-app#2979). With "block" it stays the main
 // proxy: the last route rule refuses the apps' traffic (blockUnmatchedRule), while what the core
 // itself sends through the final outbound (the service check, a download over the VPN where the engine
 // runs in the app's process) still works; elsewhere the app's downloads come in by its own port
-// (appPortRule). Read it after setOutbounds, which sets OutboundMainDetour.
+// (appPortRule).
 func defaultOutbound(hopt *HiddifyOptions) string {
 	if hopt.DefaultOutbound == defaultOutboundDirect {
 		return OutboundDirectTag
 	}
-	return OutboundMainDetour
+	return hopt.mainDetour()
 }
 
 // appPortRule is the route rule that lets what comes in by the app's own port (InboundAppTag, which asks
@@ -37,7 +44,7 @@ func appPortRule(hopt *HiddifyOptions) (option.Rule, bool) {
 			RawDefaultRule: option.RawDefaultRule{Inbound: []string{InboundAppTag}},
 			RuleAction: option.RuleAction{
 				Action:       C.RuleActionTypeRoute,
-				RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: OutboundMainDetour}},
+				RouteOptions: option.RouteActionOptions{Outbound: option.OutboundReference{Tag: hopt.mainDetour()}},
 			},
 		},
 	}, true

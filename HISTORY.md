@@ -64,6 +64,7 @@ Fixed
 - Nobody in a call can fill the memory with the parts of one unfinished message.
 - A wrong setting of an inbound's `finalmask` fails the start, instead of closing the port at the first connection.
 - A dial through `mend` that is cancelled as it connects leaves no connection open.
+- Building profiles at the same time could give one the other profile's extra security hop or crash the core when a connection test address had no usable DNS result.
 - DNSTT works with VayDNS servers v0.4.0 for every record type, also the new `private`, `https`, `ptr` and numbers: with any but
   `txt`, every resolver failed its test. The client is VayDNS v0.4.0, whose tunnel connects again by itself.
 - Hiddify Manager's XHTTP links connect when the panel's mux setting is on: they are for an Xray server (`core=xray`), which has
