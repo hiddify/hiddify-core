@@ -53,6 +53,8 @@ Added
 
 Fixed
 ~~~~~
+- A sleeping phone no longer tests every server each time its network changes, which on a poor mobile line could keep its radio on. They
+  are tested once after it wakes, also when none worked before it slept (found with hiddify-app #3176).
 - An XHTTP link whose download server uses REALITY with the newer Xray name of the public key (`password` in place of
   `publicKey`) is imported. It was refused with "invalid public_key".
 - With a subscription of thousands of proxies and a rule with a proxy filter, a start and a stop no longer hang for minutes,
