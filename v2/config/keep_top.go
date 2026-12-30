@@ -116,13 +116,26 @@ type keepTopRules struct {
 	countries   []string
 	sameCountry bool
 	maxPing     int
+	// firstFound ends the pick once firstFoundCount answer
+	firstFound      bool
+	firstFoundCount int
 }
 
-func keepTopRulesOf(hopt *HiddifyOptions) keepTopRules {
-	count := keepTopSpare(hopt)
+// keepTopRulesOf are the rules of hopt for a profile of total proxies.
+func keepTopRulesOf(hopt *HiddifyOptions, total int) keepTopRules {
+	count := keepTopSpare(hopt, hopt.KeepTop)
 	rules := keepTopRules{
 		count: max(count, 0), answering: count == KeepTopAnswering,
 		sameCountry: hopt.KeepTopSameCountry, maxPing: max(hopt.KeepTopMaxPing, 0),
+		// the user's "stop at the first working" keeps the fastest of more than it needs, not
+		// the first ones that answer, fast or not
+		firstFound: hopt.KeepTopFirstFound, firstFoundCount: keepTopFirstFoundCount(count),
+	}
+	// the working ones, but no more than so many: the first that answer, and no more are tested. In a
+	// profile with no more than that, every one that answers, as without a limit
+	if limit := keepTopSpare(hopt, hopt.KeepTopMax); rules.answering && limit > 0 && total > limit {
+		rules.answering, rules.count = false, limit
+		rules.firstFound, rules.firstFoundCount = true, limit
 	}
 	for _, code := range hopt.KeepTopCountries {
 		if code = strings.ToUpper(strings.TrimSpace(code)); len(code) == 2 && !slices.Contains(rules.countries, code) {
@@ -189,7 +202,7 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 	}
 	hopTags = slices.DeleteFunc(hopTags, func(tag string) bool { return !managed[tag] })
 
-	rules, hopRules := keepTopRulesOf(hopt), keepTopRulesOf(&hopOptions)
+	rules, hopRules := keepTopRulesOf(hopt, len(mainTags)), keepTopRulesOf(&hopOptions, len(hopTags))
 	if slices.ContainsFunc(hopOptions.KeepTags, func(tag string) bool {
 		return slices.Contains(hopTags, ChainProfileMemberTag(hopTag, tag))
 	}) {
@@ -227,17 +240,14 @@ func ApplyKeepTop(options *option.Options, hopt *HiddifyOptions, candidates []st
 		turnOn(mainTags, others)
 		keepTop.Count, keepTop.Answering = rules.count, rules.answering
 		keepTop.Countries, keepTop.SameCountry, keepTop.MaxDelay = rules.countries, rules.sameCountry, rules.delay()
-		// the user's "stop at the first working" keeps the fastest of more than it needs, not
-		// the first ones that answer, fast or not
-		keepTop.Quick, keepTop.FirstFound, keepTop.FirstFoundCount = hopt.KeepTopQuick, hopt.KeepTopFirstFound, keepTopFirstFoundCount(rules.count)
+		keepTop.Quick, keepTop.FirstFound, keepTop.FirstFoundCount = hopt.KeepTopQuick, rules.firstFound, rules.firstFoundCount
 	}
 	if hopRules.leaveOut(len(hopTags)) {
 		turnOn(hopTags, hopHelpers)
 		keepTop.Separate = []option.KeepTopSeparateOptions{{
 			Outbounds: hopTags, Count: hopRules.count, Answering: hopRules.answering,
 			Countries: hopRules.countries, SameCountry: hopRules.sameCountry, MaxDelay: hopRules.delay(),
-			Quick: hopOptions.KeepTopQuick, FirstFound: hopOptions.KeepTopFirstFound,
-			FirstFoundCount: keepTopFirstFoundCount(hopRules.count),
+			Quick: hopOptions.KeepTopQuick, FirstFound: hopRules.firstFound, FirstFoundCount: hopRules.firstFoundCount,
 		}}
 	}
 	if count == 0 {
@@ -323,15 +333,15 @@ func RunOnlyChosen(ctx context.Context, input *option.Options, hopt *HiddifyOpti
 	return helpers, false
 }
 
-// keepTopSpare is how many proxies keep top keeps: what the user set, but in an automatic mode not
+// keepTopSpare is how many proxies keep top keeps of a count (or a most, KeepTopMax) the user set: that, but in an automatic mode not
 // fewer than a connection may be opened through. A profile kept to one or two had no other server to go
 // to when they failed (hiddify-app #3052). With the first proxy chosen by hand nothing
 // fails over, and the count is the user's.
-func keepTopSpare(hopt *HiddifyOptions) int {
-	if hopt.KeepTop > 0 && hopt.DefaultProxy != DefaultProxyFirst {
-		return max(hopt.KeepTop, BalancerFailoverMembers)
+func keepTopSpare(hopt *HiddifyOptions, count int) int {
+	if count > 0 && hopt.DefaultProxy != DefaultProxyFirst {
+		return max(count, BalancerFailoverMembers)
 	}
-	return hopt.KeepTop
+	return count
 }
 
 // keepTopFirstFoundCount is how many proxies must answer before keep-top-first-found ends a pick

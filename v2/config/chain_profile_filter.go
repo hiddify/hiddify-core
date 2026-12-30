@@ -5,6 +5,7 @@ package config
 // The tags are those of the hop's profile.
 type ChainProfileFilter struct {
 	KeepTop            int      `json:"keep-top,omitempty"`
+	KeepTopMax         int      `json:"keep-top-max,omitempty"`
 	KeepTopQuick       bool     `json:"keep-top-quick,omitempty"`
 	KeepTopFirstFound  bool     `json:"keep-top-first-found,omitempty"`
 	KeepTopCountries   []string `json:"keep-top-countries,omitempty"`
@@ -29,6 +30,7 @@ type ChainProfileFilter struct {
 func (f *ChainProfileFilter) over(hopt *HiddifyOptions) HiddifyOptions {
 	options := *hopt
 	options.KeepTop, options.KeepTopQuick, options.KeepTopFirstFound = f.KeepTop, f.KeepTopQuick, f.KeepTopFirstFound
+	options.KeepTopMax = f.KeepTopMax
 	options.KeepTopCountries, options.KeepTopSameCountry = f.KeepTopCountries, f.KeepTopSameCountry
 	options.KeepTopProtocols, options.KeepTopTransports = f.KeepTopProtocols, f.KeepTopTransports
 	options.KeepTopSecurity, options.KeepTopMaxPing = f.KeepTopSecurity, f.KeepTopMaxPing

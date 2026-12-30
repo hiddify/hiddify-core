@@ -49,7 +49,7 @@ func TestKeepTopSpare(t *testing.T) {
 		{DefaultProxyLowest, 1, 3}, {DefaultProxySpread, 2, 3}, {DefaultProxyLowest, 5, 5}, {DefaultProxyFirst, 1, 1},
 		{DefaultProxyLowest, 0, 0}, {DefaultProxyLowest, -1, -1}, {DefaultProxyLowest, KeepTopAnswering, KeepTopAnswering},
 	} {
-		if got := keepTopSpare(&HiddifyOptions{DefaultProxy: tc.mode, KeepTop: tc.set}); got != tc.want {
+		if got := keepTopSpare(&HiddifyOptions{DefaultProxy: tc.mode}, tc.set); got != tc.want {
 			t.Errorf("%s, keep top %d: keeps %d, want %d", tc.mode, tc.set, got, tc.want)
 		}
 	}

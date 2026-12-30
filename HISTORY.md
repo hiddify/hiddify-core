@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- `keep-top-max`: with `keep-top` -2 (the working proxies), no more than this many run: the first that answer, and the test
+  stops there. The hop's `profile.filter` has it too (hiddify-app #3169).
 - The extra security and unblocker hop has a filter of its own for the profile it takes its proxies from:
   `profile.filter`, with the keys of a profile's filter (`keep-top`, `keep-top-max-ping`, `keep-tags`, `keep-names`, ...).
   The main profile's filter and keep top no longer touch the hop's proxies when it is sent (hiddify-app #3166).

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -361,6 +362,49 @@ func TestKeepTopFirstFoundReachesTheConfig(t *testing.T) {
 		}
 		if got := options.Experimental.Monitoring.KeepTop.FirstFound; got != want {
 			t.Errorf("%s: first_found = %v, want %v", settings, got, want)
+		}
+	}
+}
+
+// keep-top-max limits the working ones: the first so many that answer end the pick. In a profile with no
+// more proxies than that, only the ones that do not answer rest (hiddify-app #3169).
+func TestKeepTopMaxOfTheWorkingOnes(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	type result struct {
+		count, firstFoundCount int
+		answering, firstFound  bool
+	}
+	for _, c := range []struct {
+		total    int
+		settings string
+		want     result
+	}{
+		{20, `"keep-top":-2,"keep-top-max":8`, result{8, 8, false, true}},
+		{8, `"keep-top":-2,"keep-top-max":8`, result{0, 0, true, false}},
+		{20, `"keep-top":-2`, result{0, 0, true, false}},
+		{20, `"keep-top":-2,"keep-top-max":1`, result{3, 3, false, true}}, // another to fail over to
+		{20, `"keep-top":-2,"keep-top-max":1,"default-proxy":"first"`, result{1, 1, false, true}},
+		{20, `"keep-top":5,"keep-top-max":8`, result{5, 20, false, false}}, // not of a count
+	} {
+		var outbounds []string
+		for i := range c.total {
+			outbounds = append(outbounds, fmt.Sprintf(`{"type":"socks","tag":"p%d","server":"127.0.0.1","server_port":%d}`, i, 1081+i))
+		}
+		input, err := ReadSingOptions(ctx, &ReadOptions{Content: `{"outbounds":[` + strings.Join(outbounds, ",") + `]}`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts := chainTestOptions(t, `{"chain-status":"off",`+c.settings+`}`)
+		options, err := BuildConfig(ctx, opts, &ReadOptions{Options: input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if managed := ApplyKeepTop(options, opts, LazyProxyTags(input), nil); managed != c.total {
+			t.Fatalf("%s of %d: keep top manages %d", c.settings, c.total, managed)
+		}
+		keepTop := options.Experimental.Monitoring.KeepTop
+		if got := (result{keepTop.Count, keepTop.FirstFoundCount, keepTop.Answering, keepTop.FirstFound}); got != c.want {
+			t.Errorf("%s of %d: %+v, want %+v", c.settings, c.total, got, c.want)
 		}
 	}
 }

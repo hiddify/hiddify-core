@@ -47,6 +47,10 @@ type HiddifyOptions struct {
 	// answer their first ping; 0 or -1 runs them all. The profile sets it, from its `keep-top`
 	// header or the user's choice.
 	KeepTop int `json:"keep-top,omitempty" overridable:"true"`
+	// KeepTopMax, above 0, is the most proxies KeepTopAnswering runs: the first so many that answer, and the
+	// test stops there; when no more than that are in the profile, every one that answers. It says nothing of
+	// the other values of KeepTop.
+	KeepTopMax int `json:"keep-top-max,omitempty"`
 	// KeepTopQuick lets keep top pick before every proxy has its first ping: once the proxies
 	// still to test were slower in their last ping, and every one without a ping of the last day
 	// has been tested (see hcore's pickTopEarly).
