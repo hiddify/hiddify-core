@@ -3,6 +3,7 @@ package hcore
 import (
 	"sync"
 
+	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/db"
 	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
 )
@@ -57,10 +58,18 @@ func (s *lastStartSaver) write() {
 			return
 		}
 		s.access.Unlock()
-		if err := writeLastStart(items); err != nil {
+		if err := writeRecovered(items); err != nil {
 			Log(LogLevel_WARNING, LogType_CORE, "saving the last start request: ", err.Error())
 		}
 	}
+}
+
+// writeRecovered is writeLastStart with a panic of the database as an error. The panics of an operation are
+// recovered where it runs, and this goroutine is outside of it: the panic would end the process, and with it
+// the connection that has just started. The connection does not need the request to be saved.
+func writeRecovered(items []*hcommon.AppSettings) (err error) {
+	defer config.DeferPanicToError("saving the last start request", func(panicked error) { err = panicked })
+	return writeLastStart(items)
 }
 
 // wait returns once what was to be saved is.

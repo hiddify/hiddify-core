@@ -75,6 +75,25 @@ func TestStartDoesNotWaitForTheLastRequestToBeSaved(t *testing.T) {
 	require.Empty(t, writes, "only the last of those that waited is written")
 }
 
+// A database that panics on a damaged file ended the process, as the write is beside the start. It is logged, and
+// neither the next write nor a Stop waits for it.
+func TestAPanicOfTheStoreDoesNotEndTheCore(t *testing.T) {
+	writes := make(chan string, 2)
+	writeLastStart = func(items []*hcommon.AppSettings) error {
+		writes <- items[2].Value.(string)
+		if items[2].Value == "damaged" {
+			panic("leveldb: a damaged table")
+		}
+		return nil
+	}
+	t.Cleanup(func() { writeLastStart = writeSettings })
+	for _, name := range []string{"damaged", "next"} {
+		saveLastStartRequest(&StartRequest{ConfigPath: "configs/a.json", ConfigName: name})
+		lastStart.wait()
+		require.Equal(t, name, <-writes)
+	}
+}
+
 // The process may end after Stop, in the middle of the write.
 func TestStopWaitsForTheLastRequestToBeSaved(t *testing.T) {
 	setupOperationTest(t)

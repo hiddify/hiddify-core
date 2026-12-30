@@ -327,7 +327,7 @@ func isWarpWireGuardMode(opts *option.WARPEndpointOptions) bool {
 //
 // In masque mode a server_port would turn the scanner off.
 func keepWarpPort(opts *option.WARPEndpointOptions) {
-	if opts.ServerPort == 0 || opts.Scanner == nil || !opts.Scanner.Enabled || opts.Mode == "auto" {
+	if opts.ServerPort == 0 || opts.Scanner == nil || !opts.Scanner.Enabled || strings.EqualFold(opts.Mode, "auto") {
 		return
 	}
 	if len(opts.Scanner.Ports) == 0 {

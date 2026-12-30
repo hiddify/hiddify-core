@@ -297,7 +297,8 @@ func archiveDeadRun(ctx context.Context, workingPath string, wait time.Duration)
 			continue
 		}
 		same := true
-		for step := wait / 10; same && wait > 0; wait -= step {
+		// each file is watched for all of wait: a dead run of one mode says nothing about the other's
+		for step, left := wait/10, wait; same && left > 0; left -= step {
 			select {
 			case <-ctx.Done():
 				return

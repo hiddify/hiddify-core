@@ -169,6 +169,19 @@ func TestPatchWarpKeepsLinkServer(t *testing.T) {
 	}
 }
 
+// in auto mode, in any case as the engine reads it, a port without an address stays WireGuard's: the scanner's
+// ports are MASQUE's too
+func TestWarpAutoModeKeepsPortInAnyCase(t *testing.T) {
+	for mode, kept := range map[string]bool{"auto": true, "Auto": true, "AUTO": true, "wg": false} {
+		opts := option.WARPEndpointOptions{Mode: mode, Scanner: &option.WARPScannerOptions{Enabled: true}}
+		opts.ServerPort = 2408
+		keepWarpPort(&opts)
+		if (opts.ServerPort == 2408) != kept || (len(opts.Scanner.Ports) == 0) != kept {
+			t.Errorf("%s: server port %d, scanned ports %v", mode, opts.ServerPort, opts.Scanner.Ports)
+		}
+	}
+}
+
 // a WARP server of the user's own turns the scanner off, and with it the search for noise: WireGuard
 // gets a preset then, unless the link has noise, turns the search off, or goes through a detour
 func TestFixedWarpServerNoise(t *testing.T) {

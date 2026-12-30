@@ -94,6 +94,28 @@ func TestTheAppFindsAVPNThatIsGone(t *testing.T) {
 	require.Empty(t, listCrashReports(runs))
 }
 
+// A run of the other mode (with or without mTLS) that ended took all of the wait, and the VPN that runs was taken for
+// ended as well.
+func TestADeadRunOfOneModeLeavesTheOtherAlone(t *testing.T) {
+	working := t.TempDir()
+	record := heartbeatRecord{StartedAt: "2026-12-25T09:58:00Z", SeenAt: "2026-12-25T10:00:00Z"}
+	dead := heartbeatPath(working, SetupMode_GRPC_BACKGROUND)
+	runs := heartbeatPath(working, SetupMode_GRPC_BACKGROUND_INSECURE)
+	content, _ := json.Marshal(record)
+	writeTestFile(t, dead, string(content))
+	writeTestFile(t, runs, string(content))
+	const wait = 200 * time.Millisecond
+	time.AfterFunc(wait+wait/2, func() { // while the second file is watched
+		record.SeenAt = "2026-12-25T10:00:10Z"
+		content, _ := json.Marshal(record)
+		os.WriteFile(runs, content, 0o644)
+	})
+	archiveDeadRun(context.Background(), working, wait)
+	require.NoFileExists(t, dead)
+	require.FileExists(t, runs)
+	require.Len(t, listCrashReports(working), 1)
+}
+
 // A phone that restarted while memory was short left an OOM report, which was offered as a crash.
 func TestAnOOMReportIsNoCrashWhenTheRunsEndIsKnown(t *testing.T) {
 	for name, rebooted := range map[string]bool{"restarted": true, "ended": false} {
