@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"net/netip"
 	"strings"
 	"sync"
@@ -16,8 +17,10 @@ var countProxiesAccess sync.Mutex
 
 // CountUsableProxies counts the proxies in the body of a subscription that can be used, for choosing
 // between the answers a provider gives to different clients. A body that can not be read has none, and
-// neither has one whose entries only carry a message ("app not supported", on 0.0.0.0:1). known is
-// false for a body whose proxies can not be counted without the user or another download: a locked or
+// neither has one whose entries only carry a message ("app not supported", on 0.0.0.0:1). A proxy that is
+// there more than once, under any name, counts once: an answer that only repeats the servers of another one
+// must not be taken for having more, or the profile shows each of them twice (see hiddify-app#3197). known
+// is false for a body whose proxies can not be counted without the user or another download: a locked or
 // encrypted one, or a list of other subscriptions.
 func CountUsableProxies(ctx context.Context, content []byte) (count int, known bool) {
 	countProxiesAccess.Lock()
@@ -37,14 +40,26 @@ func CountUsableProxies(ctx context.Context, content []byte) (count int, known b
 	if err != nil {
 		return 0, true
 	}
-	for _, out := range options.Outbounds {
-		if isUserProxy(out.Tag, out.Type) && isUsableOutbound(out) {
-			count++
+	seen := make(map[[sha256.Size]byte]bool)
+	countOnce := func(content func() ([]byte, error)) {
+		if sum, ok := proxySum(content); ok {
+			if seen[sum] {
+				return
+			}
+			seen[sum] = true
+		}
+		count++
+	}
+	for i := range options.Outbounds {
+		out := &options.Outbounds[i]
+		if isUserProxy(out.Tag, out.Type) && isUsableOutbound(*out) {
+			countOnce(func() ([]byte, error) { return out.MarshalJSONContext(ctx) })
 		}
 	}
-	for _, end := range options.Endpoints {
-		if isUserProxy(end.Tag, end.Type) && isUsableEndpoint(end) {
-			count++
+	for i := range options.Endpoints {
+		end := &options.Endpoints[i]
+		if isUserProxy(end.Tag, end.Type) && isUsableEndpoint(*end) {
+			countOnce(func() ([]byte, error) { return end.MarshalJSONContext(ctx) })
 		}
 	}
 	return count, true

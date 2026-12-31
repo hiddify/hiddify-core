@@ -457,6 +457,9 @@ func patchConfigStr(ctx context.Context, content []byte, name string, configOpt 
 func patchConfigOptions(ctx context.Context, options *option.Options, name string, configOpt *HiddifyOptions) (*option.Options, error) {
 	// dns outbounds were removed in sing-box 1.13; drop them instead of keeping invalid placeholders
 	options.Outbounds = slices.DeleteFunc(options.Outbounds, isDNSOutbound)
+	if err := dropRepeatedProxies(ctx, options); err != nil {
+		return nil, fmt.Errorf("[%s] %w", name, err)
+	}
 	keepOutOfDevice(options)
 	if options.DNS == nil {
 		withoutProfileResolvers(options)

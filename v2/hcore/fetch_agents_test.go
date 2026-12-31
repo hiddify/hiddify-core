@@ -42,6 +42,8 @@ func TestFetchUrlAsksAsOtherClients(t *testing.T) {
 		"a message for a server":  {map[string]answer{"Hiddify": {200, notSupported}, "Happ/1": {200, servers(1)}}, "Happ/1", 3},
 		"refused":                 {map[string]answer{"Hiddify": {403, ""}, "Happ/1": {200, servers(2)}}, "Happ/1", 3},
 		"the same number":         {map[string]answer{"Hiddify": {200, servers(1)}, "Happ/1": {200, servers(1)}, "mihomo/1": {200, servers(1)}}, "Hiddify", 3},
+		"the same ones twice":     {map[string]answer{"Hiddify": {200, servers(2)}, "Happ/1": {200, servers(2) + servers(2)}}, "Hiddify", 3},
+		"more, some twice":        {map[string]answer{"Hiddify": {200, servers(2)}, "Happ/1": {200, servers(2) + servers(2)}, "mihomo/1": {200, servers(3)}}, "mihomo/1", 3},
 		"refused to all":          {map[string]answer{"Hiddify": {404, ""}}, "Hiddify", 3},
 		"others refused":          {map[string]answer{"Hiddify": {200, servers(1)}, "Happ/1": {403, servers(9)}}, "Hiddify", 3},
 		"asks for a password":     {map[string]answer{"Hiddify": {401, ""}, "Happ/1": {200, servers(9)}}, "Hiddify", 1},

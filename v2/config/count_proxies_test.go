@@ -22,6 +22,10 @@ func TestCountUsableProxies(t *testing.T) {
 	}{
 		"links":                  {links, 2, true},
 		"links in base64":        {base64.StdEncoding.EncodeToString([]byte(links)), 2, true},
+		"links listed twice":     {links + links, 2, true},
+		"one link, two names":    {vless + "203.0.113.1:443?type=tcp#a\n" + vless + "203.0.113.1:443?type=tcp#b", 1, true},
+		"one name, two servers":  {vless + "203.0.113.1:443?type=tcp#a\n" + vless + "203.0.113.2:443?type=tcp#a", 2, true},
+		"one server, two ports":  {vless + "203.0.113.1:443?type=tcp#a\n" + vless + "203.0.113.1:8443?type=tcp#a", 2, true},
 		"a clash config":         {"proxies:\n  - {name: a, type: ss, server: 203.0.113.1, port: 8388, cipher: aes-256-gcm, password: p}\n", 1, true},
 		"a WireGuard endpoint":   {`{"endpoints":[{"type":"wireguard","tag":"wg","address":["10.0.0.2/32"],"private_key":"YNXtAzepDqRv9H52osJVDQnznT5AM11eCK3ESpwSt04=","peers":[{"address":"203.0.113.1","port":51820,"public_key":"Z1XXLsKYkYxuiYjJIkRvtIKFepCYHTgON+GwPq7SOV4=","allowed_ips":["0.0.0.0/0"]}]}]}`, 1, true},
 		"empty":                  {"", 0, true},

@@ -64,6 +64,10 @@ Added
 
 Fixed
 ~~~~~
+- A proxy that a subscription or an added profile lists again (the same name, options and hops) is read once. The same server
+  under another name stays; `drop-duplicates` leaves it out. A profile saved before loses its repeats at its next update.
+  An answer that only repeats its servers is no longer taken for having more of them, when the answers to different clients
+  are compared (hiddify-app #3197).
 - The lines of the core's log file (`data/box.log`) have their time, so a report can be read next to the app's own logs
   (hiddify-app #3198).
 - iOS: a VPN that runs is not reported as crashed when an old run of the other mode (with or without mTLS) had ended.
