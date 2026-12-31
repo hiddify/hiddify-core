@@ -1,11 +1,13 @@
 package config
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/hiddify/hiddify-core/v2/hutils"
 	"github.com/sagernet/sing-box/common/tlsspoof"
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/hiddify/decoy222"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	M "github.com/sagernet/sing/common/metadata"
@@ -24,9 +26,22 @@ import (
 // that can send it; elsewhere it is left out with a warning, and the app shows what it needs (see
 // CanSpoofTLS).
 //
+// The method embed (SpoofMethodEmbed, hiddify-app#3212) is not one of sing-box's: it is the final mask
+// decoy222 in its embed mode. The allowed name is in a ClientHello inside the real one, and what is
+// before it is sent with a TTL of 1, so a DPI reads the allowed name first and the kernel sends the lost
+// part again. It needs no rights and no feature of the kernel, so it is the only one that works on iOS.
+//
 // It is also left out of a proxy that cannot carry it or that sing-box would refuse with it (see
 // patchOutboundTLSSpoof and tlsTakesSpoof): the app's spoof is one setting for every proxy of a
 // profile, and such a proxy has to keep working without it.
+
+// SpoofMethodEmbed is the tls-tricks.spoof-method that sends the fake inside the real ClientHello.
+const SpoofMethodEmbed = "embed"
+
+// IsEmbedSpoof reports whether method, as the settings have it, is SpoofMethodEmbed.
+func IsEmbedSpoof(method string) bool {
+	return strings.EqualFold(strings.TrimSpace(method), SpoofMethodEmbed)
+}
 
 // CanSpoofTLS reports whether this process can send the fake ClientHello of the SNI spoof with method.
 var CanSpoofTLS = func(method tlsspoof.Method) bool {
@@ -74,7 +89,14 @@ func patchOutboundTLSSpoof(base option.Outbound, configOpt HiddifyOptions, canSp
 		ownConn = dialer.Detour.Tag == "" && !dialer.TCPFastOpen && !dialer.TLSFragment.Enabled &&
 			(dialer.FinalMask == nil || len(dialer.FinalMask.TCP) == 0)
 	}
-	applyTLSSpoof(base.Type, wrapper.TakeOutboundTLSOptions(), server, configOpt.TLSTricks, canSpoof, overTCP, ownConn, skips)
+	mainTLS := wrapper.TakeOutboundTLSOptions()
+	if mainTLS != nil && strings.TrimSpace(mainTLS.Spoof) == "" && IsEmbedSpoof(configOpt.TLSTricks.SpoofMethod) {
+		if embedTLSSpoof(base, mainTLS, server, configOpt.TLSTricks, overTCP, ownConn, skips) {
+			ownConn = false // the mask is on every connection of the outbound: the XHTTP download's too
+		}
+		configOpt.TLSTricks.SpoofSNI = "" // the download has the mask or, as the main connection, none
+	}
+	applyTLSSpoof(base.Type, mainTLS, server, configOpt.TLSTricks, canSpoof, overTCP, ownConn, skips)
 	if transport != nil && transport.Type == C.V2RayTransportTypeXHTTP && transport.XHTTPOptions.Download != nil {
 		download := transport.XHTTPOptions.Download
 		downloadServer := download.Server
@@ -83,6 +105,42 @@ func patchOutboundTLSSpoof(base option.Outbound, configOpt HiddifyOptions, canSp
 		}
 		applyTLSSpoof(base.Type, download.TakeOutboundTLSOptions(), downloadServer, configOpt.TLSTricks, canSpoof, overTCP, ownConn && download.Detour == "", skips)
 	}
+}
+
+// embedTLSSpoof puts the settings' SNI spoof with the method embed on an outbound, as a final mask, and
+// reports whether it did.
+func embedTLSSpoof(base option.Outbound, tls *option.OutboundTLSOptions, server string, tricks TLSTricks, overTCP bool, ownConn bool, skips *spoofSkips) bool {
+	spoof := strings.TrimSpace(tricks.SpoofSNI)
+	// as in applyTLSSpoof; REALITY's server name is an allowed one already
+	if !tls.Enabled || spoof == "" || !overTCP || (tls.Reality != nil && tls.Reality.Enabled) || alpnMeansQUIC(base.Type, tls) {
+		return false
+	}
+	// always with the TTL: without it a first label that is a number is read as one
+	mode := "embed.1." + spoof
+	_, validMode := decoy222.Parse(mode)
+	dialerWrapper, hasDialer := base.Options.(option.DialerOptionsWrapper)
+	if !validMode || !hasDialer || !ownConn || !tlsTakesSpoof(tls, server, spoof) || !tlsTakesEmbed(tls) {
+		skips.unfit++
+		return false
+	}
+	settings, _ := json.Marshal(map[string]string{"mode": mode})
+	dialer := dialerWrapper.TakeDialerOptions()
+	finalMask := option.FinalMaskOptions{}
+	if dialer.FinalMask != nil {
+		finalMask = *dialer.FinalMask
+	}
+	finalMask.TCP = []option.FinalMaskItem{{Type: "decoy222", Settings: settings}} // ownConn: there was none
+	dialer.FinalMask = &finalMask
+	dialerWrapper.ReplaceDialerOptions(dialer)
+	return true
+}
+
+// tlsTakesEmbed reports whether the TLS client can put the fake in its ClientHello, which only uTLS does
+// (chooseTLSEngine gives it to a client that names neither an engine nor a fingerprint), and leaves the
+// ClientHello in one piece.
+func tlsTakesEmbed(tls *option.OutboundTLSOptions) bool {
+	usesUTLS := tls.UTLS.UsesUTLS() || (tls.Engine == "" && !tls.UTLS.IsUnsafe())
+	return usesUTLS && tls.Fragment == "" && (tls.TLSFragment == nil || !tls.TLSFragment.Enabled)
 }
 
 // applyTLSSpoof changes tls in place (the options are pointers). server is the address the client
@@ -172,12 +230,12 @@ func patchOutboundsTLSSpoof(outbounds []option.Outbound, configOpt HiddifyOption
 		patchOutboundTLSSpoof(outbound, configOpt, canSpoof, &skips)
 	}
 	if skips.rights > 0 {
-		log.Warn("SNI spoof is off for ", skips.rights, " proxies: its method needs administrator/root permission on a desktop system (Linux, macOS, Windows); fake-ttl needs none on Linux and Android")
+		log.Warn("SNI spoof is off for ", skips.rights, " proxies: its method needs administrator/root permission on a desktop system (Linux, macOS, Windows); fake-ttl (Linux and Android) and embed need none")
 	}
 	if skips.platform > 0 {
-		log.Warn("SNI spoof is off for ", skips.platform, " proxies: its method cannot be sent on this system (fake-ttl works only on Linux and Android)")
+		log.Warn("SNI spoof is off for ", skips.platform, " proxies: its method cannot be sent on this system (fake-ttl works only on Linux and Android, embed on every system)")
 	}
 	if skips.unfit > 0 {
-		log.Warn("SNI spoof is left out of ", skips.unfit, " proxies: they dial through another proxy, a TLS fragment or TCP fast open, send no server name, or their server name is the spoofed one")
+		log.Warn("SNI spoof is left out of ", skips.unfit, " proxies: they dial through another proxy, a TLS fragment, a final mask or TCP fast open, use a TLS client the method does not work with, send no server name, or their server name is the spoofed one")
 	}
 }
