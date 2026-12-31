@@ -71,6 +71,9 @@ Added
 
 Fixed
 ~~~~~
+- A link with an optional field that can not be read (`fm`, `dialMode`, `quicParams`) is no longer left out of the profile: its
+  server runs without the field. `OutboundInfo.field_errors` names each such field, also the XHTTP `extra`, with the reason
+  (hiddify-app #3201).
 - A proxy that a subscription or an added profile lists again (the same name, options and hops) is read once. The same server
   under another name stays; `drop-duplicates` leaves it out. A profile saved before loses its repeats at its next update.
   An answer that only repeats its servers is no longer taken for having more of them, when the answers to different clients

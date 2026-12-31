@@ -110,6 +110,29 @@ func ProxyDetails(options *option.Options) map[string]string {
 	return details
 }
 
+// ProxyFieldErrors are the fields that could not be read of the links or configs the outbounds and
+// endpoints of options were made from, by tag. Those proxies run without them.
+func ProxyFieldErrors(options *option.Options) map[string][]option.FieldError {
+	errors := make(map[string][]option.FieldError)
+	if options == nil {
+		return errors
+	}
+	add := func(tag string, proxy any) {
+		if wrapper, ok := proxy.(option.DialerOptionsWrapper); ok {
+			if fields := wrapper.TakeDialerOptions().FieldErrors; len(fields) > 0 {
+				errors[tag] = fields
+			}
+		}
+	}
+	for _, out := range options.Outbounds {
+		add(out.Tag, out.Options)
+	}
+	for _, end := range options.Endpoints {
+		add(end.Tag, end.Options)
+	}
+	return errors
+}
+
 // transportName is how the app names a V2Ray transport; none is plain TCP.
 func transportName(transport *option.V2RayTransportOptions) string {
 	if transport == nil {
