@@ -365,23 +365,36 @@ func TestStrictProxyFilter(t *testing.T) {
 }
 
 func TestIsolatedFailureChecks(t *testing.T) {
+	const dns = "tcp://192.0.2.1:53"
 	for _, tc := range []struct {
 		name            string
 		strict, enabled bool
-		dns             string
+		filter, dns     string
 		isolated        bool
 	}{
-		{"legacy", false, true, "", false},
-		{"strict", true, true, "", true},
-		{"per-rule DNS", false, true, "tcp://192.0.2.1:53", true},
-		{"disabled rule", false, false, "tcp://192.0.2.1:53", false},
+		{"ordinary group", false, true, "^proxy-", "", false},
+		{"strict group", true, true, "^proxy-", "", true},
+		{"per-rule DNS group", false, true, "^proxy-", dns, true},
+		{"strict single proxy", true, true, "^proxy-a$", "", false},
+		{"per-rule DNS single proxy", false, true, "^proxy-a$", dns, false},
+		{"no filter", true, true, "", "", false},
+		{"no match", true, true, "^missing$", "", false},
+		{"disabled rule", true, false, "^proxy-", dns, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			o := buildChainConfig(t, fmt.Sprintf(`{"chain-status":"off","strict-proxy-filter":%t,"route-rule":{"rules":[{"enabled":%t,"outbound":"proxy","domain_suffix":["protected.test"],"proxy_filter":"^proxy-a$","proxy_dns":%q}]}}`, tc.strict, tc.enabled, tc.dns))
+			o := buildChainConfig(t, fmt.Sprintf(`{"chain-status":"off","strict-proxy-filter":%t,"route-rule":{"rules":[{"enabled":%t,"outbound":"proxy","domain_suffix":["protected.test"],"proxy_filter":%q,"proxy_dns":%q}]}}`, tc.strict, tc.enabled, tc.filter, tc.dns))
 			check := o.Experimental.Monitoring.FailureCheck
 			if check == nil || check.DisableComparison != tc.isolated {
 				t.Fatalf("failure check = %+v, want disable_comparison = %t", check, tc.isolated)
 			}
 		})
+	}
+}
+
+func TestSingleProxyWithRuleGroupMarker(t *testing.T) {
+	profile := strings.Replace(chainTestProfile, "proxy-a", "proxy-a §rule-1§", 1)
+	o := builtConfig(t, `{"chain-status":"off","strict-proxy-filter":true,"route-rule":{"rules":[{"enabled":true,"outbound":"proxy","domain_suffix":["protected.test"],"proxy_filter":"^proxy-a"}]}}`, profile)
+	if o.Experimental.Monitoring.FailureCheck.DisableComparison {
+		t.Fatal("a single proxy with a group marker in its name disabled comparisons")
 	}
 }
