@@ -87,6 +87,8 @@ Added
 
 Fixed
 ~~~~~
+- MASQUE to a server that is not Cloudflare's (a `masque://` link or an Xray config) connects to that server over HTTP/2 too, and
+  over IPv6 when it has only such an address. HTTP/2 went to Cloudflare's address and never connected. The WARP scanner is off for it (#317).
 - A finalmask `ghost`, `decoy222` or `tcp-reset` that can not be used, such as a strict `tcp-reset` outside Linux and Android, is
   left out alone and named in `field_errors`. It took the other masks of the `fm` along, and the proxy connected with the real
   server name that a `ghost` hides (#316).
