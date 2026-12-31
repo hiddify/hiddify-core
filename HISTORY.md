@@ -76,6 +76,9 @@ Added
 
 Fixed
 ~~~~~
+- A finalmask `ghost`, `decoy222` or `tcp-reset` that can not be used, such as a strict `tcp-reset` outside Linux and Android, is
+  left out alone and named in `field_errors`. It took the other masks of the `fm` along, and the proxy connected with the real
+  server name that a `ghost` hides (#316).
 - Android: "Memory limit" holds the VPN also after the app opened when the tile or always-on had started it, and a large
   footprint is logged once a minute (hiddify-app #3214).
 - A Go memory limit of 128 MB or more no longer shrinks the windows of yamux, smux and h2mux (hiddify-app #3214).
