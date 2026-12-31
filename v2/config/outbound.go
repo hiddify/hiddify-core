@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -126,6 +127,9 @@ func patchOutboundFragment(base option.Outbound, configOpt HiddifyOptions) optio
 			if finalmask.HasDecoy222(dialer.FinalMask) {
 				return base // the link hides its ClientHello with a decoy, which needs it in one piece
 			}
+			if finalmask.HasSNIFragment(dialer.FinalMask) {
+				return base // the link cuts its ClientHello itself, and must get it uncut
+			}
 			dialer.TCPFastOpen = false
 			if !dialer.TLSFragment.Enabled {
 				dialer.TLSFragment = configOpt.TLSTricks.TLSFragment()
@@ -140,6 +144,12 @@ func patchOutboundFragment(base option.Outbound, configOpt HiddifyOptions) optio
 // TLSFragment is the user's fragment settings as sing-box takes them, enabled.
 func (t TLSTricks) TLSFragment() option.TLSFragmentOptions {
 	fragment := option.TLSFragmentOptions{Enabled: true, Size: t.FragmentSize, Sleep: t.FragmentSleep}
+	if strings.EqualFold(strings.TrimSpace(t.FragmentPackets), "sni") {
+		fragment.Method = "sni"
+		// sing-box refuses a negative one, and the whole outbound with it; 0 is its default
+		fragment.MaxDelay = int32(min(max(t.FragmentMaxDelay, 0), math.MaxInt32))
+		return fragment
+	}
 	if packets := fragmentPacketRange(t.FragmentPackets); packets != "" {
 		fragment.Method, fragment.Range = "range", packets
 	}

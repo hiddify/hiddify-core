@@ -298,12 +298,16 @@ type TLSTricks struct {
 	EnableFragment bool `json:"enable-fragment,omitempty" overridable:"true"`
 	// FragmentPackets is what is fragmented: "tlshello" (the default) only the TLS ClientHello, a
 	// range such as "1-3" the first to the third write of the connection, whatever they carry.
+	// "sni" sends the ClientHello in pieces of FragmentSize up to the end of the server name and the
+	// rest in one write, with sleeps of at most FragmentMaxDelay together.
 	FragmentPackets string `json:"fragment-packets,omitempty" overridable:"true"`
 	FragmentSize    string `json:"fragment-size,omitempty" overridable:"true"`
 	FragmentSleep   string `json:"fragment-sleep,omitempty" overridable:"true"`
-	MixedSNICase    bool   `json:"mixed-sni-case,omitempty" overridable:"true"`
-	EnablePadding   bool   `json:"enable-padding,omitempty" overridable:"true"`
-	PaddingSize     string `json:"padding-size,omitempty" overridable:"true"`
+	// FragmentMaxDelay is in milliseconds and only for "sni"; 0 is sing-box's default (150).
+	FragmentMaxDelay int64  `json:"fragment-max-delay,omitempty" overridable:"true"`
+	MixedSNICase     bool   `json:"mixed-sni-case,omitempty" overridable:"true"`
+	EnablePadding    bool   `json:"enable-padding,omitempty" overridable:"true"`
+	PaddingSize      string `json:"padding-size,omitempty" overridable:"true"`
 	// SpoofSNI sends a fake ClientHello with this (allowed) server name before the real one, on
 	// every TLS-over-TCP proxy that is not REALITY and has no spoof of its own from its link (see
 	// patchOutboundTLSSpoof). Every method but fake-ttl needs raw packets, that is

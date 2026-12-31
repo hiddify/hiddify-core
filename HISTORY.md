@@ -7,6 +7,9 @@ Changelog
 
 Added
 ~~~~~
+- `fragment-packets` can be `sni`: the TLS ClientHello goes out in small pieces up to the end of the server name and the rest in
+  one write, with pauses of at most `fragment-max-delay` milliseconds together (150 when unset). A proxy can have it for itself
+  with the finalmask `sni-fragment` (#304).
 - `keep-top-ports`: only the profile's proxies whose server is on one of these ports run. One with no single port (WARP,
   port hopping) stays only when `keep-top-protocols` names its protocol. The hop's `profile.filter` has it too.
 - A domain rule with a proxy filter can set `proxy_dns` to an IP-based resolver such as `https://192.0.2.1:7443/dns-query`.

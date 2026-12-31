@@ -85,6 +85,29 @@ func TestFragmentPackets(t *testing.T) {
 	}
 }
 
+func TestFragmentUpToTheServerName(t *testing.T) {
+	const proxy = `{"type":"trojan","tag":"p","server":"192.0.2.1","server_port":443,"password":"x","tls":{"enabled":true,"server_name":"example.com"}`
+	for delay, want := range map[string]int32{"0": 0, "100": 100, "-5": 0, "99999999999": 1<<31 - 1} {
+		options := buildFragmentConfig(t, `{"enable-fragment":true,"fragment-size":"1-5","fragment-sleep":"2-8","fragment-packets":" SNI ","fragment-max-delay":`+delay+`}`, proxy+`}`)
+		expected := option.TLSFragmentOptions{Enabled: true, Size: "1-5", Sleep: "2-8", Method: "sni", MaxDelay: want}
+		for _, tag := range []string{"p", OutboundDirectFragmentTag} {
+			if got, _ := fragmentOf(t, options, tag); got != expected {
+				t.Errorf("%s: %s: got %+v, want %+v", delay, tag, got, expected)
+			}
+		}
+	}
+	// the other ways to fragment have no such limit, and sing-box refuses it with them
+	options := buildFragmentConfig(t, `{"enable-fragment":true,"fragment-packets":"1-3","fragment-max-delay":100}`, proxy+`}`)
+	if got, _ := fragmentOf(t, options, "p"); got.MaxDelay != 0 {
+		t.Errorf("a range of packets with max_delay %d", got.MaxDelay)
+	}
+	// a link's own sni-fragment mask gets the ClientHello uncut
+	options = buildFragmentConfig(t, `{"enable-fragment":true}`, proxy+`,"finalmask":{"tcp":[{"type":"sni-fragment"}]}}`)
+	if got, _ := fragmentOf(t, options, "p"); got.Enabled {
+		t.Error("the user's fragment cuts the ClientHello before the link's mask")
+	}
+}
+
 func TestFragmentWithoutTransport(t *testing.T) {
 	const tricks = `{"enable-fragment":true,"mixed-sni-case":true}`
 	const server = `"server":"192.0.2.1","server_port":443`
@@ -135,7 +158,7 @@ func TestFragmentVLESSVisionConnects(t *testing.T) {
 	}()
 
 	for _, flow := range []string{"", "xtls-rprx-vision"} {
-		for _, packets := range []string{"tlshello", "1-1", "1-5"} {
+		for _, packets := range []string{"tlshello", "1-1", "1-5", "sni"} {
 			t.Run(flow+" "+packets, func(t *testing.T) {
 				listener, err := net.Listen("tcp", "127.0.0.1:0")
 				if err != nil {
