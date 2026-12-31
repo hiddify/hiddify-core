@@ -251,7 +251,7 @@ func startServiceLocked(ctx context.Context, in *StartRequest, hopt *config.Hidd
 		return cancelledStart(err)
 	}
 	watch.step("preparing the platform and the delay")
-	libbox.SetMemoryLimit(memoryLimitEnabled(C.IsIos, extensionLimits(C.IsIos, static.globalPlatformInterface), in.DisableMemoryLimit))
+	setGoMemoryLimit(memoryLimitEnabled(C.IsIos, extensionLimits(C.IsIos, static.globalPlatformInterface), in.DisableMemoryLimit))
 	startMemoryLog()
 	routerMode := hopt.RouterMode
 	if routerMode {

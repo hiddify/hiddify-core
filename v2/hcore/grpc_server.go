@@ -98,6 +98,7 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 			AppVersion:          appVersion,
 			AppMarketingVersion: appMarketingVersion,
 		})
+	keepGoMemoryLimit()
 
 	hutils.RedirectStderr(fmt.Sprint(params.WorkingDir, "/data/stderr", params.Mode, ".log"))
 

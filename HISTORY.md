@@ -73,6 +73,9 @@ Added
 
 Fixed
 ~~~~~
+- Android: "Memory limit" holds the VPN also after the app opened when the tile or always-on had started it, and a large
+  footprint is logged once a minute (hiddify-app #3214).
+- A Go memory limit of 128 MB or more no longer shrinks the windows of yamux, smux and h2mux (hiddify-app #3214).
 - A link with an optional field that can not be read (`fm`, `dialMode`, `quicParams`) is no longer left out of the profile: its
   server runs without the field. `OutboundInfo.field_errors` names each such field, also the XHTTP `extra`, with the reason
   (hiddify-app #3201).
