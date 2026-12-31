@@ -77,16 +77,23 @@ func TestBuildConfigSystemDNSLast(t *testing.T) {
 // five seconds a test of the proxy has (hiddify-app#3081).
 func TestDirectDNSBlockedNetworkUsesSystemDNS(t *testing.T) {
 	// takes queries and connections and never answers, over UDP and TCP
-	silentUDP, err := net.ListenPacket("udp", "127.0.0.1:0")
+	var silentUDP net.PacketConn
+	var silentTCP net.Listener
+	var err error
+	for range 20 { // a port free over UDP may be in use over TCP
+		if silentUDP, err = net.ListenPacket("udp", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
+		}
+		if silentTCP, err = net.Listen("tcp", silentUDP.LocalAddr().String()); err == nil {
+			break
+		}
+		silentUDP.Close()
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer silentUDP.Close()
 	silentPort := uint16(silentUDP.LocalAddr().(*net.UDPAddr).Port)
-	silentTCP, err := net.Listen("tcp", silentUDP.LocalAddr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
 	defer silentTCP.Close()
 
 	systemUDP, err := net.ListenPacket("udp", "127.0.0.1:0")
