@@ -5,6 +5,7 @@ import (
 
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/protocol/hiddify/hinvalid"
 	"github.com/sagernet/sing/service"
 
 	"github.com/spf13/cobra"
@@ -39,8 +40,27 @@ func check() error {
 		Options: options,
 	})
 	if err == nil {
+		err = firstInvalid(instance)
 		instance.Close()
 	}
 	cancel()
 	return err
+}
+
+// firstInvalid finds what the box replaced by a stand-in. That keeps an app going with the other servers of a subscription, but whoever checks a
+// config wants to know: a server would start without its WireGuard, and say nothing.
+func firstInvalid(instance *box.Box) error {
+	all := instance.Outbound().Outbounds()
+	for _, endpoint := range instance.Endpoint().Endpoints() {
+		all = append(all, endpoint)
+	}
+	for _, outbound := range all {
+		switch invalid := outbound.(type) {
+		case *hinvalid.Outbound:
+			return invalid.InvalidOptions.Err
+		case *hinvalid.Endpoint:
+			return invalid.InvalidOptions.Err
+		}
+	}
+	return nil
 }
