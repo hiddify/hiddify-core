@@ -2091,7 +2091,7 @@ that go by the address&#39;s country (Gemini, Antigravity) take it from here.
 
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
-| id | [string](#string) |  | chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, perplexity, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, google_search, wikipedia_editing, steam, playstation, aws, ip_type |
+| id | [string](#string) |  | chatgpt, claude, gemini, grok, copilot, antigravity, notebooklm, qwen, meta_ai, perplexity, netflix, youtube_premium, youtube_music, spotify, prime_video, tiktok, discord, telegram, linkedin, google_search, wikipedia_editing, steam, playstation, aws, ip_type |
 | category | [ServiceCategory](#hcore-ServiceCategory) |  |  |
 | status | [ServiceStatus](#hcore-ServiceStatus) |  |  |
 | region | [string](#string) |  | the country the service places the proxy in, ISO 3166 alpha-2 upper case; empty when unknown |

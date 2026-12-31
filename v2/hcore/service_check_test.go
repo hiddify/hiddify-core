@@ -739,3 +739,52 @@ func TestCheckAWSLive(t *testing.T) {
 	}
 	require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, verdict.status, verdict.detail)
 }
+
+func TestLinkedInVerdict(t *testing.T) {
+	const (
+		site = "https://www.linkedin.com/"
+		home = "<title>LinkedIn: Log In or Sign Up</title>"
+	)
+	for _, tc := range []struct {
+		name   string
+		page   *servicePage
+		status ServiceStatus
+		detail string
+	}{
+		{"opens", awsPage(200, site, home), ServiceStatus_SERVICE_STATUS_AVAILABLE, ""},
+		{"a country's site", awsPage(200, "https://nl.linkedin.com/", "<title>Meld u aan of schrijf u in | LinkedIn</title>"), ServiceStatus_SERVICE_STATUS_AVAILABLE, ""},
+		{"LinkedIn's own refusal", awsPage(999, site, ""), ServiceStatus_SERVICE_STATUS_BLOCKED, "refused (HTTP 999)"},
+		{"forbidden", awsPage(403, site, ""), ServiceStatus_SERVICE_STATUS_BLOCKED, "403"},
+		{"legal reasons", awsPage(451, site, ""), ServiceStatus_SERVICE_STATUS_BLOCKED, "451"},
+		{"cloudflare challenge", &servicePage{code: 403, header: http.Header{"Cf-Mitigated": {"challenge"}}}, ServiceStatus_SERVICE_STATUS_UNKNOWN, "person"},
+		{"a CAPTCHA", awsPage(200, site, "<title>Checking your browser - reCAPTCHA</title>"), ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 200"},
+		{"a filter's page", awsPage(200, "https://filter.example/", "<title>LinkedIn is blocked</title>"), ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 200"},
+		{"a host that only looks like it", awsPage(200, "https://evillinkedin.com/", home), ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 200"},
+		{"down", awsPage(502, site, home), ServiceStatus_SERVICE_STATUS_UNKNOWN, "HTTP 502"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := linkedInVerdict(tc.page, at("DE"))
+			require.Equal(t, tc.status, got.status, got.detail)
+			require.Contains(t, got.detail, tc.detail)
+			require.Equal(t, "DE", got.region)
+			// the country is only shown: without it the verdict is the same
+			require.Equal(t, tc.status, linkedInVerdict(tc.page, nil).status)
+		})
+	}
+}
+
+// TestCheckLinkedInLive asks LinkedIn itself, with no proxy.
+func TestCheckLinkedInLive(t *testing.T) {
+	if os.Getenv("HIDDIFY_SERVICE_CHECK_E2E") == "" {
+		t.Skip("set HIDDIFY_SERVICE_CHECK_E2E=1 to ask the real services")
+	}
+	client := &serviceClient{transport: chromeTransport{}, run: &serviceRun{}}
+	client.jar, _ = newServiceJar()
+	ctx, cancel := context.WithTimeout(context.Background(), serviceCheckTimeout)
+	defer cancel()
+	verdict := checkLinkedIn(ctx, client)
+	for _, step := range client.takeSteps() {
+		t.Logf("%d %s %dms %v %v %s", step.Code, step.Url, step.DurationMs, step.Redirects, step.Found, step.Error)
+	}
+	require.Equal(t, ServiceStatus_SERVICE_STATUS_AVAILABLE, verdict.status, verdict.detail)
+}

@@ -538,6 +538,9 @@ var serviceProbes = []serviceProbe{
 	{"telegram", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
 		"Sends one of Telegram's servers (149.154.167.50), at the address its apps connect to, the first message of every connection (req_pq_multi), which needs no account and which only a Telegram server answers (resPQ with the number sent), and opens t.me, which leads to telegram.org. Both: available; one of them: partly. The country shown is the address's (ipquery.io). Voice and video calls go over UDP, which this does not check.",
 		checkTelegram},
+	{"linkedin", ServiceCategory_SERVICE_CATEGORY_SOCIAL,
+		"Opens www.linkedin.com, which must answer with LinkedIn's own page. LinkedIn turns away addresses it distrusts with a code of its own, HTTP 999. No list of countries decides; the country shown is the address's (ipquery.io). LinkedIn may still ask for a verification when signing in, which no check can see.",
+		checkLinkedIn},
 	{"google_search", ServiceCategory_SERVICE_CATEGORY_IP_REPUTATION,
 		"Searches Google without following its redirect: Google sends an address it takes for a bot to a CAPTCHA (/sorry/) or answers 429.",
 		checkGoogleSearch},
@@ -831,6 +834,44 @@ func perplexityVerdict(page, session *servicePage, region string) serviceVerdict
 		return available(region)
 	}
 	return unexpected(page)
+}
+
+// linkedInRefusal is the code LinkedIn turns away with, one of its own and in no standard.
+const linkedInRefusal = 999
+
+// linkedInHost is LinkedIn's site, in any country (nl.linkedin.com).
+var linkedInHost = regexp.MustCompile(`(?i)^(?:[a-z0-9-]+\.)*linkedin\.com$`)
+
+// linkedInTitle is the title of LinkedIn's own pages, in any language; a browser check or a
+// filter's page, which answer with HTTP 200 too, have another.
+var linkedInTitle = regexp.MustCompile(`(?i)<title[^>]*>[^<]*LinkedIn[^<]*</title>`)
+
+// checkLinkedIn opens LinkedIn's site, which must answer. It asks www.linkedin.com:
+// linkedin.com answers with a CAPTCHA where www opens. The country, the address's, is only shown.
+func checkLinkedIn(ctx context.Context, c *serviceClient) serviceVerdict {
+	page, err := c.get(ctx, "https://www.linkedin.com/", true)
+	if err != nil {
+		return failed(err)
+	}
+	address, _ := c.exitAddress(ctx)
+	return linkedInVerdict(page, address)
+}
+
+func linkedInVerdict(page *servicePage, address *ServiceCheckAddress) serviceVerdict {
+	verdict, ok := refused(page)
+	switch {
+	case ok:
+	case page.code == linkedInRefusal:
+		verdict = blocked("", fmt.Sprintf("refused (HTTP %d)", page.code))
+	case page.code == http.StatusOK && linkedInHost.MatchString(page.final.Hostname()) && page.matches(linkedInTitle, page.body):
+		verdict = available("")
+	default:
+		verdict = unexpected(page)
+	}
+	if address != nil {
+		verdict.region = strings.ToUpper(address.CountryCode)
+	}
+	return verdict
 }
 
 var (
