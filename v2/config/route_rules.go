@@ -216,7 +216,7 @@ func (b *appRouteRules) proxyDNS(rule *Rule, proxy string) (string, error) {
 			return "", fmt.Errorf("invalid resolver port")
 		}
 	}
-	if proxy == OutboundMainDetour {
+	if proxy == b.hopt.mainDetour() {
 		return "", nil
 	}
 	// The DNS cache is keyed by transport tag. Reordering the rules must
@@ -296,7 +296,7 @@ func (b *appRouteRules) add(rule *Rule, proxy, server string) {
 		if proxy == "" {
 			proxy = b.proxyOutbound(filter)
 		}
-		if (b.hopt.StrictProxyFilter || rule.GetProxyDns() != "") && filter != "" && proxy == OutboundMainDetour {
+		if (b.hopt.StrictProxyFilter || rule.GetProxyDns() != "") && filter != "" && proxy == b.hopt.mainDetour() {
 			outbound = Outbound_block
 			break
 		}
