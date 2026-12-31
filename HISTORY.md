@@ -64,6 +64,8 @@ Added
 
 Fixed
 ~~~~~
+- The lines of the core's log file (`data/box.log`) have their time, so a report can be read next to the app's own logs
+  (hiddify-app #3198).
 - iOS: a VPN that runs is not reported as crashed when an old run of the other mode (with or without mTLS) had ended.
 - A start does not hang on a lazy WireGuard endpoint that is named by its peer and goes through a peer of another one.
 - A database that fails while the last start request is saved does not end the core and its connection.

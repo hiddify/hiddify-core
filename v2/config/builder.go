@@ -527,10 +527,11 @@ func setLog(options *option.Options, opt *HiddifyOptions) {
 	maxSize := new(byteformats.MemoryBytes)
 	common.Must(maxSize.UnmarshalJSON([]byte(strconv.Itoa(maxLogSize))))
 	options.Log = &option.LogOptions{
-		Level:        opt.LogLevel,
-		Output:       opt.LogFile,
-		Disabled:     false,
-		Timestamp:    false,
+		Level:    opt.LogLevel,
+		Output:   opt.LogFile,
+		Disabled: false,
+		// a report of a night is read next to the app's and the extension's logs, which have times (hiddify-app#3198)
+		Timestamp:    true,
 		DisableColor: true,
 
 		OutputMaxSize: maxSize,
