@@ -336,6 +336,8 @@ replace github.com/Psiphon-Labs/quic-go => ./hiddify-sing-box/replace/psiphon-qu
 
 replace github.com/sagernet/quic-go => ./hiddify-sing-box/replace/quic-go
 
+replace github.com/sagernet/sing-quic => ./hiddify-sing-box/replace/sing-quic
+
 replace github.com/Psiphon-Labs/psiphon-tls => ./hiddify-sing-box/replace/psiphon-tls
 
 replace github.com/Psiphon-Labs/psiphon-tunnel-core => github.com/hiddify/psiphon-tunnel-core v0.0.0-20261225021640-08f5dc1a8c67
