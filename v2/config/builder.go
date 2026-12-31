@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	sync "sync"
@@ -436,6 +437,11 @@ func contains(slice []string, item string) bool {
 }
 
 func setExperimental(options *option.Options, hopt *HiddifyOptions) {
+	// The monitor follows route rules but can still try a name through other members of the selected group.
+	// This switch applies to the whole monitor, including groups without protected rules.
+	isolated := hopt.StrictProxyFilter || (hopt.RouteRule != nil && hopt.RouteRule.RouteRule != nil && slices.ContainsFunc(hopt.RouteRule.GetRules(), func(rule *Rule) bool {
+		return rule.GetEnabled() && rule.GetProxyDns() != ""
+	}))
 	if len(hopt.ConnectionTestUrls) == 0 {
 		hopt.ConnectionTestUrls = []string{hopt.ConnectionTestUrl, "http://captive.apple.com/generate_204", "https://cp.cloudflare.com", "https://google.com/generate_204"}
 		if isBlockedConnectionTestUrl(hopt.ConnectionTestUrl) {
@@ -489,9 +495,10 @@ func setExperimental(options *option.Options, hopt *HiddifyOptions) {
 				// seconds instead of at the next interval; no ping, which a server closing every
 				// connection passes (hiddify-app #2991)
 				FailureCheck: &option.FailureCheckOptions{
-					Failures:    5,
-					Window:      badoption.Duration(30 * time.Second),
-					MinInterval: badoption.Duration(30 * time.Second),
+					DisableComparison: isolated,
+					Failures:          5,
+					Window:            badoption.Duration(30 * time.Second),
+					MinInterval:       badoption.Duration(30 * time.Second),
 				},
 			},
 		}

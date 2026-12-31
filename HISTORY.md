@@ -7,6 +7,7 @@ Changelog
 
 Added
 ~~~~~
+- Strict proxy filtering or an enabled rule with `proxy_dns` disables cross-proxy failure comparisons for the whole profile. Scheduled probes still use the shared test URLs. A proxy that answers its ping but has never carried traffic may go undetected.
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
   or an OpenVPN server, or of the peers of a WireGuard or AmneziaWG server, cuts nobody else: a removed user is disconnected, a new
   one can connect, and the others keep their connections. What cannot be changed that way restarts as before

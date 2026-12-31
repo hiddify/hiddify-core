@@ -363,3 +363,25 @@ func TestStrictProxyFilter(t *testing.T) {
 		})
 	}
 }
+
+func TestIsolatedFailureChecks(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		strict, enabled bool
+		dns             string
+		isolated        bool
+	}{
+		{"legacy", false, true, "", false},
+		{"strict", true, true, "", true},
+		{"per-rule DNS", false, true, "tcp://192.0.2.1:53", true},
+		{"disabled rule", false, false, "tcp://192.0.2.1:53", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := buildChainConfig(t, fmt.Sprintf(`{"chain-status":"off","strict-proxy-filter":%t,"route-rule":{"rules":[{"enabled":%t,"outbound":"proxy","domain_suffix":["protected.test"],"proxy_filter":"^proxy-a$","proxy_dns":%q}]}}`, tc.strict, tc.enabled, tc.dns))
+			check := o.Experimental.Monitoring.FailureCheck
+			if check == nil || check.DisableComparison != tc.isolated {
+				t.Fatalf("failure check = %+v, want disable_comparison = %t", check, tc.isolated)
+			}
+		})
+	}
+}
