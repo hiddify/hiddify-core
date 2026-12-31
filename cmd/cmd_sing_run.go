@@ -131,16 +131,25 @@ func readConfigAndMerge() (option.Options, error) {
 	return mergedOptions, nil
 }
 
-func create() (*box.Box, context.CancelFunc, error) {
+// readRunOptions is the config as srun runs it.
+func readRunOptions() (option.Options, error) {
 	options, err := readConfigAndMerge()
 	if err != nil {
-		return nil, nil, err
+		return option.Options{}, err
 	}
 	if disableColor {
 		if options.Log == nil {
 			options.Log = &option.LogOptions{}
 		}
 		options.Log.DisableColor = true
+	}
+	return options, nil
+}
+
+func create() (*box.Box, context.CancelFunc, error) {
+	options, err := readRunOptions()
+	if err != nil {
+		return nil, nil, err
 	}
 	// Its own services: check makes a second instance while this one starts or runs.
 	ctx, cancel := context.WithCancel(service.ExtendContext(globalCtx))
@@ -179,6 +188,21 @@ func run() error {
 	}
 }
 
+// hotReload applies the config to the running instance, so the connections of everything that did not change stay.
+// It returns false when this change needs a restart.
+func hotReload(instance *box.Box) bool {
+	options, err := readRunOptions()
+	if err == nil {
+		err = instance.HotReload(globalCtx, &options)
+	}
+	if err != nil {
+		log.Info("restarting: ", err)
+		return false
+	}
+	log.Info("config reloaded without a restart")
+	return true
+}
+
 // serve starts instance and runs it until it is told to stop or to reload, also while it starts: a start that takes long
 // is given up for the new config. One that does not end within C.StopTimeout after that ends the program (closeMonitor).
 func serve(instance *box.Box, cancel context.CancelFunc, stopSignals <-chan os.Signal, reloadSignals <-chan os.Signal) (reload bool, err error) {
@@ -205,6 +229,9 @@ func serve(instance *box.Box, cancel context.CancelFunc, stopSignals <-chan os.S
 			err = check()
 			if err != nil {
 				log.Error(E.Cause(err, "reload service"))
+				continue
+			}
+			if !starting && hotReload(instance) {
 				continue
 			}
 			reload = true

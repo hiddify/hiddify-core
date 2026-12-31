@@ -7,6 +7,10 @@ Changelog
 
 Added
 ~~~~~
+- `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
+  or an OpenVPN server, or of the peers of a WireGuard or AmneziaWG server, cuts nobody else: a removed user is disconnected, a new
+  one can connect, and the others keep their connections. What cannot be changed that way restarts as before
+  (hiddify-sing-box/docs/hiddify/features/live-users.en.md).
 - `fragment-packets` can be `sni`: the TLS ClientHello goes out in small pieces up to the end of the server name and the rest in
   one write, with pauses of at most `fragment-max-delay` milliseconds together (150 when unset). A proxy can have it for itself
   with the finalmask `sni-fragment` (#304).
