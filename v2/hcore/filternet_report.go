@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/v7lthronyx1/filternet/pkg/filternet"
@@ -83,37 +82,12 @@ func runFilternetReport(
 	if rep == nil {
 		return errors.New("filternet returned no report")
 	}
-	dropUnknownGateway(rep)
 	html, err := filternet.RenderHTMLBytes(rep)
 	if err != nil {
 		return err
 	}
 	Log(LogLevel_INFO, LogType_CORE, "filternet report done: ", rep.Summary.RootCauseVerdict, ", health ", rep.Summary.HealthScore, ", region config ", rep.RegionConfigSource)
 	return send(&FilternetReportEvent{Stage: "done", Percent: 100, Done: true, Html: html})
-}
-
-// dropUnknownGateway takes the local gateway's result out of rep when FilterNet did not find the
-// gateway, as on phones, where the system does not tell it to an app. FilterNet then sends no probe
-// and leaves the tier failed, and the page would show it as an issue of the user's network, with 0%
-// loss. FilterNet's verdict and score leave such a tier out by themselves.
-func dropUnknownGateway(rep *filternet.Report) {
-	if rep.Speedtest.LocalGateway.Sent > 0 {
-		return
-	}
-	// OK, as the report shows a tier that is not as a fault of the user's network
-	rep.Speedtest.LocalGateway = filternet.LatencyTier{
-		Label:  rep.Speedtest.LocalGateway.Label,
-		Target: "not measured (gateway unknown)",
-		OK:     true,
-	}
-	// The finding on the operator's access network compares the gateway with the domestic servers: it would
-	// tell of 0% loss at a gateway nothing measured.
-	for i, finding := range rep.Summary.FindingsEN {
-		rep.Summary.FindingsEN[i] = strings.Replace(finding, "Local GW 0.0% loss (0.0 ms)", "Local GW not measured (a weak Wi-Fi is possible too)", 1)
-	}
-	for i, finding := range rep.Summary.FindingsFA {
-		rep.Summary.FindingsFA[i] = strings.Replace(finding, "گیت‌وی محلی 0.0% افت (0.0 ms)", "گیت‌وی محلی اندازه‌گیری نشد (شاید Wi-Fi هم ضعیف باشد)", 1)
-	}
 }
 
 // filternetRegion is the region config to use: the code the app sent, cleaned by FilterNet
