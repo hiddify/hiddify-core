@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -234,5 +235,63 @@ func TestFetchUrlInternationalName(t *testing.T) {
 	}
 	if len(dialed) != 3 || len(serverNames) != 3 {
 		t.Fatalf("dialed %v, SNI %v", dialed, serverNames)
+	}
+}
+
+func TestFetchUrlTimeoutAfterHandshake(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		http2 bool
+	}{{"http1", false}, {"http2", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			received := make(chan string, 1)
+			closed := make(chan string, 8)
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if (r.ProtoMajor == 2) != tc.http2 {
+					t.Errorf("unexpected protocol %s", r.Proto)
+				}
+				received <- r.RemoteAddr
+				select {
+				case <-r.Context().Done():
+				case <-time.After(3 * time.Second):
+					t.Error("connection still open after cancellation")
+				}
+			}))
+			server.Config.ConnState = func(c net.Conn, state http.ConnState) {
+				if state == http.StateClosed {
+					select {
+					case closed <- c.RemoteAddr().String():
+					default:
+					}
+				}
+			}
+			server.EnableHTTP2 = tc.http2
+			server.StartTLS()
+			defer server.Close()
+			old := fetchURLTransport
+			fetchURLTransport = chromeTransport{rootCAs: server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs}
+			defer func() { fetchURLTransport = old }()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			response, err := (&CoreService{}).FetchUrl(ctx, &FetchUrlRequest{Url: server.URL})
+			if len(received) == 0 {
+				t.Fatal("deadline expired before the HTTPS request reached the server")
+			}
+			peer := <-received
+			deadline := time.After(3 * time.Second)
+			for peer != "" {
+				select {
+				case addr := <-closed:
+					if addr == peer {
+						peer = ""
+					}
+				case <-deadline:
+					t.Fatal("request socket still open after timeout")
+				}
+			}
+			if err != nil || response.GetError() != FetchUrlError_FETCH_URL_ERROR_TIMEOUT {
+				t.Fatalf("got %v, %v", response.GetError(), err)
+			}
+		})
 	}
 }
