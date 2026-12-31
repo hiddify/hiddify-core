@@ -447,6 +447,51 @@ func TestKindProxiesBySecurity(t *testing.T) {
 	}
 }
 
+// keep-top-ports runs only the proxies whose server is on those ports; one with no single port (port
+// hopping, WARP) is on none, and stays only when its protocol is chosen.
+func TestKindProxiesByPort(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	const profile = `{"outbounds":[
+	{"type":"vless","tag":"a443","server":"127.0.0.1","server_port":443,"uuid":"5f1f3a5e-0a3e-4a57-8f2e-0d6b1c1f0a01"},
+	{"type":"trojan","tag":"b8443","server":"127.0.0.1","server_port":8443,"password":"x"},
+	{"type":"hysteria2","tag":"hy443","server":"127.0.0.1","server_port":443,"password":"x","tls":{"enabled":true}},
+	{"type":"hysteria2","tag":"hop","server":"127.0.0.1","server_port":443,"server_ports":["2000:3000"],"password":"x","tls":{"enabled":true}}
+],"endpoints":[
+	{"type":"warp","tag":"warp"},
+	{"type":"wireguard","tag":"wg","address":["10.0.0.2/32"],"private_key":"YNXtAzepDqRv9H52osJVDQnznT5AM11eCC3ESpwSt04=",
+	 "peers":[{"address":"127.0.0.1","port":51820,"public_key":"Z1XXLsKYkYxuiYjJIkRvtIKFepCYHTgON+GwPq7SOV4=","allowed_ips":["0.0.0.0/0"]}]}
+]}`
+	for settings, want := range map[string][]string{
+		`{"keep-top-ports":[443]}`:                                    {"a443", "hy443"},
+		`{"keep-top-ports":[8443,51820]}`:                             {"b8443", "wg"},
+		`{"keep-top-ports":[443],"keep-top-protocols":["hysteria2"]}`: {"hop", "hy443"},
+		`{"keep-top-ports":[8443],"keep-top-protocols":["warp"]}`:     {"warp"},
+		`{"keep-top-ports":[443],"keep-top-security":["none"]}`:       {"a443"},
+		`{"keep-top-ports":[80]}`:                                     nil, // none: all run
+	} {
+		var hopt HiddifyOptions
+		if err := json.Unmarshal([]byte(settings), &hopt); err != nil {
+			t.Fatal(err)
+		}
+		input, err := ReadSingOptions(ctx, &ReadOptions{Content: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for tag := range KindProxies(input, &hopt) {
+			got = append(got, tag)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: kept %v, want %v", settings, got, want)
+		}
+	}
+	filter := ChainProfileFilter{KeepTopPorts: []int{443}}
+	if over := filter.over(&HiddifyOptions{KeepTopPorts: []int{80}}); !slices.Equal(over.KeepTopPorts, []int{443}) {
+		t.Errorf("the hop runs the ports of the main profile: %v", over.KeepTopPorts)
+	}
+}
+
 // keep-top-max-ping reaches sing-box's keep_top.max_delay, and turns keep top on by itself: with
 // keep-top all (-1) it keeps every proxy fast enough, and with a count no larger than the profile
 // it still rests the slow ones.

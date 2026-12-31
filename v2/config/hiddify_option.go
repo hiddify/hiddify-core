@@ -81,6 +81,11 @@ type HiddifyOptions struct {
 	// stays only when KeepTopProtocols names its protocol. Like the
 	// protocols and transports, the others are dropped, and none left, they all run.
 	KeepTopSecurity []string `json:"keep-top-security,omitempty"`
+	// KeepTopPorts, when set, runs only the profile's proxies whose server is on one of these ports
+	// (ProxyPort); one with no single port (WARP, port hopping) is on none, and stays only when
+	// KeepTopProtocols names its protocol. Like the protocols and transports, the others are
+	// dropped, and none left, they all run.
+	KeepTopPorts []int `json:"keep-top-ports,omitempty"`
 	// KeepTopMaxPing, above 0, is the user's ping limit in milliseconds: keep top keeps only the
 	// proxies that answer within it (sing-box keep_top.max_delay), the slower ones rest like dead
 	// ones. With keep-top 0 or -1, it keeps all that are fast enough.

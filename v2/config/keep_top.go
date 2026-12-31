@@ -326,8 +326,8 @@ func RunOnlyChosen(ctx context.Context, input *option.Options, hopt *HiddifyOpti
 	}
 	// of the protocols and transports the user keeps, only those, while any is in the profile
 	if keep := WithoutHelpers(KindProxies(input, hopt), helpers); keep != nil {
-		run(keep, "keep kinds: %d of the %d proxies are of the protocols and transports kept")
-	} else if len(hopt.KeepTopProtocols)+len(hopt.KeepTopTransports)+len(hopt.KeepTopSecurity) > 0 {
+		run(keep, "keep kinds: %d of the %d proxies are of the kinds kept")
+	} else if len(hopt.KeepTopProtocols)+len(hopt.KeepTopTransports)+len(hopt.KeepTopSecurity)+len(hopt.KeepTopPorts) > 0 {
 		log(true, "keep kinds: no proxy is of the kinds kept; all of them run")
 	}
 	return helpers, false
@@ -355,17 +355,18 @@ func keepTopFirstFoundCount(count int) int {
 }
 
 // KindProxies are the profile's proxies (UserProxyTags) of the kinds hopt keeps: of one of
-// KeepTopProtocols when it is set, of one of KeepTopTransports when it is set, and of one of
-// KeepTopSecurity when it is set. A proxy with no transport or security of its own to choose
-// (ProxyTransport, ProxySecurity ""), as Shadowsocks or Hysteria2, is of none of them: it is kept
-// when its protocol is in KeepTopProtocols, which names it, and dropped when only transports or
-// security are chosen (hiddify-app #3087). It is nil when none is
+// KeepTopProtocols when it is set, of one of KeepTopTransports when it is set, of one of
+// KeepTopSecurity when it is set, and on one of KeepTopPorts when it is set. A proxy with no
+// transport or security of its own to choose (ProxyTransport, ProxySecurity ""), as Shadowsocks or
+// Hysteria2, or with no single port (ProxyPort 0), as WARP, is of none of them: it is kept
+// when its protocol is in KeepTopProtocols, which names it, and dropped when only transports,
+// security or ports are chosen (hiddify-app #3087). It is nil when none is
 // set, and when no proxy is of those kinds: a subscription that changed its protocols then runs
 // them all, not none. The lists are matched without case.
 func KindProxies(input *option.Options, hopt *HiddifyOptions) map[string]bool {
 	protocols, transports := lowerSet(hopt.KeepTopProtocols), lowerSet(hopt.KeepTopTransports)
 	security := lowerSet(hopt.KeepTopSecurity)
-	if len(protocols) == 0 && len(transports) == 0 && len(security) == 0 {
+	if len(protocols) == 0 && len(transports) == 0 && len(security) == 0 && len(hopt.KeepTopPorts) == 0 {
 		return nil
 	}
 	keep := make(map[string]bool)
@@ -382,6 +383,12 @@ func KindProxies(input *option.Options, hopt *HiddifyOptions) map[string]bool {
 		}
 		if !fits(transports, ProxyTransport(options)) || !fits(security, ProxySecurity(options)) {
 			return
+		}
+		if len(hopt.KeepTopPorts) > 0 {
+			port := ProxyPort(options)
+			if !slices.Contains(hopt.KeepTopPorts, port) && (port != 0 || !named) {
+				return
+			}
 		}
 		keep[tag] = true
 	}

@@ -42,6 +42,40 @@ func ProxySecurity(options any) string {
 	return ""
 }
 
+// ProxyPort is the port of the server a proxy connects to, as the app keeps it in keep-top-ports. It
+// is 0 for a proxy with no single one: port hopping (Hysteria), a WireGuard of several peers, or a
+// protocol that finds its server itself (WARP, Psiphon).
+func ProxyPort(options any) int {
+	switch o := options.(type) {
+	case *option.HysteriaOutboundOptions:
+		if len(o.ServerPorts) > 0 {
+			return 0
+		}
+	case *option.Hysteria2OutboundOptions:
+		if len(o.ServerPorts) > 0 {
+			return 0
+		}
+	case *option.WireGuardEndpointOptions:
+		if len(o.Peers) == 1 {
+			return int(o.Peers[0].Port)
+		}
+		return 0
+	case *option.AwgEndpointOptions:
+		if len(o.Peers) == 1 {
+			return int(o.Peers[0].Port)
+		}
+		return 0
+	case *option.LegacyWireGuardOutboundOptions:
+		if o.Server == "" && len(o.Peers) == 1 {
+			return int(o.Peers[0].ServerPort)
+		}
+	}
+	if server, ok := options.(option.ServerOptionsWrapper); ok {
+		return int(server.TakeServerOptions().ServerPort)
+	}
+	return 0
+}
+
 // proxyStream is the V2Ray transport and the TLS of a proxy of a protocol that has them to choose;
 // ok is false for any other.
 func proxyStream(options any) (transport *option.V2RayTransportOptions, tls *option.OutboundTLSOptions, ok bool) {

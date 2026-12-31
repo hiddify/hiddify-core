@@ -13,6 +13,7 @@ type ChainProfileFilter struct {
 	KeepTopProtocols   []string `json:"keep-top-protocols,omitempty"`
 	KeepTopTransports  []string `json:"keep-top-transports,omitempty"`
 	KeepTopSecurity    []string `json:"keep-top-security,omitempty"`
+	KeepTopPorts       []int    `json:"keep-top-ports,omitempty"`
 	KeepTopMaxPing     int      `json:"keep-top-max-ping,omitempty"`
 	KeepTopPinned      []string `json:"keep-top-pinned,omitempty"`
 	KeepTags           []string `json:"keep-tags,omitempty"`
@@ -34,6 +35,7 @@ func (f *ChainProfileFilter) over(hopt *HiddifyOptions) HiddifyOptions {
 	options.KeepTopCountries, options.KeepTopSameCountry = f.KeepTopCountries, f.KeepTopSameCountry
 	options.KeepTopProtocols, options.KeepTopTransports = f.KeepTopProtocols, f.KeepTopTransports
 	options.KeepTopSecurity, options.KeepTopMaxPing = f.KeepTopSecurity, f.KeepTopMaxPing
+	options.KeepTopPorts = f.KeepTopPorts
 	options.KeepTopPinned, options.KeepTags = f.KeepTopPinned, f.KeepTags
 	options.KeepNames, options.DropNames = f.KeepNames, f.DropNames
 	options.KeepProtocols, options.DropProtocols = f.KeepProtocols, f.DropProtocols
