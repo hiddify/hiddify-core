@@ -10,7 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The box takes a broken outbound as long as another one is right. The check does not.
+// The box takes a broken outbound as long as another one is right. scheck does not, but a reload of srun does, as its
+// start did: it refused every SIGHUP after that.
 func TestH_CheckIsStrict(t *testing.T) {
 	globalCtx = include.Context(context.Background())
 	good := `{"type": "socks", "tag": "good", "server": "127.0.0.1", "server_port": 1080}`
@@ -22,7 +23,8 @@ func TestH_CheckIsStrict(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			configPaths = []string{filepath.Join(t.TempDir(), "config.json")}
 			require.NoError(t, os.WriteFile(configPaths[0], []byte(test.config), 0o600))
-			err := check()
+			require.NoError(t, check(false), "srun starts with it")
+			err := check(true)
 			if test.says == "" {
 				require.NoError(t, err)
 			} else {
@@ -30,4 +32,7 @@ func TestH_CheckIsStrict(t *testing.T) {
 			}
 		})
 	}
+	configPaths = []string{filepath.Join(t.TempDir(), "config.json")}
+	require.NoError(t, os.WriteFile(configPaths[0], []byte(`{"inbounds": [{"type": "nonsense"}], "outbounds": [`+good+`]}`), 0o600))
+	require.Error(t, check(false), "srun does not start with it")
 }

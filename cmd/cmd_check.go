@@ -15,7 +15,7 @@ var commandCheck = &cobra.Command{
 	Use:   "scheck",
 	Short: "Check a config of srun without running it",
 	Run: func(cmd *cobra.Command, args []string) {
-		err := check()
+		err := check(true)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -29,7 +29,9 @@ func init() {
 	commandCheck.Flags().StringArrayVarP(&configDirectories, "config-directory", "C", nil, "set configuration directory path")
 }
 
-func check() error {
+// check makes an instance of the config without starting it. When strict, a broken outbound or endpoint is an error too. srun
+// starts without it, so a reload must not refuse it: no change of the users would ever be applied.
+func check(strict bool) error {
 	options, err := readConfigAndMerge()
 	if err != nil {
 		return err
@@ -40,7 +42,9 @@ func check() error {
 		Options: options,
 	})
 	if err == nil {
-		err = firstInvalid(instance)
+		if strict {
+			err = firstInvalid(instance)
+		}
 		instance.Close()
 	}
 	cancel()

@@ -266,7 +266,7 @@ func serve(instance *box.Box, cancel context.CancelFunc, stopSignals <-chan os.S
 			state.save()
 			continue
 		case <-reloadSignals:
-			err = check()
+			err = check(false)
 			if err != nil {
 				log.Error(E.Cause(err, "reload service"))
 				state.Refused++
