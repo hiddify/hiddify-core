@@ -95,6 +95,8 @@ Added
 
 Fixed
 ~~~~~
+- A server with the obfuscation `webrtc` (Hysteria2, or the finalmask) sends a client that connects again from the same port what it can read. After
+  80 MB to the connection before, it could not.
 - MASQUE to a server that is not Cloudflare's (a `masque://` link or an Xray config) connects to that server over HTTP/2 too, and
   over IPv6 when it has only such an address. HTTP/2 went to Cloudflare's address and never connected. The WARP scanner is off for it (#317).
 - A finalmask `ghost`, `decoy222` or `tcp-reset` that can not be used, such as a strict `tcp-reset` outside Linux and Android, is
