@@ -7,6 +7,9 @@ Changelog
 
 Added
 ~~~~~
+- The WARP scanner of a chain hop takes `colos` and `exclude-colos`: the Cloudflare data centers, by airport code, whose
+  endpoints are the only ones used, or never (hiddify-app#3203). The warp endpoint and the masque outbound have
+  `scanner.colos` and `scanner.exclude_colos`.
 - `fragment-packets` can be `sni`: the TLS ClientHello goes out in small pieces up to the end of the server name and the rest in
   one write, with pauses of at most `fragment-max-delay` milliseconds together (150 when unset). A proxy can have it for itself
   with the finalmask `sni-fragment` (#304).
