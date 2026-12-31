@@ -74,21 +74,21 @@ func knockerSpoofMask(stream map[string]any) any {
 	}
 	method, _ := spoof["method"].(string)
 	if !strings.EqualFold(method, "decoy") {
-		if method != "" && !strings.EqualFold(method, "ghost") {
-			return nil // a method newer than this
-		}
 		settings := map[string]any{}
 		for _, field := range []string{"sni", "delay", "strict"} {
 			if value, has := spoof[field]; has {
 				settings[field] = value
 			}
 		}
+		if method != "" && !strings.EqualFold(method, "ghost") {
+			settings["method"] = method // a newer one, which the mask refuses: the proxy then tells it
+		}
 		return knockerMask("ghost", settings)
 	}
 	// decoy222 has one name, and measures the distance and picks the pause and the fingerprint itself
-	names := xrayStrings(spoof["sni"])
-	if len(names) == 0 {
-		return nil
+	name := "" // which the mask refuses
+	if names := xrayStrings(spoof["sni"]); len(names) > 0 {
+		name = strings.TrimSpace(names[0])
 	}
 	mode := "hello."
 	if strict, _ := spoof["strict"].(bool); strict {
@@ -103,5 +103,5 @@ func knockerSpoofMask(stream map[string]any) any {
 			drop = strings.ToLower(ttl)
 		}
 	}
-	return knockerMask("decoy222", map[string]any{"mode": mode + drop + "." + strings.TrimSpace(names[0])})
+	return knockerMask("decoy222", map[string]any{"mode": mode + drop + "." + name})
 }

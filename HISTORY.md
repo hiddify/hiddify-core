@@ -12,6 +12,17 @@ Added
 - Xray configs with GFW-knocker's `tlsSettings.sniSpoof` (methods `ghost` and `decoy`) or `sockopt.tcpReset` are read: they become the
   finalmasks `ghost`, `decoy222` and `tcp-reset`, which a link can have in `fm=` too. `tcp-reset` works on Linux and Android only and is slow
   to open (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#316).
+- The finalmask `noise` of GFW-knocker's Xray configs is read in full: `gen` (`stun`, `sip`, `rtp`, `srtp`, `quicinit`, `quic`, `quicv1`) makes the start of
+  a UDP flow look like a call or QUIC, and `count` sends several packets. `wireguard://` links take every `wnoise` of it, and `masque://` links too.
+  A `sniSpoof` method that is not known is told in the proxy's details; the proxy used its real server name and nothing told it (#317).
+- WireGuard `port_rotation` (`wrotation` in GFW-knocker's Xray-core and in links): after that many packets the tunnel goes on from a new local
+  port, for filters that cut long UDP flows (hiddify-sing-box/docs/hiddify/features/protocols/wireguard-hiddify.en.md) (#317).
+- MASQUE over HTTP/2 can send the ClientHello of a browser (`fp=` of a `masque://` link), and hides its server name with the finalmask `ghost` or
+  `decoy222` (#317).
+- A `masque-server` endpoint takes the clients made for WARP, known by their key: `private_key` and `users[].public_key`
+  (hiddify-sing-box/docs/hiddify/features/protocols/warp-masque.en.md) (#317).
+- The finalmask `tcp-reset` works on Windows, when Npcap is installed (#317).
+- WireGuard and MASQUE outbounds of an Xray JSON config are read. They were left out (#317).
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
   or an OpenVPN server, or of the peers of a WireGuard or AmneziaWG server, cuts nobody else: a removed user is disconnected, a new
   one can connect, and the others keep their connections. What cannot be changed that way restarts as before
