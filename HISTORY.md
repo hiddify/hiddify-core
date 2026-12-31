@@ -7,6 +7,14 @@ Changelog
 
 Added
 ~~~~~
+- Hysteria2 with the obfuscation `webrtc`, which looks like a browser's video call: from links (`obfs=webrtc&obfs-password=`), Clash configs and
+  sing-box JSON, for servers of mihomo, Aetheria and Hiddify (hiddify-sing-box/docs/hiddify/features/protocols/hysteria2-webrtc.en.md).
+- Xray-core 26.12.31. The new finalmask `tsudoku` hides the traffic of Hysteria2 and other protocols; a server needs the same mask, Xray's or
+  Hiddify's. `sudoku`, which Xray took out, still works with older servers. XDRIVE can keep its data in a database (MySQL, PostgreSQL, Redis), and
+  reads the new form of its S3 settings next to the old one.
+- With a Firefox or Safari fingerprint XHTTP looks like that browser inside the TLS too, as in Xray 26.12.31. It looked like Chrome.
+- The finalmask `decoy222` is that of patterniha's Xray-core 26.12.30: it measures the distance to a server better, `embed` looks for a TTL that
+  works and tries again, and a connection that the filter stopped is closed after some seconds, so that the app can open a new one.
 - `spoof-method` can be `embed`: the SNI spoof's fake ClientHello is inside the real one, so it needs no root and works on every
   system, iOS too. It is the finalmask `decoy222` with `embed` (hiddify-app #3212).
 - Xray configs with GFW-knocker's `tlsSettings.sniSpoof` (methods `ghost` and `decoy`) or `sockopt.tcpReset` are read: they become the
