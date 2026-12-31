@@ -86,6 +86,7 @@
     - [ExportDiagnosticsResponse](#hcore-ExportDiagnosticsResponse)
     - [FetchUrlRequest](#hcore-FetchUrlRequest)
     - [FetchUrlResponse](#hcore-FetchUrlResponse)
+    - [FieldError](#hcore-FieldError)
     - [FilternetReportEvent](#hcore-FilternetReportEvent)
     - [FilternetReportRequest](#hcore-FilternetReportRequest)
     - [GenerateConfigRequest](#hcore-GenerateConfigRequest)
@@ -1492,6 +1493,22 @@ The progress of a download; the last one has done set.
 
 
 
+<a name="hcore-FieldError"></a>
+
+### FieldError
+FieldError is a field of a proxy&#39;s link that could not be read and is not used.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| name | [string](#string) |  | as the link has it: fm, dialMode, extra, fm quicParams.congestion, ... |
+| reason | [string](#string) |  | why, in English, without its value |
+
+
+
+
+
+
 <a name="hcore-FilternetReportEvent"></a>
 
 ### FilternetReportEvent
@@ -1849,6 +1866,7 @@ One server a check tried.
 | download_queued | [bool](#bool) |  | a download test of it waits for its turn, as upload_queued |
 | auth_challenge | [AuthChallenge](#hcore-AuthChallenge) | optional | its VPN server waits for more than the user name and password: the app asks the user and answers with AnswerAuthChallenge |
 | transfer_check | [TransferCheck](#hcore-TransferCheck) | optional | what the automatic transfer check (setting transfer-check, or the goal speed) last told of it, in this run; unset when it was not checked, which is so for all but the fastest few, and for a group |
+| field_errors | [FieldError](#hcore-FieldError) | repeated | the fields of its link that could not be read: it runs without them; told also while it works |
 
 
 
