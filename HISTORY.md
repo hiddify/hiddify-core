@@ -9,6 +9,11 @@ Added
 ~~~~~
 - `keep-top-ports`: only the profile's proxies whose server is on one of these ports run. One with no single port (WARP,
   port hopping) stays only when `keep-top-protocols` names its protocol. The hop's `profile.filter` has it too.
+- A domain rule with a proxy filter can set `proxy_dns` to an IP-based resolver such as `https://192.0.2.1:7443/dns-query`.
+  Only that resolver answers the rule's names for the apps, through the filtered proxy. An unavailable filter blocks the
+  rule and refuses its DNS queries. A rule with any other condition, or fake DNS, makes it an error at start (#303).
+- Set `strict-proxy-filter` to block traffic when a nonempty proxy filter is invalid, matches no proxy or cannot
+  apply under the extra security chain. Matching DNS rules return REFUSED. By default these rules still use the main proxy (#303).
 - `openconnect://` links take `secret` (the camouflage secret of an ocserv) and `bmtu` (the MTU of the network under the tunnel); the
   endpoint has `camouflage_secret` (hiddify-app #3175).
 - `keep-top-max`: with `keep-top` -2 (the working proxies), no more than this many run: the first that answer, and the test

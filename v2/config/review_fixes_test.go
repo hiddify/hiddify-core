@@ -300,3 +300,66 @@ func TestFieldsConfigOpens(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStrictProxyFilter(t *testing.T) {
+	for _, tc := range []struct {
+		name, filter, want string
+		strict             bool
+	}{
+		{"missing", "absent", "", true},
+		{"extra security", "^proxy-a$", "", true},
+		{"invalid", "[", "", true},
+		{"legacy", "absent", OutboundSelectTag, false},
+		{"unfiltered", "", OutboundSelectTag, true},
+		{"matched", "^PROXY-A$", "proxy-a", true},
+		{"unknown outbound", "absent", OutboundSelectTag, false},
+		{"strict unknown outbound", "absent", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chain := `"chain-status":"off"`
+			if tc.name == "extra security" {
+				chain = `"chain-status":"extra_security","extra-security":{"mode":"warp"}`
+			}
+			settings := fmt.Sprintf(`{%s,"connection-test-urls":["http://127.0.0.1:7443"],"strict-proxy-filter":%t,
+				"route-rule":{"rules":[{"enabled":true,"outbound":"proxy","domain_suffix":["protected.test"],"proxy_filter":%q}]}}`, chain, tc.strict, tc.filter)
+			if strings.HasSuffix(tc.name, "unknown outbound") {
+				settings = strings.Replace(settings, `"outbound":"proxy"`, `"outbound":42`, 1)
+			}
+			o := buildChainConfig(t, settings)
+			routes, answers := 0, 0
+			for _, r := range o.Route.Rules {
+				rule := r.DefaultOptions
+				if !slices.Contains(rule.DomainSuffix, "protected.test") {
+					continue
+				}
+				routes++
+				if tc.want == "" {
+					if rule.Action != C.RuleActionTypeReject {
+						t.Errorf("unavailable filter routed to %q", rule.RouteOptions.Outbound.Tag)
+					}
+				} else if rule.RouteOptions.Outbound.Tag != tc.want {
+					t.Errorf("route = %q, want %q", rule.RouteOptions.Outbound.Tag, tc.want)
+				}
+			}
+			for _, r := range o.DNS.Rules {
+				rule := r.DefaultOptions
+				// the copy for the apps alone is TestExclusiveDNSBeatsTestHosts's
+				if !slices.Contains(rule.DomainSuffix, "protected.test") || len(rule.Inbound) > 0 {
+					continue
+				}
+				answers++
+				if tc.want == "" {
+					code := rule.PredefinedOptions.Rcode
+					if rule.Action != C.RuleActionTypePredefined || code == nil || *code != 5 {
+						t.Errorf("want REFUSED, got %q via %q", rule.Action, rule.RouteOptions.Server)
+					}
+				} else if rule.RouteOptions.Server != DNSMultiRemoteTag {
+					t.Errorf("DNS = %q", rule.RouteOptions.Server)
+				}
+			}
+			if routes != 1 || answers != 1 {
+				t.Fatalf("got %d routes and %d DNS rules", routes, answers)
+			}
+		})
+	}
+}

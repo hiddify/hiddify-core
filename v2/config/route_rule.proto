@@ -29,11 +29,19 @@ message Rule {
   // profile's proxies, e.g. "🇩🇪|germany". The rule's traffic goes to a group of the proxies whose
   // name matches it: a selector beside the main one, shown with the filter as its name (its tag
   // ends in "§rule-N§"), with its own auto and balance groups, where the user picks as in the main
-  // one. Rules with the same filter share it. Empty, matching no proxy, not a valid expression, or
-  // the extra security chain: the main proxy. A filter that matches most proxies (".") makes keep
-  // top keep the group's fastest too, so it keeps more. The rule's domains are resolved by the
-  // remote DNS, through the main proxy, as for any proxy rule.
+  // one. Rules with the same filter share it. Empty uses the main proxy. An invalid expression, no
+  // match or the extra security chain also uses the main proxy, unless strict-proxy-filter is on or
+  // proxy_dns is set: then the rule blocks its traffic, and its DNS rule, if it has one, returns
+  // REFUSED. A filter that matches most proxies (".") makes keep top keep the group's fastest too,
+  // so it keeps more. Without proxy_dns the rule's domains are resolved by the remote DNS, through
+  // the main proxy, as for any proxy rule.
   string proxy_filter = 19 [json_name = "proxy_filter"];
+  // An IP-based DNS server reached only through the filtered proxy, for example
+  // https://192.0.2.1:7443/dns-query. Requires a domain condition and fake DNS off.
+  // Network, protocol, port, IP, rule-set, process and package conditions are not supported.
+  // A setting that does not fit this is an error, and the core does not start.
+  // If the filter cannot be applied, block this rule and refuse its DNS queries.
+  string proxy_dns = 20 [json_name = "proxy_dns"];
 }
 
 enum Outbound {

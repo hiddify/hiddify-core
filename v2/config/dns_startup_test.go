@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -335,4 +336,191 @@ func assertDirectFragmentOutbound(t *testing.T, options *option.Options) {
 		}
 	}
 	t.Fatalf("generated config has no outbound tagged %q", OutboundDirectFragmentTag)
+}
+
+func TestProxyRuleDNS(t *testing.T) {
+	const settings = `{"chain-status":"off","remote-dns-only":true,"connection-test-urls":["http://127.0.0.1:1"],"route-rule":{"rules":[
+ {"enabled":true,"domain_suffix":["one.test"],"proxy_filter":"^proxy-a$","proxy_dns":"https://192.0.2.1:7443/dns-query"},
+ {"enabled":true,"domain_suffix":["two.test"],"proxy_filter":"^proxy-b$","proxy_dns":"tcp://[2001:db8::2]:5353"},
+ {"enabled":true,"domain_suffix":["missing.test"],"proxy_filter":"^absent$","proxy_dns":"tcp://192.0.2.3"},
+ {"enabled":true,"domain_suffix":["other.test"]}]}}`
+	o := buildChainConfig(t, settings)
+	servers := map[string]string{}
+	for _, r := range o.DNS.Rules {
+		d := r.DefaultOptions
+		if len(d.DomainSuffix) != 1 {
+			continue
+		}
+		name := d.DomainSuffix[0]
+		if name == "missing.test" && d.PredefinedOptions.Rcode != nil && *d.PredefinedOptions.Rcode == 5 {
+			servers[name] = "refused"
+			continue
+		}
+		servers[name] = d.RouteOptions.Server
+	}
+	if servers["other.test"] != DNSMultiRemoteTag || servers["missing.test"] != "refused" {
+		t.Errorf("unexpected fallback: %v", servers)
+	}
+	missing := 0
+	for _, r := range o.Route.Rules {
+		d := r.DefaultOptions
+		if len(d.DomainSuffix) == 1 && d.DomainSuffix[0] == "missing.test" {
+			missing++
+			if d.Action != C.RuleActionTypeReject {
+				t.Errorf("unavailable proxy_dns route used %q", d.RouteOptions.Outbound.Tag)
+			}
+		}
+	}
+	if missing != 1 {
+		t.Fatalf("got %d routes for missing.test", missing)
+	}
+	assertDNSDetour(t, o, servers["one.test"], "proxy-a")
+	assertDNSDetour(t, o, servers["two.test"], "proxy-b")
+	a, ok := dnsServerByTag(t, o, servers["one.test"]).Options.(*option.RemoteHTTPSDNSServerOptions)
+	if !ok || a.Server != "192.0.2.1" || a.ServerPort != 7443 || a.TLS == nil || !a.TLS.Enabled || a.TLS.Insecure {
+		t.Error("expected DoH with certificate verification on the first route")
+	}
+	b, ok := dnsServerByTag(t, o, servers["two.test"]).Options.(*option.RemoteDNSServerOptions)
+	if !ok || b.Server != "2001:db8::2" || b.ServerPort != 5353 {
+		t.Error("unexpected second resolver")
+	}
+}
+
+func TestProxyRuleDNSRejectsAmbiguousSettings(t *testing.T) {
+	for _, tc := range []struct{ name, extra, server string }{
+		{"bootstrap", "", "https://dns.example/dns-query"},
+		{"local", "", "local"},
+		{"escaped separator", "", "https://192.0.2.1/a%2Fb"},
+		{"empty port", "", "https://192.0.2.1:/dns-query"},
+		{"invalid port", "", "tcp://192.0.2.1:65536"},
+		{"query", "", "https://192.0.2.1/dns-query?dns=test"},
+		{"rule set", `,"rule_set":["geoip-test"]`, "tcp://192.0.2.1"},
+		{"port", `,"port_range":["443"]`, "tcp://192.0.2.1"},
+		{"process", `,"process_name":["browser"]`, "tcp://192.0.2.1"},
+		{"process path", `,"process_path":["/usr/bin/browser"]`, "tcp://192.0.2.1"},
+		{"package", `,"package_name":["test.browser"]`, "tcp://192.0.2.1"},
+		{"wrong outbound", `,"outbound":"direct"`, "tcp://192.0.2.1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := fmt.Sprintf(`{"chain-status":"off","connection-test-urls":["http://127.0.0.1:1"],"route-rule":{"rules":[{"enabled":true,"domain_suffix":["protected.test"],"proxy_filter":"^proxy-a$","proxy_dns":%q%s}]}}`, tc.server, tc.extra)
+			_, err := BuildConfig(testContext(t), chainTestOptions(t, settings), &ReadOptions{Content: chainTestProfile})
+			if err == nil || !strings.Contains(err.Error(), "proxy_dns") {
+				t.Fatalf("expected a proxy_dns error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestProxyRuleDNSIdentity(t *testing.T) {
+	const settings = `{"chain-status":"off","connection-test-urls":["http://127.0.0.1:1"],"route-rule":{"rules":[
+ {"enabled":true,"domain_suffix":["one.test"],"proxy_filter":"^proxy-a$","proxy_dns":"tcp://192.0.2.1"},
+ {"enabled":true,"domain_suffix":["two.test"],"proxy_filter":"^proxy-b$","proxy_dns":"tcp://192.0.2.1"},
+ {"enabled":true,"domain_suffix":["three.test"],"proxy_filter":"^proxy-a$","proxy_dns":"tcp://192.0.2.1"}]}}`
+	tags := func(input string) map[string]string {
+		servers := map[string]string{}
+		for _, r := range buildChainConfig(t, input).DNS.Rules {
+			if s := r.DefaultOptions.DomainSuffix; len(s) == 1 {
+				servers[s[0]] = r.DefaultOptions.RouteOptions.Server
+			}
+		}
+		return servers
+	}
+	initial := tags(settings)
+	reordered := tags(strings.Replace(settings, `"enabled":true`, `"enabled":true,"list_order":4`, 1))
+	changed := tags(strings.Replace(settings, "192.0.2.1", "192.0.2.2", 1))
+	if initial["one.test"] == "" || initial["one.test"] != initial["three.test"] || initial["one.test"] != reordered["one.test"] {
+		t.Error("one resolver and proxy should share a stable cache key")
+	}
+	if initial["two.test"] == "" || changed["one.test"] == "" {
+		t.Fatal("missing resolver for a different detour or address")
+	}
+	if initial["one.test"] == initial["two.test"] || initial["one.test"] == changed["one.test"] {
+		t.Error("different detours or resolvers must not share a cache key")
+	}
+	// Both filters match two proxies. Reordering renumbers selectors, so a
+	// cold cache is fine, but neither resolver may reuse the other one's key.
+	groups := strings.NewReplacer("^proxy-a$", "^proxy-", "^proxy-b$", "proxy-[ab]").Replace(settings)
+	before := tags(groups)
+	after := tags(strings.Replace(groups, `"enabled":true`, `"enabled":true,"list_order":4`, 1))
+	for _, a := range []map[string]string{before, after} {
+		if a["one.test"] == "" || a["two.test"] == "" || a["one.test"] != a["three.test"] {
+			t.Fatalf("missing or inconsistent selector resolver: %v", a)
+		}
+		if a["one.test"] == before["two.test"] || a["one.test"] == after["two.test"] {
+			t.Fatal("two selectors shared a resolver cache key")
+		}
+	}
+}
+
+func TestProxyRuleDNSWithExtraSecurity(t *testing.T) {
+	o := buildChainConfig(t, `{"chain-status":"extra_security","extra-security":{"mode":"warp"},"connection-test-urls":["http://127.0.0.1:1"],
+ "route-rule":{"rules":[{"enabled":true,"domain_suffix":["one.test"],"proxy_filter":"^proxy-a$","proxy_dns":"tcp://192.0.2.1"}]}}`)
+	var rejected, refused bool
+	for _, r := range o.Route.Rules {
+		d := r.DefaultOptions
+		if len(d.DomainSuffix) == 1 && d.DomainSuffix[0] == "one.test" {
+			rejected = d.Action == C.RuleActionTypeReject
+		}
+	}
+	for _, r := range o.DNS.Rules {
+		d := r.DefaultOptions
+		if len(d.DomainSuffix) == 1 && d.DomainSuffix[0] == "one.test" {
+			refused = d.PredefinedOptions.Rcode != nil && *d.PredefinedOptions.Rcode == 5
+		}
+	}
+	if !rejected || !refused {
+		t.Fatalf("reject = %v, refuse = %v", rejected, refused)
+	}
+}
+
+// The names of the connection tests (www.google.com is in the default list) have a rule of the core's own, whose
+// group asks the direct servers too: an app's query must not reach it past a proxy_dns or a refused
+// rule, while the core's own lookups, which have no inbound, still do.
+func TestExclusiveDNSBeatsTestHosts(t *testing.T) {
+	// the first rule that matches www.google.com, as sing-box takes them
+	first := func(o *option.Options, client bool) option.DefaultDNSRule {
+		for _, r := range o.DNS.Rules {
+			d := r.DefaultOptions
+			if len(d.Inbound) > 0 && !client {
+				continue
+			}
+			if client && len(d.Inbound) > 0 && len(d.Inbound) != len(o.Inbounds) {
+				t.Errorf("the rule covers %v of %d inbounds", d.Inbound, len(o.Inbounds))
+			}
+			if slices.Contains(d.Domain, "www.google.com") || slices.Contains(d.DomainSuffix, "google.com") {
+				return d
+			}
+		}
+		t.Fatal("no DNS rule for www.google.com")
+		return option.DefaultDNSRule{}
+	}
+	const exclusive = `{"enabled":true,"list_order":2,"domain_suffix":["google.com"],"proxy_filter":%q,"proxy_dns":%q}`
+	settings := func(strict bool, rules string) string {
+		return fmt.Sprintf(`{"chain-status":"off","connection-test-urls":["https://www.google.com/generate_204"],"strict-proxy-filter":%t,"route-rule":{"rules":[%s]}}`, strict, rules)
+	}
+	for _, tc := range []struct {
+		name, settings, want string
+	}{
+		{"proxy_dns", settings(false, fmt.Sprintf(exclusive, "^proxy-a$", "tcp://192.0.2.1")), "dns-rule-"},
+		{"proxy_dns without a proxy", settings(false, fmt.Sprintf(exclusive, "^absent$", "tcp://192.0.2.1")), "refused"},
+		{"strict filter", settings(true, fmt.Sprintf(exclusive, "^absent$", "")), "refused"},
+		{"an earlier rule wins", settings(false, `{"enabled":true,"list_order":1,"outbound":"direct","domain":["www.google.com"]},`+
+			fmt.Sprintf(exclusive, "^proxy-a$", "tcp://192.0.2.1")), DNSMultiDirectTag},
+		{"nothing exclusive", settings(false, fmt.Sprintf(exclusive, "^proxy-a$", "")), DNSTestTag},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := buildChainConfig(t, tc.settings)
+			got := first(o, true)
+			server := got.RouteOptions.Server
+			if code := got.PredefinedOptions.Rcode; got.Action == C.RuleActionTypePredefined && code != nil && *code == 5 {
+				server = "refused"
+			}
+			if !strings.HasPrefix(server, tc.want) {
+				t.Errorf("an app's query goes to %q, want %q", server, tc.want)
+			}
+			if server := first(o, false).RouteOptions.Server; server != DNSTestTag {
+				t.Errorf("the core's own lookup goes to %q", server)
+			}
+		})
+	}
 }

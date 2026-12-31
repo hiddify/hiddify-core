@@ -832,14 +832,19 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if tailnet != "" {
 		dnsRules = append(dnsRules, tailnetDNSRule(hopt))
 	}
-	dnsRules = append(dnsRules, forceDirectRules...)
 
 	// the app's rules, and the groups of their proxy filters, which the IPv6 rejects below need
-	appRules := buildAppRouteRules(hopt, options)
+	appRules, err := buildAppRouteRules(hopt, options)
+	if err != nil {
+		return err
+	}
 	useAppRules := hopt.RouteRule != nil && hopt.RouteRule.RouteRule != nil
 	if useAppRules {
 		options.Outbounds = append(options.Outbounds, appRules.outbounds...)
+		options.DNS.Servers = append(options.DNS.Servers, appRules.dnsServers...)
+		dnsRules = append(dnsRules, appRules.clientDNSRules(options.Inbounds)...)
 	}
+	dnsRules = append(dnsRules, forceDirectRules...)
 
 	// An IPv6 connection is refused at once, before its handshake, so the app falls back to IPv4
 	// instead of being accepted and then closed by the proxy: every one while IPv6 is off for the

@@ -1,8 +1,10 @@
 package config
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -51,14 +53,18 @@ type appRouteRules struct {
 	// with the extra security chain all proxied traffic must enter its hop, so no filter applies
 	chained bool
 
-	routeRules  []option.Rule
-	dnsRules    []option.DefaultDNSRule
-	ruleSets    []option.RuleSet
-	outbounds   []option.Outbound
-	tagByURL    map[string]string
-	usedTags    map[string]bool
-	tagByFilter map[string]string
-	takenTags   map[string]bool // the config's outbound and endpoint tags
+	routeRules []option.Rule
+	dnsRules   []option.DefaultDNSRule
+	dnsServers []option.DNSServerOptions
+	// how many of dnsRules, from the first, end with the last one that no other server may answer
+	// for: a proxy_dns, or the refusal of an unavailable filter (see clientDNSRules)
+	exclusiveDNS int
+	ruleSets     []option.RuleSet
+	outbounds    []option.Outbound
+	tagByURL     map[string]string
+	usedTags     map[string]bool
+	tagByFilter  map[string]string
+	takenTags    map[string]bool // the config's outbound and endpoint tags
 
 	// where the proxy filters send their rules' traffic, each once: their groups, and the proxies
 	// a filter picked alone
@@ -67,7 +73,7 @@ type appRouteRules struct {
 
 // buildAppRouteRules builds the app's rules for the config built so far (options), whose
 // selectable proxies a proxy filter picks from.
-func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) *appRouteRules {
+func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) (*appRouteRules, error) {
 	b := &appRouteRules{
 		region:      hopt.Region,
 		fakeDNS:     hopt.EnableFakeDNS,
@@ -87,18 +93,26 @@ func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) *appRoute
 		b.takenTags[end.Tag] = true
 	}
 	if hopt.RouteRule == nil || hopt.RouteRule.RouteRule == nil {
-		return b
+		return b, nil
 	}
 	for _, rule := range sortedRules(hopt.RouteRule.GetRules()) {
 		if rule.GetEnabled() {
-			b.add(rule)
+			var proxy string
+			if rule.GetProxyDns() != "" {
+				proxy = b.proxyOutbound(rule.GetProxyFilter())
+			}
+			server, err := b.proxyDNS(rule, proxy)
+			if err != nil {
+				return nil, fmt.Errorf("route rule %d proxy_dns: %w", rule.GetListOrder(), err)
+			}
+			b.add(rule, proxy, server)
 		}
 	}
-	return b
+	return b, nil
 }
 
 // prefixables parses the CIDRs of a rule: sing-box takes them as prefixes, and a bare address is a
-// host route. An entry that is neither is dropped, as the rule list is built with no way to fail;
+// host route. An entry that is neither is dropped, so a mistyped address does not stop the core;
 // a rule left with no condition is dropped with it (see hasCondition), never made to match all.
 func prefixables(items []string) badoption.Listable[*badoption.Prefixable] {
 	var prefixes badoption.Listable[*badoption.Prefixable]
@@ -157,7 +171,72 @@ func sortedRules(rules []*Rule) []*Rule {
 	return sorted
 }
 
-func (b *appRouteRules) add(rule *Rule) {
+// proxyDNS returns the tag of the DNS server that answers a proxy rule's names: the shared remote
+// group, or with proxy_dns that server alone, through the proxy that carries the rule's traffic; ""
+// when the filter leaves no such proxy, and the rule is then blocked. The server's name would itself
+// need a lookup outside this rule, so only a literal address is taken.
+//
+// A setting that could not hold is an error, never a rule that quietly asks another server. The
+// conditions a DNS query can not be matched on are refused for that reason, the app's among them: on
+// a desktop the query usually comes from the system's resolver, not from the app that asked.
+func (b *appRouteRules) proxyDNS(rule *Rule, proxy string) (string, error) {
+	if rule.GetProxyDns() == "" {
+		return DNSMultiRemoteTag, nil
+	}
+	if rule.GetOutbound() != Outbound_proxy || strings.TrimSpace(rule.GetProxyFilter()) == "" || b.fakeDNS {
+		return "", fmt.Errorf("requires a proxy filter and fake DNS off")
+	}
+	if len(rule.GetDomains())+len(rule.GetDomainSuffixes())+len(rule.GetDomainKeywords())+len(rule.GetDomainRegexes()) == 0 ||
+		rule.GetNetwork() != Network_all || len(rule.GetProtocols())+len(rule.GetPortRanges())+len(rule.GetSourcePortRanges())+len(rule.GetIpCidrs())+len(rule.GetSourceIpCidrs())+len(rule.GetRuleSets())+
+		len(rule.GetProcessNames())+len(rule.GetProcessPaths())+len(rule.GetPackageNames()) != 0 {
+		return "", fmt.Errorf("requires a domain rule without network, protocol, port, IP, rule-set, process or package conditions")
+	}
+	// The DNS transport takes the decoded path. An escaped slash would change the endpoint.
+	address := getDnsAddress(rule.GetProxyDns())
+	u, err := url.Parse(address)
+	if err != nil || strings.Contains(address, "%") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.HasSuffix(u.Host, ":") {
+		return "", fmt.Errorf("invalid resolver address")
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	if err != nil || ip.Zone() != "" {
+		return "", fmt.Errorf("requires a literal IP address")
+	}
+	switch u.Scheme {
+	case C.DNSTypeHTTPS, C.DNSTypeHTTP3:
+	case C.DNSTypeTCP, C.DNSTypeUDP, C.DNSTypeTLS, C.DNSTypeQUIC:
+		if u.Path != "" {
+			return "", fmt.Errorf("only HTTPS and HTTP/3 accept a path")
+		}
+	default:
+		return "", fmt.Errorf("unsupported resolver type")
+	}
+	if u.Port() != "" {
+		port, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || port == 0 {
+			return "", fmt.Errorf("invalid resolver port")
+		}
+	}
+	if proxy == OutboundMainDetour {
+		return "", nil
+	}
+	// The DNS cache is keyed by transport tag. Reordering the rules must
+	// neither mix two resolvers' answers nor open duplicate connections.
+	sum := sha256.Sum256([]byte(proxy + "\x00" + address))
+	tag := fmt.Sprintf("dns-rule-%x", sum[:16])
+	for _, server := range b.dnsServers {
+		if server.Tag == tag {
+			return tag, nil
+		}
+	}
+	server, err := getDNSServerOptions(tag, address, "", proxy)
+	if err != nil {
+		return "", err
+	}
+	b.dnsServers = append(b.dnsServers, *server)
+	return tag, nil
+}
+
+func (b *appRouteRules) add(rule *Rule, proxy, server string) {
 	var ruleSets, dnsRuleSets []string
 	for _, url := range rule.GetRuleSets() {
 		tag, ok := b.ruleSet(url)
@@ -203,21 +282,27 @@ func (b *appRouteRules) add(rule *Rule) {
 		return
 	}
 
+	outbound := rule.GetOutbound()
 	action := option.RuleAction{Action: C.RuleActionTypeRoute}
-	switch rule.GetOutbound() {
+	switch outbound {
 	case Outbound_direct:
 		action.RouteOptions.Outbound = option.OutboundReference{Tag: OutboundDirectTag}
 	case Outbound_direct_with_fragment:
 		action.RouteOptions.Outbound = option.OutboundReference{Tag: OutboundDirectFragmentTag}
 	case Outbound_block:
-		action = option.RuleAction{
-			Action:        C.RuleActionTypeReject,
-			RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault},
-		}
+		// Rejected below, as is an unavailable strict filter.
 	default:
+		filter := strings.TrimSpace(rule.GetProxyFilter())
+		if proxy == "" {
+			proxy = b.proxyOutbound(filter)
+		}
+		if (b.hopt.StrictProxyFilter || rule.GetProxyDns() != "") && filter != "" && proxy == OutboundMainDetour {
+			outbound = Outbound_block
+			break
+		}
 		// a proxy filter's group or proxy, or the main proxy (see proxyOutbound); the IPv6 it cannot
 		// carry is refused before the sniff rule, beside the main proxy's (setRoutingOptions)
-		action.RouteOptions.Outbound = option.OutboundReference{Tag: b.proxyOutbound(rule.GetProxyFilter())}
+		action.RouteOptions.Outbound = option.OutboundReference{Tag: proxy}
 		// block-quic: the QUIC this rule sends through the proxy is rejected first, as the rule
 		// after the list rejects what reaches the proxy by default
 		if b.blockQuic {
@@ -226,19 +311,50 @@ func (b *appRouteRules) add(rule *Rule) {
 			}
 		}
 	}
+	if outbound == Outbound_block {
+		action = option.RuleAction{
+			Action:        C.RuleActionTypeReject,
+			RejectOptions: option.RejectActionOptions{Method: C.RuleActionRejectMethodDefault},
+		}
+	}
 	b.routeRules = append(b.routeRules, option.Rule{
 		Type:           C.RuleTypeDefault,
 		DefaultOptions: option.DefaultRule{RawDefaultRule: raw, RuleAction: action},
 	})
 
-	b.addDNSRule(rule, raw, dnsRuleSets)
+	added := len(b.dnsRules)
+	b.addDNSRule(outbound, proxy, server, raw, dnsRuleSets)
+	unavailable := outbound == Outbound_block && rule.GetOutbound() != Outbound_block
+	if len(b.dnsRules) > added && (rule.GetProxyDns() != "" || unavailable) {
+		b.exclusiveDNS = len(b.dnsRules)
+	}
+}
+
+// clientDNSRules are the DNS rules that must win over the core's own (addForceDirect), for the
+// queries of the apps alone. The core's rules send the names of the connection tests, www.google.com
+// among them, to a group that asks the direct servers too, so a proxy_dns or a refused rule for
+// google.com did not hold there. The rules ahead of such a rule come along, as the first match wins.
+// The core's own lookups have no inbound and keep its rules: a test must not depend on the app's list.
+func (b *appRouteRules) clientDNSRules(inbounds []option.Inbound) []option.DefaultDNSRule {
+	if len(inbounds) == 0 {
+		return nil // an empty condition would match the core's lookups too
+	}
+	var tags []string
+	for _, inbound := range inbounds {
+		tags = append(tags, inbound.Tag)
+	}
+	rules := slices.Clone(b.dnsRules[:b.exclusiveDNS])
+	for i := range rules {
+		rules[i].Inbound = tags
+	}
+	return rules
 }
 
 // addDNSRule resolves the names a rule sends direct with the direct DNS (and refuses the ones it
 // blocks), so a direct site isn't looked up through the proxy. Only rules that match on names alone
 // get one: a port, network, protocol or IP condition can't be checked on a DNS query. Like the other
 // rules that answer the apps, it gives AAAA only where the route rules let IPv6 through.
-func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRuleSets []string) {
+func (b *appRouteRules) addDNSRule(outbound Outbound, proxy, server string, raw option.RawDefaultRule, dnsRuleSets []string) {
 	if len(raw.Network) > 0 || len(raw.Protocol) > 0 || len(raw.Port) > 0 || len(raw.PortRange) > 0 ||
 		len(raw.SourcePort) > 0 || len(raw.SourcePortRange) > 0 || len(raw.IPCIDR) > 0 || len(raw.SourceIPCIDR) > 0 {
 		return
@@ -262,7 +378,7 @@ func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRul
 		return
 	}
 	var action option.DNSRuleAction
-	switch rule.GetOutbound() {
+	switch outbound {
 	case Outbound_direct, Outbound_direct_with_fragment:
 		action = option.DNSRuleAction{
 			Action: C.RuleActionTypeRoute,
@@ -290,10 +406,10 @@ func (b *appRouteRules) addDNSRule(rule *Rule, raw option.RawDefaultRule, dnsRul
 		action = option.DNSRuleAction{
 			Action: C.RuleActionTypeRoute,
 			RouteOptions: option.DNSRouteActionOptions{
-				Server: DNSMultiRemoteTag,
+				Server: server,
 				AbstractDNSRouteActionOptions: option.AbstractDNSRouteActionOptions{
 					Strategy:       clientDNSStrategy(b.hopt.RemoteDnsDomainStrategy, b.hopt.IPv6Mode),
-					IPv6ByOutbound: ipv6ByOutbound(b.hopt, b.proxyOutbound(rule.GetProxyFilter())),
+					IPv6ByOutbound: ipv6ByOutbound(b.hopt, proxy),
 				},
 			},
 		}
@@ -374,7 +490,7 @@ func ruleProxyGroups(options *option.Options) []ruleProxyGroup {
 // profile's proxies whose name, as the proxy list shows it, matches it (one group per filter), or
 // that proxy itself when only one matches, as a group of one has nothing to pick or test between;
 // otherwise the main proxy. A filter that is not a valid expression or matches no proxy leaves the
-// main proxy too, as the rule list is built with no way to fail.
+// main proxy too; with strict-proxy-filter or proxy_dns the caller blocks the rule then.
 //
 // The group is a selector like the main one, shown next to it in the app: the user picks one of
 // its proxies, its auto group (the fastest of them) or its balance group (the goal chosen for the
