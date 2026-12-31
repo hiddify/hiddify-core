@@ -9,6 +9,9 @@ Added
 ~~~~~
 - `spoof-method` can be `embed`: the SNI spoof's fake ClientHello is inside the real one, so it needs no root and works on every
   system, iOS too. It is the finalmask `decoy222` with `embed` (hiddify-app #3212).
+- Xray configs with GFW-knocker's `tlsSettings.sniSpoof` (methods `ghost` and `decoy`) or `sockopt.tcpReset` are read: they become the
+  finalmasks `ghost`, `decoy222` and `tcp-reset`, which a link can have in `fm=` too. `tcp-reset` works on Linux and Android only and is slow
+  to open (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#316).
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
   or an OpenVPN server, or of the peers of a WireGuard or AmneziaWG server, cuts nobody else: a removed user is disconnected, a new
   one can connect, and the others keep their connections. What cannot be changed that way restarts as before

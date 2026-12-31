@@ -222,7 +222,7 @@ func xrayServerlessLink(config map[string]any) string {
 		}
 		link = withQuery(link, "fm", string(content))
 	}
-	link = withDialMode(link, tcpOutbound)
+	link = withKnockerMasks(withDialMode(link, tcpOutbound), tcpOutbound)
 	if link == "direct://" {
 		return ""
 	}
@@ -392,7 +392,7 @@ func xrayOutboundShareLink(outbound map[string]any) string {
 		link = xrayShareLink(flattened)
 	}
 	link = withAllowInsecure(withCipherSuites(link, outbound), outbound)
-	return withXDrive(withDialMode(link, outbound), xdrive)
+	return withXDrive(withKnockerMasks(withDialMode(link, outbound), outbound), xdrive)
 }
 
 // xrayShareLink returns the link libxray writes for outbound, or "".
