@@ -382,12 +382,12 @@ func ruleProxyGroups(options *option.Options) []ruleProxyGroup {
 func (b *appRouteRules) proxyOutbound(filter string) string {
 	filter = strings.TrimSpace(filter)
 	if filter == "" || b.chained {
-		return OutboundMainDetour
+		return b.hopt.mainDetour()
 	}
 	if tag, ok := b.tagByFilter[filter]; ok {
 		return tag
 	}
-	tag := OutboundMainDetour
+	tag := b.hopt.mainDetour()
 	if re, err := regexp.Compile("(?i)" + filter); err == nil {
 		var members []string
 		for _, proxy := range b.proxies {
@@ -404,7 +404,7 @@ func (b *appRouteRules) proxyOutbound(filter string) string {
 			tag = b.addRuleGroup(filter, members)
 		}
 	}
-	if tag != OutboundMainDetour && !slices.Contains(b.proxyTargets, tag) {
+	if tag != b.hopt.mainDetour() && !slices.Contains(b.proxyTargets, tag) {
 		b.proxyTargets = append(b.proxyTargets, tag)
 	}
 	b.tagByFilter[filter] = tag

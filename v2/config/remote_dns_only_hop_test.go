@@ -121,9 +121,9 @@ func extraSecurityByName(t *testing.T, remote string, only bool) error {
 		}
 	}
 	b := hopTestStart(t, client)
-	main, ok := b.Outbound().Outbound(OutboundMainDetour)
+	main, ok := b.Outbound().Outbound(client.Route.Final.Tag)
 	if !ok {
-		t.Fatal("no ", OutboundMainDetour)
+		t.Fatal("no ", client.Route.Final.Tag)
 	}
 	var last error
 	for end := time.Now().Add(25 * time.Second); time.Now().Before(end); {

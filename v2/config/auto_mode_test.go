@@ -233,3 +233,23 @@ func TestMessageRowsStayOutOfAHopsProxies(t *testing.T) {
 		})
 	}
 }
+
+func TestConcurrentConnectionTestURLs(t *testing.T) {
+	// Both addresses are blocked locally. Each build must keep just its own
+	// probe and main outbound, even if another profile uses an extra hop.
+	for _, tc := range []struct {
+		name, address, chain, want string
+	}{
+		{"plain", "https://10.0.0.1/check", `"chain-status":"off"`, OutboundSelectTag},
+		{"chain", "https://10.0.0.2/check", `"chain-status":"extra_security","extra-security":{"mode":"profile","profile":{"content":"{\"outbounds\":[{\"type\":\"socks\",\"tag\":\"hop\",\"server\":\"127.0.0.1\",\"server_port\":1080}]}"}}`, ChainHopTag(ChainStatusExtraSecurity, ChainModeProfile)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for range 5 {
+				options := builtConfig(t, `{"enable-clash-api":true,"connection-test-url":"`+tc.address+`",`+tc.chain+`}`, chainTestProfile)
+				require.Equal(t, []string{tc.address}, []string(options.Experimental.Monitoring.URLs))
+				require.Equal(t, tc.want, options.Route.Final.Tag)
+			}
+		})
+	}
+}

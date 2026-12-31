@@ -133,11 +133,11 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// in plain UDP outside the tunnel, for the ISP to see which resolver the user hides behind
 	// (hiddify-app#2682).
 	remoteResolver := DNSRemoteTagFallback
-	remote_dns, err := getDNSServerOptions(DNSRemoteTag, remoteAddr, remoteResolver, OutboundMainDetour)
+	remote_dns, err := getDNSServerOptions(DNSRemoteTag, remoteAddr, remoteResolver, opt.mainDetour())
 	if err != nil {
 		return err
 	}
-	remote_dns_fallback, err := getDNSServerOptions(DNSRemoteTagFallback, fallbackAddr, "", OutboundMainDetour)
+	remote_dns_fallback, err := getDNSServerOptions(DNSRemoteTagFallback, fallbackAddr, "", opt.mainDetour())
 	if err != nil {
 		return err
 	}
@@ -171,7 +171,7 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 	// through a blocked proxy a UDP query only times out, while TCP fails at once, so every TCP
 	// server goes first, then UDP, then TLS
 	remoteGroup, remoteMembers, err := getDNSGroupOptions(DNSMultiRemoteTag, *remote_dns, remoteAddr, remoteResolver, true, func(string) string {
-		return OutboundMainDetour
+		return opt.mainDetour()
 	})
 	if err != nil {
 		return err
@@ -229,7 +229,7 @@ func setDns(options *option.Options, opt *HiddifyOptions, staticIps *map[string]
 		group.Servers = append(group.Servers, server.Tag)
 	}
 	// not behind extra security: the DoH servers go past the hop, so they stay the last ones there
-	if hasDNSTunnel(options) && OutboundMainDetour == OutboundSelectTag {
+	if hasDNSTunnel(options) && opt.mainDetour() == OutboundSelectTag {
 		group := remoteGroup.Options.(*option.GroupDNSServerOptions)
 		group.Servers = dnsTunnelOrder(group.Servers, remoteAddr)
 	}
