@@ -1,6 +1,11 @@
 package hcore
 
-import "github.com/sagernet/sing/common"
+import (
+	"sync"
+
+	"github.com/sagernet/sing-box/experimental/libbox"
+	"github.com/sagernet/sing/common"
+)
 
 // The device's memory, as the platform sees it. Set before Setup; see SetDeviceMemory.
 var (
@@ -19,5 +24,30 @@ func SetDeviceMemory(limit int64, lowMemory bool) {
 	deviceLowMemory = lowMemory
 	if lowMemory {
 		common.SetLowMemory(true)
+	}
+}
+
+// goMemoryLimit says whether the last start holds the Go runtime to the memory limit.
+var goMemoryLimit struct {
+	sync.Mutex
+	on bool
+}
+
+// setGoMemoryLimit holds the Go runtime to the memory limit, or to none, for the service that starts.
+func setGoMemoryLimit(on bool) {
+	goMemoryLimit.Lock()
+	defer goMemoryLimit.Unlock()
+	goMemoryLimit.on = on
+	libbox.SetMemoryLimit(on)
+}
+
+// keepGoMemoryLimit puts the limit of the last start back after a libbox.Setup, which takes it off. On
+// Android the app's core and the VPN's share a process: with the VPN started by the Quick Settings tile or
+// always-on, opening the app sets its own core up and left the running VPN without a limit.
+func keepGoMemoryLimit() {
+	goMemoryLimit.Lock()
+	defer goMemoryLimit.Unlock()
+	if goMemoryLimit.on {
+		libbox.SetMemoryLimit(true)
 	}
 }

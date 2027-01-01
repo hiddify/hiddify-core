@@ -124,8 +124,8 @@ func patchOutboundFragment(base option.Outbound, configOpt HiddifyOptions) optio
 	if configOpt.TLSTricks.EnableFragment {
 		if opts, ok := base.Options.(option.DialerOptionsWrapper); ok {
 			dialer := opts.TakeDialerOptions()
-			if finalmask.HasDecoy222(dialer.FinalMask) {
-				return base // the link hides its ClientHello with a decoy, which needs it in one piece
+			if finalmask.HasDecoy222(dialer.FinalMask) || finalmask.HasGhost(dialer.FinalMask) {
+				return base // the link hides the name in its ClientHello, which needs it in one piece
 			}
 			if finalmask.HasSNIFragment(dialer.FinalMask) {
 				return base // the link cuts its ClientHello itself, and must get it uncut

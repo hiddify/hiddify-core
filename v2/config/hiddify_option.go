@@ -310,12 +310,14 @@ type TLSTricks struct {
 	PaddingSize      string `json:"padding-size,omitempty" overridable:"true"`
 	// SpoofSNI sends a fake ClientHello with this (allowed) server name before the real one, on
 	// every TLS-over-TCP proxy that is not REALITY and has no spoof of its own from its link (see
-	// patchOutboundTLSSpoof). Every method but fake-ttl needs raw packets, that is
-	// administrator/root rights; fake-ttl needs none, but works only on Linux and Android.
+	// patchOutboundTLSSpoof). The wrong-* methods need raw packets, that is
+	// administrator/root rights; fake-ttl needs none, but works only on Linux and Android; embed
+	// needs none and works on every system, iOS too.
 	SpoofSNI string `json:"spoof-sni,omitempty" overridable:"true"`
 	// SpoofMethod is how the server is kept from taking the fake ClientHello: wrong-sequence,
 	// wrong-checksum, wrong-ack, wrong-md5 or wrong-timestamp make it drop the fake; fake-ttl sends
-	// it with a TTL too small to reach the server (SpoofTTL).
+	// it with a TTL too small to reach the server (SpoofTTL); embed puts it inside the real
+	// ClientHello, as an extension the server ignores.
 	SpoofMethod string `json:"spoof-method,omitempty" overridable:"true"`
 	// SpoofTTL is the TTL of the fake with fake-ttl, 1 to 255; 0 is sing-box's default (8). It must
 	// be smaller than the number of hops to the server, or the server gets the fake.

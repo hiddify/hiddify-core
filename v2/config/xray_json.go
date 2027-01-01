@@ -17,7 +17,7 @@ import (
 // An Xray JSON config, or a list of them (an Xray subscription), is read through share links: libxray writes a
 // link for each proxy outbound and ray2sing reads it like any other link.
 
-var xrayShareProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "socks": true, "hysteria": true}
+var xrayShareProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "socks": true, "hysteria": true, "wireguard": true, "masque": true}
 
 // The outbounds a serverless config may have: none of them reaches a server. "direct" and "block" are Xray's
 // aliases of freedom and blackhole.
@@ -222,7 +222,7 @@ func xrayServerlessLink(config map[string]any) string {
 		}
 		link = withQuery(link, "fm", string(content))
 	}
-	link = withDialMode(link, tcpOutbound)
+	link = withKnockerMasks(withDialMode(link, tcpOutbound), tcpOutbound)
 	if link == "direct://" {
 		return ""
 	}
@@ -372,6 +372,10 @@ func xrayAggregateConfig(config map[string]any) bool {
 }
 
 func xrayOutboundShareLink(outbound map[string]any) string {
+	protocol, _ := outbound["protocol"].(string)
+	if tunnel := xrayTunnelProtocols[protocol]; tunnel != nil {
+		return tunnel(outbound)
+	}
 	flattened := make(map[string]any, len(outbound))
 	for key, value := range outbound {
 		flattened[key] = value
@@ -386,13 +390,13 @@ func xrayOutboundShareLink(outbound map[string]any) string {
 		flattened["streamSettings"] = stream
 	}
 	var link string
-	if protocol, _ := outbound["protocol"].(string); protocol == "hysteria" && stream != nil {
+	if protocol == "hysteria" && stream != nil {
 		link = xrayHysteriaShareLink(flattened, stream)
 	} else {
 		link = xrayShareLink(flattened)
 	}
 	link = withAllowInsecure(withCipherSuites(link, outbound), outbound)
-	return withXDrive(withDialMode(link, outbound), xdrive)
+	return withXDrive(withKnockerMasks(withDialMode(link, outbound), outbound), xdrive)
 }
 
 // xrayShareLink returns the link libxray writes for outbound, or "".

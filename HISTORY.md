@@ -7,10 +7,30 @@ Changelog
 
 Added
 ~~~~~
-- When a rule with strict proxy filtering or `proxy_dns` selects a group of two or more proxies, the failure monitor no longer
-  tries a failed site through other proxies. This affects the whole profile. A proxy that answers its ping but has never
-  carried traffic can go undetected. A proxy marked as failed for its sites stays failed until one of them or another
-  connection answers through it, even if the sites themselves went down. Scheduled probes still use the shared test URLs.
+- Hysteria2 with the obfuscation `webrtc`, which looks like a browser's video call: from links (`obfs=webrtc&obfs-password=`), Clash configs and
+  sing-box JSON, for servers of mihomo, Aetheria and Hiddify (hiddify-sing-box/docs/hiddify/features/protocols/hysteria2-webrtc.en.md).
+- Xray-core 26.12.31. The new finalmask `tsudoku` hides the traffic of Hysteria2 and other protocols; a server needs the same mask, Xray's or
+  Hiddify's. `sudoku`, which Xray took out, still works with older servers. XDRIVE can keep its data in a database (MySQL, PostgreSQL, Redis), and
+  reads the new form of its S3 settings next to the old one.
+- With a Firefox or Safari fingerprint XHTTP looks like that browser inside the TLS too, as in Xray 26.12.31. It looked like Chrome.
+- The finalmask `decoy222` is that of patterniha's Xray-core 26.12.30: it measures the distance to a server better, `embed` looks for a TTL that
+  works and tries again, and a connection that the filter stopped is closed after some seconds, so that the app can open a new one.
+- `spoof-method` can be `embed`: the SNI spoof's fake ClientHello is inside the real one, so it needs no root and works on every
+  system, iOS too. It is the finalmask `decoy222` with `embed` (hiddify-app #3212).
+- Xray configs with GFW-knocker's `tlsSettings.sniSpoof` (methods `ghost` and `decoy`) or `sockopt.tcpReset` are read: they become the
+  finalmasks `ghost`, `decoy222` and `tcp-reset`, which a link can have in `fm=` too. `tcp-reset` works on Linux and Android only and is slow
+  to open (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#316).
+- The finalmask `noise` of GFW-knocker's Xray configs is read in full: `gen` (`stun`, `sip`, `rtp`, `srtp`, `quicinit`, `quic`, `quicv1`) makes the start of
+  a UDP flow look like a call or QUIC, and `count` sends several packets. `wireguard://` links take every `wnoise` of it, and `masque://` links too.
+  A `sniSpoof` method that is not known is told in the proxy's details; the proxy used its real server name and nothing told it (#317).
+- WireGuard `port_rotation` (`wrotation` in GFW-knocker's Xray-core and in links): after that many packets the tunnel goes on from a new local
+  port, for filters that cut long UDP flows (hiddify-sing-box/docs/hiddify/features/protocols/wireguard-hiddify.en.md) (#317).
+- MASQUE over HTTP/2 can send the ClientHello of a browser (`fp=` of a `masque://` link), and hides its server name with the finalmask `ghost` or
+  `decoy222` (#317).
+- A `masque-server` endpoint takes the clients made for WARP, known by their key: `private_key` and `users[].public_key`
+  (hiddify-sing-box/docs/hiddify/features/protocols/warp-masque.en.md) (#317).
+- The finalmask `tcp-reset` works on Windows, when Npcap is installed (#317).
+- WireGuard and MASQUE outbounds of an Xray JSON config are read. They were left out (#317).
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
   or an OpenVPN server, or of the peers of a WireGuard or AmneziaWG server, cuts nobody else: a removed user is disconnected, a new
   one can connect, and the others keep their connections. What cannot be changed that way restarts as before
@@ -23,6 +43,10 @@ Added
   with the finalmask `sni-fragment` (#304).
 - `keep-top-ports`: only the profile's proxies whose server is on one of these ports run. One with no single port (WARP,
   port hopping) stays only when `keep-top-protocols` names its protocol. The hop's `profile.filter` has it too.
+- When a rule with strict proxy filtering or `proxy_dns` selects a group of two or more proxies, the failure monitor no longer
+  tries a failed site through other proxies. This affects the whole profile. A proxy that answers its ping but has never
+  carried traffic can go undetected. A proxy marked as failed for its sites stays failed until one of them or another
+  connection answers through it, even if the sites themselves went down. Scheduled probes still use the shared test URLs.
 - A domain rule with a proxy filter can set `proxy_dns` to an IP-based resolver such as `https://192.0.2.1:7443/dns-query`.
   Only that resolver answers the rule's names for the apps, through the filtered proxy. An unavailable filter blocks the
   rule and refuses its DNS queries. A rule with any other condition, or fake DNS, makes it an error at start (#303).
@@ -75,6 +99,19 @@ Added
 
 Fixed
 ~~~~~
+- A server with the obfuscation `webrtc` (Hysteria2, or the finalmask) sends a client that connects again from the same port what it can read. After
+  80 MB to the connection before, it could not.
+- MASQUE to a server that is not Cloudflare's (a `masque://` link or an Xray config) connects to that server over HTTP/2 too, and
+  over IPv6 when it has only such an address. HTTP/2 went to Cloudflare's address and never connected. The WARP scanner is off for it (#317).
+- A finalmask `ghost`, `decoy222` or `tcp-reset` that can not be used, such as a strict `tcp-reset` outside Linux and Android, is
+  left out alone and named in `field_errors`. It took the other masks of the `fm` along, and the proxy connected with the real
+  server name that a `ghost` hides (#316).
+- Android: "Memory limit" holds the VPN also after the app opened when the tile or always-on had started it, and a large
+  footprint is logged once a minute (hiddify-app #3214).
+- A Go memory limit of 128 MB or more no longer shrinks the windows of yamux, smux and h2mux (hiddify-app #3214).
+- A link with an optional field that can not be read (`fm`, `dialMode`, `quicParams`) is no longer left out of the profile: its
+  server runs without the field. `OutboundInfo.field_errors` names each such field, also the XHTTP `extra`, with the reason
+  (hiddify-app #3201).
 - A proxy that a subscription or an added profile lists again (the same name, options and hops) is read once. The same server
   under another name stays; `drop-duplicates` leaves it out. A profile saved before loses its repeats at its next update.
   An answer that only repeats its servers is no longer taken for having more of them, when the answers to different clients

@@ -156,6 +156,13 @@ message OutboundInfo {
   bool download_queued = 34; // a download test of it waits for its turn, as upload_queued
   optional AuthChallenge auth_challenge = 35; // its VPN server waits for more than the user name and password: the app asks the user and answers with AnswerAuthChallenge
   optional TransferCheck transfer_check = 36; // what the automatic transfer check (setting transfer-check, or the goal speed) last told of it, in this run; unset when it was not checked, which is so for all but the fastest few, and for a group
+  repeated FieldError field_errors = 37; // the fields of its link that could not be read: it runs without them; told also while it works
+}
+
+// FieldError is a field of a proxy's link that could not be read and is not used.
+message FieldError {
+  string name = 1; // as the link has it: fm, dialMode, extra, fm quicParams.congestion, ...
+  string reason = 2; // why, in English, without its value
 }
 
 // AuthChallenge is a form a VPN server (OpenConnect, OpenVPN) shows during the login, such as one for

@@ -41,13 +41,13 @@ func TestParseOverGrpcTellsTheLinksLeftOut(t *testing.T) {
 
 	// each link left out is told, and none of them fails the rest: an obfs the engine does not know made
 	// the whole subscription one that can not be stored (hiddify-core#284)
-	response = parse(good + "hysteria2://secret@203.0.113.5:443?obfs=nosuch#me\n" + good + "vless://secret@203.0.113.6:80?type=ws&fm={#me")
+	response = parse(good + "hysteria2://secret@203.0.113.5:443?obfs=nosuch#me\n" + good + "vless://secret@203.0.113.6:80?type=nosuch#me")
 	require.EqualValues(t, 2, response.SkippedLinks)
 	require.Len(t, response.Skipped, 2)
 	require.EqualValues(t, 2, response.Skipped[0].Number)
 	require.Equal(t, "hysteria2:// unknown obfs type: nosuch", response.Skipped[0].Reason)
 	require.EqualValues(t, 4, response.Skipped[1].Number)
-	require.Equal(t, "vless:// parse fm: unexpected end of JSON input", response.Skipped[1].Reason)
+	require.Equal(t, "vless:// unknown transport type: nosuch", response.Skipped[1].Reason)
 }
 
 // Each of these links alone is a profile the engine takes: the values that only Xray knows have

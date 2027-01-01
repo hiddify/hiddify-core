@@ -118,6 +118,10 @@ type ChainWarpScannerOptions struct {
 	Ports []uint16 `json:"ports,omitempty"`
 	// CIDRs to draw addresses from; Cloudflare's WARP ranges when empty.
 	CIDRs []string `json:"cidrs,omitempty"`
+	// Colos are the only Cloudflare data centers whose endpoints are used, by airport code (all when
+	// empty), and ExcludeColos those never used.
+	Colos        []string `json:"colos,omitempty"`
+	ExcludeColos []string `json:"exclude-colos,omitempty"`
 	// NoisePresets to try, in order; all of them when empty.
 	NoisePresets []string `json:"noise-presets,omitempty"`
 	// ChainSearchOptions: how long and how hard the search goes on, on the unblocker hop.
@@ -612,8 +616,22 @@ func chainWarpScanner(chainStatus string, scanner *ChainWarpScannerOptions) *opt
 		}
 		options.CIDRs = append(options.CIDRs, prefix)
 	}
+	options.Colos = warpColos(scanner.Colos)
+	options.ExcludeColos = warpColos(scanner.ExcludeColos)
 	options.NoisePresets = scanner.NoisePresets
 	return options
+}
+
+// warpColos are the airport codes among names; one that is none is dropped, as a range that does not
+// parse is.
+func warpColos(names []string) []option.WARPScanColo {
+	var colos []option.WARPScanColo
+	for _, name := range names {
+		if colo := option.WARPScanColo(strings.ToUpper(strings.TrimSpace(name))); colo.Check() == nil {
+			colos = append(colos, colo)
+		}
+	}
+	return colos
 }
 
 // chainWarpMasque builds the MASQUE tunnel of the hop. A detour cannot carry QUIC, so the tunnel
