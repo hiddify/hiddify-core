@@ -231,7 +231,7 @@ windows-amd64: prepare windows-winres
 	# parseCli() in the DLL. The former Go stub (cmd/bydll, still used on Linux) was flagged by ML
 	# antivirus engines whatever its link flags; the C launcher scans clean. Each links its
 	# go-winres .syso (icon, VERSIONINFO, manifest).
-	x86_64-w64-mingw32-gcc -O2 -Wall -mconsole -o $(BINDIR)/$(WIN_CLINAME).exe ./cmd/launcher/main.c ./cmd/launcher/cli_windows_amd64.syso -L $(BINDIR) -l:$(LIBNAME).dll -lshell32
+	x86_64-w64-mingw32-gcc -O2 -Wall -mconsole -municode -o $(BINDIR)/$(WIN_CLINAME).exe ./cmd/launcher/main.c ./cmd/launcher/cli_windows_amd64.syso -L $(BINDIR) -l:$(LIBNAME).dll -lshell32
 	# HiddifyAdmin.exe: GUI subsystem, requireAdministrator manifest and the app icon; the only
 	# binary that triggers a UAC prompt (VPN service install).
 	x86_64-w64-mingw32-gcc -O2 -Wall -mwindows -municode -DHIDDIFY_LAUNCHER_GUI -o $(BINDIR)/HiddifyAdmin.exe ./cmd/launcher/main.c ./cmd/launcher/admin_windows_amd64.syso -L $(BINDIR) -l:$(LIBNAME).dll -lshell32

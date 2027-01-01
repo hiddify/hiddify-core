@@ -3,6 +3,7 @@
 package adminbgservice
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -66,6 +67,10 @@ func serviceExecutable() (string, error) {
 
 // copyServiceFiles puts this program and its libraries beside executable (serviceExecutable). The
 // service is stopped; its files are free a moment later.
+//
+// Setup puts them there itself when it installs outside Program Files (inno_setup.sas), so only a portable
+// app copies. A program that copies itself and has the copy start with Windows is what behaviour blockers look
+// for, most likely why Kaspersky stopped HiddifyAdmin.exe as PDM:Trojan.Win32.Generic (hiddify-app#3221).
 func copyServiceFiles(executable string) error {
 	own, err := os.Executable()
 	if err != nil {
@@ -80,11 +85,51 @@ func copyServiceFiles(executable string) error {
 		if _, err := os.Stat(source); os.IsNotExist(err) && name != filepath.Base(own) {
 			continue // a core without naive has no libcronet.dll
 		}
-		if err := replaceFile(source, filepath.Join(folder, name)); err != nil {
+		target := filepath.Join(folder, name)
+		if sameContent(source, target) {
+			continue
+		}
+		if err := replaceFile(source, target); err != nil {
 			return fmt.Errorf("copy the VPN service's files: %w", err)
 		}
 	}
 	return nil
+}
+
+// sameContent says whether both files can be read and have the same bytes.
+func sameContent(a, b string) bool {
+	first, err := os.Open(a)
+	if err != nil {
+		return false
+	}
+	defer first.Close()
+	second, err := os.Open(b)
+	if err != nil {
+		return false
+	}
+	defer second.Close()
+	firstInfo, err := first.Stat()
+	if err != nil {
+		return false
+	}
+	secondInfo, err := second.Stat()
+	if err != nil || firstInfo.Size() != secondInfo.Size() {
+		return false
+	}
+	left, right := make([]byte, 1<<20), make([]byte, 1<<20)
+	for {
+		n, err := io.ReadFull(first, left)
+		m, secondErr := io.ReadFull(second, right)
+		if !bytes.Equal(left[:n], right[:m]) {
+			return false
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return secondErr == err
+		}
+		if err != nil || secondErr != nil {
+			return false
+		}
+	}
 }
 
 func replaceFile(source, target string) error {

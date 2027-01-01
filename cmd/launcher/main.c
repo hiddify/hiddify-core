@@ -175,7 +175,9 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
   return run(argc, argv);
 }
 #elif defined(_WIN32)
-int main(void) {
+// wmain, as the other two launchers have a wide entry point: with main(), AhnLab took the signed program for
+// Trojan/Win.Generic.R816342, and the portable zip with it.
+int wmain(void) {
   int argc = 0;
   char **argv = utf8_arguments(&argc);
   return run(argc, argv);

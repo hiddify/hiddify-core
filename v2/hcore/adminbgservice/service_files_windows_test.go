@@ -69,3 +69,29 @@ func TestStoreAppGone(t *testing.T) {
 		t.Fatal("an app on a drive that is not there is taken for a removed one")
 	}
 }
+
+func TestSameContent(t *testing.T) {
+	write := func(name string, size int, last byte) string {
+		content := make([]byte, size)
+		if size > 0 {
+			content[size-1] = last
+		}
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, size := range []int{0, 10, 1 << 20, 1<<20 + 5} {
+		a := write("a", size, 1)
+		if !sameContent(a, write("b", size, 1)) {
+			t.Errorf("equal files of %d bytes differ", size)
+		}
+		if size > 0 && sameContent(a, write("c", size, 2)) {
+			t.Errorf("different files of %d bytes are the same", size)
+		}
+		if sameContent(a, write("d", size+1, 1)) || sameContent(a, filepath.Join(t.TempDir(), "none")) {
+			t.Errorf("a file of %d bytes is the same as a longer or a missing one", size)
+		}
+	}
+}
