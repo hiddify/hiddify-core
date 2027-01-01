@@ -99,6 +99,8 @@ Added
 
 Fixed
 ~~~~~
+- Windows, proxy mode: when Windows shuts down or the user signs out, the core stops the connection and restores the system proxy. Windows ended it
+  without a word, and the next start could tell of a crash.
 - Hysteria2 with the obfuscation `webrtc` takes about half the processor time and is two to four times as fast. Masks over UDP no longer lose packets in
   fast downloads for lack of a large socket buffer.
 - A Hysteria2 server gets UDP packets of all sizes from Xray clients of v26.3.27 to v26.7.28. Large ones were lost. Behind a mask, such as `salamander`,
