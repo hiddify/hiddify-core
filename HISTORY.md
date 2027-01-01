@@ -33,6 +33,9 @@ Added
 - The finalmask `fakehost2` for servers over plain HTTP (WebSocket, HTTPUpgrade or XHTTP without TLS): a filter reads an allowed `Host`. Xray
   configs that dial through a freedom outbound with GFW-knocker's `"packets": "fakehost2"` are read; the setting was dropped
   (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#318).
+- The finalmask `udphop` has the mode `packetLocal` of GFW-knocker's Xray-core, with `packets`, `packetsReceived` and `resendAfter`: a new local port every
+  few packets, for filters that cut a UDP flow. Hysteria2, XHTTP over HTTP/3 and WireGuard work with it on a usual server. A config or link with it
+  gave an error (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#319).
 - WARP over MASQUE with HTTP/2 connects again at once when it meets a server of Cloudflare that refuses the TLS handshake (#318).
 - WireGuard and MASQUE outbounds of an Xray JSON config are read. They were left out (#317).
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
