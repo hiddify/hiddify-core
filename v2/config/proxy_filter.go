@@ -37,13 +37,14 @@ func FilteredProxies(ctx context.Context, input *option.Options, hopt *HiddifyOp
 	keepNames, dropNames := namePatterns(hopt.KeepNames), namePatterns(hopt.DropNames)
 	keepProtocols, dropProtocols := lowerSet(hopt.KeepProtocols), lowerSet(hopt.DropProtocols)
 	keepCountries, dropCountries := countrySet(hopt.KeepCountries), countrySet(hopt.DropCountries)
+	names := proxyNames(ctx)
 	seen := make(map[[sha256.Size]byte]bool)
 	keep := make(map[string]bool)
 	consider := func(tag, typ string, options any, content func() ([]byte, error)) {
 		if !isUserProxy(tag, typ) {
 			return
 		}
-		name := ProxyDisplayName(tag)
+		name := ProxyDisplayName(names.Of(tag))
 		if len(keepNames) > 0 && !matchesAny(keepNames, name) {
 			return
 		}
@@ -53,7 +54,7 @@ func FilteredProxies(ctx context.Context, input *option.Options, hopt *HiddifyOp
 		if len(keepProtocols) > 0 && !keepProtocols[strings.ToLower(typ)] {
 			return
 		}
-		country := countryFromName(tag)
+		country := countryFromName(names.Of(tag))
 		if len(keepCountries) > 0 && !keepCountries[country] || dropCountries[country] {
 			return
 		}

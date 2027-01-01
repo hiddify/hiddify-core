@@ -3,6 +3,7 @@ package config
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,6 +77,74 @@ func TestStableProxyTagsKeepTheOldTagsOfUnchangedProxies(t *testing.T) {
 	_, renamed, err = StableProxyTags(ctx, again, previousItems(t, ctx, parseOptions(t, ctx, `{"outbounds": [`+ss("a § 0", "a.example.com", 443)+`]}`)))
 	require.NoError(t, err)
 	require.Equal(t, 0, renamed)
+}
+
+// A server that the panel only renamed keeps its tag, and with it its connections, its ping and the user's
+// pick. People read, and filter by, the name it has now (#280).
+func TestProxyNamesAreThoseOfTheProfile(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	profile := func(outbounds ...string) *option.Options {
+		return parseOptions(t, ctx, `{"outbounds": [`+strings.Join(outbounds, ", ")+`]}`)
+	}
+	items := previousItems(t, ctx, profile(ss("Germany § 0", "a.example.com", 443), ss("Netherlands § 1", "b.example.com", 443)))
+	require.Empty(t, NamesOf(items))
+
+	input := profile(ss("New § 0", "n.example.com", 443), ss("🇫🇷 Paris § 1", "a.example.com", 443), ss("Netherlands § 2", "b.example.com", 443))
+	items, _, err := StableProxyTags(ctx, input, items)
+	require.NoError(t, err)
+	require.Equal(t, []string{"New § 0", "Germany § 0", "Netherlands § 1"}, tagsOf(input))
+	names := NamesOf(items)
+	require.Equal(t, ProxyNames{"Germany § 0": "🇫🇷 Paris § 1"}, names, "another number is no other name")
+
+	named := WithProxyNames(ctx, names)
+	for name, tc := range map[string]struct {
+		hopt HiddifyOptions
+		want map[string]bool
+	}{
+		"new name":    {HiddifyOptions{KeepNames: []string{"paris"}}, map[string]bool{"Germany § 0": true}},
+		"old name":    {HiddifyOptions{KeepNames: []string{"germany"}}, map[string]bool{}},
+		"new country": {HiddifyOptions{KeepCountries: []string{"FR"}}, map[string]bool{"Germany § 0": true}},
+	} {
+		require.Equal(t, tc.want, FilteredProxies(named, input, &tc.hopt), name)
+	}
+
+	// the next update knows them still, and a second new name replaces the first
+	input = profile(ss("Lyon § 0", "a.example.com", 443), ss("New § 1", "n.example.com", 443))
+	items, _, err = StableProxyTags(ctx, input, items)
+	require.NoError(t, err)
+	require.Equal(t, ProxyNames{"Germany § 0": "Lyon § 0"}, NamesOf(items))
+	// and the old name again is none to tell
+	input = profile(ss("Germany § 5", "a.example.com", 443))
+	items, _, err = StableProxyTags(ctx, input, items)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Germany § 0"}, tagsOf(input))
+	require.Empty(t, NamesOf(items))
+}
+
+// Two names of one server, turned around: each keeps its own tag.
+func TestStableProxyTagsGoWithTheirName(t *testing.T) {
+	ctx := libbox.BaseContext(nil)
+	a, b := ss("A § 0", "x.example.com", 443), ss("B § 1", "x.example.com", 443)
+	input := parseOptions(t, ctx, `{"outbounds": [`+ss("B § 0", "x.example.com", 443)+", "+ss("A § 1", "x.example.com", 443)+`]}`)
+	items, _, err := StableProxyTags(ctx, input, previousItems(t, ctx, parseOptions(t, ctx, `{"outbounds": [`+a+", "+b+`]}`)))
+	require.NoError(t, err)
+	require.Equal(t, []string{"B § 1", "A § 0"}, tagsOf(input))
+	require.Empty(t, NamesOf(items))
+}
+
+// A rule with a proxy filter goes by the name of now too.
+func TestRouteRuleFiltersByTheNewName(t *testing.T) {
+	ctx := WithProxyNames(libbox.BaseContext(nil), ProxyNames{"proxy-a": "Paris"})
+	hopt := chainTestOptions(t, `{"strict-proxy-filter":true,"route-rule":{"rules":[{"enabled":true,"outbound":"proxy","domain_suffix":["x.test"],"proxy_filter":"^paris$"}]}}`)
+	options, err := BuildConfig(ctx, hopt, &ReadOptions{Content: chainTestProfile})
+	require.NoError(t, err)
+	found := false
+	for _, rule := range options.Route.Rules {
+		if slices.Contains(rule.DefaultOptions.DomainSuffix, "x.test") && rule.DefaultOptions.RouteOptions.Outbound.Tag == "proxy-a" {
+			found = true
+		}
+	}
+	require.True(t, found, "the rule goes to the proxy with that name")
 }
 
 // A chain's links dial through the previous link: the tag of the detour is not part of the

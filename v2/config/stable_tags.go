@@ -21,6 +21,10 @@ import (
 // the proxies it connects through (their tags aside: they are renamed too), so the
 // hot reload keeps its instance and its ping. A new proxy whose tag an old one took gets a free
 // number. References follow the renaming: detours, group members, route and selector targets.
+//
+// A server that the panel only renamed is the same proxy, and keeps its tag too: its connections, its
+// ping and the user's pick stay. Its name for people, and for the filters they write, is the one of the
+// profile as it is now (ProxyNames); the tag kept showing the old one.
 
 // StableProxyTags renames the profile's proxies in input to the tags they had in previous (the
 // ProxyItems of the profile as last built, nil the first time), when their options are the same.
@@ -55,7 +59,7 @@ func StableProxyTags(ctx context.Context, input *option.Options, previous []Prox
 	*input = options
 	for i := range items {
 		if to, ok := rename[items[i].Tag]; ok {
-			items[i].Tag = to
+			items[i].inProfile, items[i].Tag = items[i].Tag, to
 		}
 	}
 	return items, len(rename), nil
@@ -70,6 +74,54 @@ type ProxyItem struct {
 	Fingerprint string
 	// own is the fingerprint without what it connects through
 	own string
+	// inProfile is the tag in the profile as it is now, when Tag is an older one
+	inProfile string
+}
+
+// profileTag is the tag that the profile gives the proxy now.
+func (i ProxyItem) profileTag() string {
+	if i.inProfile != "" {
+		return i.inProfile
+	}
+	return i.Tag
+}
+
+// ProxyNames are the tags that a profile gives its proxies now, by the older tags they run with. Only
+// those with another name are in it, not those that only got another number.
+type ProxyNames map[string]string
+
+// NamesOf are the names of items, as StableProxyTags returned them.
+func NamesOf(items []ProxyItem) ProxyNames {
+	var names ProxyNames
+	for _, item := range items {
+		if now := item.profileTag(); ProxyDisplayName(now) != ProxyDisplayName(item.Tag) {
+			if names == nil {
+				names = ProxyNames{}
+			}
+			names[item.Tag] = now
+		}
+	}
+	return names
+}
+
+// Of is the tag to read the name of a proxy from: the profile's of now, or tag itself.
+func (n ProxyNames) Of(tag string) string {
+	if now, renamed := n[tag]; renamed {
+		return now
+	}
+	return tag
+}
+
+type proxyNamesKey struct{}
+
+// WithProxyNames has a build with ctx match the user's filters with names.
+func WithProxyNames(ctx context.Context, names ProxyNames) context.Context {
+	return context.WithValue(ctx, proxyNamesKey{}, names)
+}
+
+func proxyNames(ctx context.Context) ProxyNames {
+	names, _ := ctx.Value(proxyNamesKey{}).(ProxyNames)
+	return names
 }
 
 // Fingerprints are the items by tag, as keep top keeps them.
@@ -203,24 +255,33 @@ func stableRenaming(oldItems, newItems []ProxyItem) map[string]string {
 }
 
 // matchedTags maps the tags of the new items that are proxies of the old ones too to the tags they have
-// there, in order of appearance for repeated ones.
+// there. Of several with the same options those with the same name belong together; what is left goes in
+// order of appearance.
 func matchedTags(oldItems, newItems []ProxyItem) map[string]string {
-	oldByFingerprint := make(map[string][]string)
-	for _, item := range oldItems {
-		oldByFingerprint[item.Fingerprint] = append(oldByFingerprint[item.Fingerprint], item.Tag)
-	}
 	matched := make(map[string]string)
 	taken := make(map[string]bool)
-	var unmatched []ProxyItem
-	for _, item := range newItems {
-		if tags := oldByFingerprint[item.Fingerprint]; len(tags) > 0 {
-			oldByFingerprint[item.Fingerprint] = tags[1:]
-			taken[tags[0]] = true
-			matched[item.Tag] = tags[0]
-			continue
+	match := func(items []ProxyItem, key func(ProxyItem) string) (unmatched []ProxyItem) {
+		oldTags := make(map[string][]string)
+		for _, item := range oldItems {
+			if !taken[item.Tag] {
+				oldTags[key(item)] = append(oldTags[key(item)], item.Tag)
+			}
 		}
-		unmatched = append(unmatched, item)
+		for _, item := range items {
+			if tags := oldTags[key(item)]; len(tags) > 0 {
+				oldTags[key(item)] = tags[1:]
+				taken[tags[0]] = true
+				matched[item.Tag] = tags[0]
+				continue
+			}
+			unmatched = append(unmatched, item)
+		}
+		return unmatched
 	}
+	unmatched := match(newItems, func(item ProxyItem) string {
+		return item.Fingerprint + ProxyDisplayName(item.profileTag())
+	})
+	unmatched = match(unmatched, func(item ProxyItem) string { return item.Fingerprint })
 	sameButTheirHops(unmatched, oldItems, taken, func(item ProxyItem, oldTag string) {
 		matched[item.Tag] = oldTag
 	})
@@ -243,10 +304,10 @@ func TagInProfile(ctx context.Context, input *option.Options, running []ProxyIte
 			return item.Tag, nil
 		}
 	}
-	name, _, _ := splitNumberedTag(tag)
+	name, _, _ := splitNumberedTag(NamesOf(running).Of(tag))
 	named := func(items []ProxyItem) (tags []string) {
 		for _, item := range items {
-			if itemName, _, _ := splitNumberedTag(item.Tag); itemName == name {
+			if itemName, _, _ := splitNumberedTag(item.profileTag()); itemName == name {
 				tags = append(tags, item.Tag)
 			}
 		}
@@ -266,7 +327,7 @@ func TagInProfile(ctx context.Context, input *option.Options, running []ProxyIte
 // either side it could be taken for.
 func sameButTheirHops(unmatched, oldItems []ProxyItem, taken map[string]bool, found func(item ProxyItem, oldTag string)) {
 	like := func(item ProxyItem) string {
-		name, _, _ := splitNumberedTag(item.Tag)
+		name, _, _ := splitNumberedTag(item.profileTag())
 		return item.own + name
 	}
 	oldTags, newItems := map[string][]string{}, map[string][]ProxyItem{}

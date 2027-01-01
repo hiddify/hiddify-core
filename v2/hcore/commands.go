@@ -54,14 +54,14 @@ func (h *HiddifyInstance) readStatus(prev *SystemInfo) *SystemInfo {
 			if currentOutBound, ok := box.Outbound().Outbound(config.OutboundSelectTag); ok {
 				if selectOutBound, ok := currentOutBound.(*group.Selector); ok {
 					current = groupNow(selectOutBound)
-					message.CurrentOutbound = TrimTagName(current)
+					message.CurrentOutbound = proxyName(current)
 				}
 			}
 			// if message.CurrentOutbound == config.OutboundURLTestTag {
 			if currentOutBound, ok := box.Outbound().Outbound(current); ok {
 				if g, ok := currentOutBound.(adapter.OutboundGroup); ok {
 					if now := connectedVia(g); now != "" {
-						message.CurrentOutbound = fmt.Sprint(message.CurrentOutbound, "→", TrimTagName(now))
+						message.CurrentOutbound = fmt.Sprint(message.CurrentOutbound, "→", proxyName(now))
 					}
 				}
 			}

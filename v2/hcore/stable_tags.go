@@ -3,7 +3,9 @@ package hcore
 import (
 	"context"
 	"fmt"
+	"maps"
 	"sync"
+	"sync/atomic"
 
 	"github.com/sagernet/sing-box/option"
 
@@ -18,6 +20,29 @@ var lastProfile struct {
 	key   string               // see profileKey
 	items []config.ProxyItem   // the profile's proxies as last built, with their stable tags
 	hop   config.ChainHopItems // those of the profile the chain hop uses, as last built
+}
+
+// proxyNames are the names that the profile gives the proxies with an older tag now (config.ProxyNames).
+// Every look at the list of proxies reads them.
+var proxyNames atomic.Pointer[config.ProxyNames]
+
+// proxyName is the name of the proxy tag for people: the profile's of now.
+func proxyName(tag string) string {
+	if names := proxyNames.Load(); names != nil {
+		tag = names.Of(tag)
+	}
+	return TrimTagName(tag)
+}
+
+func sameNames(a, b *config.ProxyNames) bool {
+	var left, right config.ProxyNames
+	if a != nil {
+		left = *a
+	}
+	if b != nil {
+		right = *b
+	}
+	return maps.Equal(left, right)
 }
 
 // profileKey tells a profile from another one: by its file, or by its name where only its content comes
