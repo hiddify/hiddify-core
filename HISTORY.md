@@ -99,6 +99,9 @@ Added
 
 Fixed
 ~~~~~
+- MASQUE outbounds of XTLS's own Xray-core (v26.12.31) in an Xray JSON config are read, with a user and a password, with a key, and to WARP. Only
+  GFW-knocker's form was.
+- VMess without TLS downloads about 60 % faster from an Xray server, close to Xray's own client.
 - A `socks` proxy whose server is Xray 26.12 carries UDP to private addresses, such as the DNS server of the network behind it.
 - WireGuard with a `listen_port` that another program has on IPv4 or IPv6 tells it in the log and tries again. It listened on the other one alone,
   and peers reached the wrong program.

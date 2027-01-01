@@ -7,8 +7,11 @@ import (
 	"encoding/pem"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/sagernet/sing-box/common/cloudflare"
 )
 
 // Xray's WireGuard and MASQUE outbounds, which libxray writes no link for: they were left out. The names of
@@ -51,9 +54,13 @@ func xrayWireGuardLink(outbound map[string]any) string {
 	return xrayTunnelLink("wireguard", outbound, key, endpoint, values)
 }
 
-// xrayMasqueLink returns the masque:// link of outbound, or "" without a key or an address.
+// xrayMasqueLink returns the masque:// link of outbound, or "" without a key or an address. GFW-knocker's Xray-core has
+// everything in settings; XTLS's has the server there and the rest in streamSettings.masqueSettings.
 func xrayMasqueLink(outbound map[string]any) string {
 	settings, _ := outbound["settings"].(map[string]any)
+	if stream, _ := outbound["streamSettings"].(map[string]any); settings["endpoint"] == nil && settings["port"] != nil {
+		return xtlsMasqueLink(outbound, settings, stream)
+	}
 	key, _ := settings["privateKey"].(string)
 	if block, _ := pem.Decode([]byte(key)); block != nil {
 		key = base64.StdEncoding.EncodeToString(block.Bytes)
@@ -91,6 +98,75 @@ func xrayMasqueLink(outbound map[string]any) string {
 	return link
 }
 
+// xtlsMasqueLink returns the link of a MASQUE outbound of XTLS's Xray-core (from v26.12 on): one to Cloudflare's WARP
+// has a key, in masqueSettings.warp, and any other a user name and a password.
+func xtlsMasqueLink(outbound, settings, stream map[string]any) string {
+	masque, _ := stream["masqueSettings"].(map[string]any)
+	tlsSettings, _ := stream["tlsSettings"].(map[string]any)
+	server, _ := settings["address"].(string)
+	port := xrayText(settings["port"])
+	if security, _ := stream["security"].(string); server == "" || port == "" || port == "0" || !strings.EqualFold(security, "tls") {
+		return ""
+	}
+	alpn := xrayStrings(tlsSettings["alpn"])
+	http2 := slices.Contains(alpn, "h2") && !slices.Contains(alpn, "h3") // as Xray chooses
+	endpoint := net.JoinHostPort(strings.Trim(server, "[]"), port)
+	serverName := xrayText(tlsSettings["serverName"])
+	var link string
+	if warp, isWARP := masque["warp"].(map[string]any); isWARP {
+		key, public := xrayDERKey(warp["privateKey"]), xrayDERKey(warp["publicKey"])
+		if key == "" {
+			return ""
+		}
+		if serverName == "" && !cloudflare.IsWARPHost(endpoint) {
+			serverName = server // without a name the link is taken for Cloudflare's
+		}
+		values := url.Values{"transport": {"h3"}, "insecure": {"0"}}
+		setValue(values, "peer", public)
+		setValue(values, "address", strings.Join(xrayStrings(warp["address"]), ","))
+		setValue(values, "sni", serverName)
+		if http2 {
+			values.Set("transport", "h2")
+			setValue(values, "fp", xrayText(tlsSettings["fingerprint"]))
+		}
+		link = xrayTunnelLink("masque", outbound, key, endpoint, values)
+	} else {
+		values := url.Values{"protocol": {"connect-ip"}, "version": {"3"}}
+		setValue(values, "user", xrayText(masque["user"]))
+		setValue(values, "pass", xrayText(masque["pass"]))
+		setValue(values, "path", xrayText(masque["path"]))
+		setValue(values, "host", xrayText(masque["host"]))
+		if headers, _ := masque["headers"].(map[string]any); len(headers) > 0 {
+			if content, err := json.Marshal(headers); err == nil {
+				values.Set("headers", string(content))
+			}
+		}
+		setValue(values, "sni", serverName)
+		setValue(values, "pcs", xrayText(tlsSettings["pinnedPeerCertSha256"]))
+		if insecure, _ := tlsSettings["allowInsecure"].(bool); insecure {
+			values.Set("insecure", "1")
+		}
+		if http2 {
+			values.Set("version", "2")
+			setValue(values, "fp", xrayText(tlsSettings["fingerprint"]))
+		}
+		link = xrayTunnelLink("masque", outbound, "", endpoint, values)
+	}
+	if http2 {
+		link = withKnockerMasks(link, outbound)
+	}
+	return link
+}
+
+// xrayDERKey is a key in base64, from that or from PEM.
+func xrayDERKey(value any) string {
+	text, _ := value.(string)
+	if block, _ := pem.Decode([]byte(text)); block != nil {
+		return base64.StdEncoding.EncodeToString(block.Bytes)
+	}
+	return strings.TrimSpace(text)
+}
+
 func xrayTunnelLink(scheme string, outbound map[string]any, key, endpoint string, values url.Values) string {
 	host, port, err := net.SplitHostPort(endpoint)
 	if err != nil || host == "" || port == "" {
@@ -106,7 +182,11 @@ func xrayTunnelLink(scheme string, outbound map[string]any, key, endpoint string
 		}
 	}
 	tag, _ := outbound["tag"].(string)
-	return scheme + "://" + url.QueryEscape(key) + "@" + net.JoinHostPort(host, port) + "?" + values.Encode() + "#" + url.PathEscape(tag)
+	user := ""
+	if key != "" {
+		user = url.QueryEscape(key) + "@"
+	}
+	return scheme + "://" + user + net.JoinHostPort(host, port) + "?" + values.Encode() + "#" + url.PathEscape(tag)
 }
 
 func setValue(values url.Values, name, value string) {

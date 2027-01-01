@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -126,6 +127,75 @@ func TestXrayJSONMasque(t *testing.T) {
 				require.Empty(t, outbound.FinalMask.TCP)
 				require.Len(t, outbound.FinalMask.UDP, 1)
 			}
+		})
+	}
+}
+
+// The MASQUE outbounds of XTLS's own Xray-core (v26.12.31) were left out: only GFW-knocker's form was read.
+func TestXrayJSONMasqueOfXTLS(t *testing.T) {
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	require.NoError(t, err)
+	public, err := x509.MarshalPKIXPublicKey(&private.PublicKey)
+	require.NoError(t, err)
+	key, peer := base64.StdEncoding.EncodeToString(der), base64.StdEncoding.EncodeToString(public)
+	pin := hex.EncodeToString(bytes.Repeat([]byte{7}, sha256.Size))
+	stream := func(alpn, masque string) string {
+		return `"network":"masque","security":"tls","tlsSettings":{"serverName":"sni.example","pinnedPeerCertSha256":"` + pin + `","fingerprint":"firefox"` + alpn + `},"masqueSettings":{` + masque + `}`
+	}
+	const settings = `"address":"192.0.2.1","port":8443`
+
+	t.Run("a user and a password", func(t *testing.T) {
+		for alpn, version := range map[string]int{``: 3, `,"alpn":["h3"]`: 3, `,"alpn":["h2"]`: 2, `,"alpn":["h3","h2"]`: 3} {
+			options, err := parseXrayTunnel(t, "masque", settings, stream(alpn, `"user":"me","pass":"p&s/+=w#rd","path":"/m/*/*/","host":"front.example","headers":{"X-A":"b"}`))
+			require.NoError(t, err)
+			require.Len(t, options.Endpoints, 1)
+			endpoint := options.Endpoints[0].Options.(*option.MASQUEClientEndpointOptions)
+			require.Equal(t, "192.0.2.1", endpoint.Server)
+			require.EqualValues(t, 8443, endpoint.ServerPort)
+			require.Equal(t, "me", endpoint.Username)
+			require.Equal(t, "p&s/+=w#rd", endpoint.Password)
+			require.Equal(t, "/m/*/*/", endpoint.Path)
+			require.Equal(t, version, endpoint.Version, alpn)
+			headers := endpoint.Headers.Build()
+			require.Equal(t, "front.example", headers.Get("Host"))
+			require.Equal(t, "b", headers.Get("X-A"))
+			require.Equal(t, "sni.example", endpoint.TLS.ServerName)
+			require.False(t, endpoint.TLS.Insecure)
+			require.Len(t, endpoint.TLS.CertificateSHA256, 1)
+			require.Equal(t, version == 2, endpoint.TLS.UTLS != nil && endpoint.TLS.UTLS.Enabled)
+		}
+	})
+	t.Run("a server of its own by key", func(t *testing.T) {
+		for alpn, transport := range map[string]string{``: "h3", `,"alpn":["h2"]`: "h2"} {
+			options, err := parseXrayTunnel(t, "masque", settings, stream(alpn, `"warp":{"privateKey":"`+key+`","publicKey":"`+peer+`","address":["172.16.0.2/32"]}`))
+			require.NoError(t, err)
+			require.Len(t, options.Outbounds, 1)
+			outbound := options.Outbounds[0].Options.(*option.MASQUEOutboundOptions)
+			require.Equal(t, transport, outbound.VHTTP)
+			require.Equal(t, "192.0.2.1:8443", outbound.Device.EndpointV4)
+			require.Equal(t, key, outbound.Device.PrivateKey)
+			require.Equal(t, peer, outbound.Device.EndpointPublicKey)
+			require.Equal(t, "172.16.0.2", outbound.Device.IPv4)
+			require.Equal(t, "sni.example", outbound.ServerName)
+			require.Nil(t, outbound.Scanner)
+		}
+	})
+	t.Run("WARP", func(t *testing.T) {
+		options, err := parseXrayTunnel(t, "masque", `"address":"162.159.198.2","port":443`, `"network":"masque","security":"tls","masqueSettings":{"warp":{"privateKey":"`+key+`","publicKey":"`+peer+`","address":["172.16.0.2/32"]}}`)
+		require.NoError(t, err)
+		require.Len(t, options.Endpoints, 1)
+		require.NotNil(t, options.Endpoints[0].Options.(*option.WARPEndpointOptions).MASQUE)
+	})
+	for name, test := range map[string][2]string{
+		"no TLS":       {settings, `"network":"masque","masqueSettings":{"user":"me","pass":"x"}`},
+		"no server":    {`"port":443`, stream("", `"user":"me"`)},
+		"WARP, no key": {settings, stream("", `"warp":{"address":["172.16.0.2/32"]}`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := parseXrayTunnel(t, "masque", test[0], test[1])
+			require.ErrorContains(t, err, "masque: its settings could not be read")
 		})
 	}
 }
