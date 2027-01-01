@@ -842,6 +842,13 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if err != nil {
 		return err
 	}
+	// Only a group lets the monitor try a failed name through another member.
+	// The comparison switch applies to the whole profile.
+	if appRules.protectedGroup && options.Experimental != nil && options.Experimental.Monitoring != nil {
+		if check := options.Experimental.Monitoring.FailureCheck; check != nil {
+			check.DisableComparison = true
+		}
+	}
 	useAppRules := hopt.RouteRule != nil && hopt.RouteRule.RouteRule != nil
 	if useAppRules {
 		options.Outbounds = append(options.Outbounds, appRules.outbounds...)

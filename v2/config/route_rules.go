@@ -68,7 +68,8 @@ type appRouteRules struct {
 
 	// where the proxy filters send their rules' traffic, each once: their groups, and the proxies
 	// a filter picked alone
-	proxyTargets []string
+	proxyTargets   []string
+	protectedGroup bool
 }
 
 // buildAppRouteRules builds the app's rules for the config built so far (options), whose
@@ -296,9 +297,17 @@ func (b *appRouteRules) add(rule *Rule, proxy, server string) {
 		if proxy == "" {
 			proxy = b.proxyOutbound(filter)
 		}
-		if (b.hopt.StrictProxyFilter || rule.GetProxyDns() != "") && filter != "" && proxy == b.hopt.mainDetour() {
-			outbound = Outbound_block
-			break
+		if filter != "" && (b.hopt.StrictProxyFilter || rule.GetProxyDns() != "") {
+			if proxy == b.hopt.mainDetour() {
+				outbound = Outbound_block
+				break
+			}
+			// A proxy name can contain the group marker too. Only count selectors we built.
+			if !b.protectedGroup {
+				b.protectedGroup = slices.ContainsFunc(b.outbounds, func(out option.Outbound) bool {
+					return out.Type == C.TypeSelector && out.Tag == proxy
+				})
+			}
 		}
 		// a proxy filter's group or proxy, or the main proxy (see proxyOutbound); the IPv6 it cannot
 		// carry is refused before the sniff rule, beside the main proxy's (setRoutingOptions)

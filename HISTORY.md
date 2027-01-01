@@ -56,6 +56,10 @@ Added
   with the finalmask `sni-fragment` (#304).
 - `keep-top-ports`: only the profile's proxies whose server is on one of these ports run. One with no single port (WARP,
   port hopping) stays only when `keep-top-protocols` names its protocol. The hop's `profile.filter` has it too.
+- When a rule with strict proxy filtering or `proxy_dns` selects a group of two or more proxies, the failure monitor no longer
+  tries a failed site through other proxies. This affects the whole profile. A proxy that answers its ping but has never
+  carried traffic can go undetected. A proxy marked as failed for its sites stays failed until one of them or another
+  connection answers through it, even if the sites themselves went down. Scheduled probes still use the shared test URLs.
 - A domain rule with a proxy filter can set `proxy_dns` to an IP-based resolver such as `https://192.0.2.1:7443/dns-query`.
   Only that resolver answers the rule's names for the apps, through the filtered proxy. An unavailable filter blocks the
   rule and refuses its DNS queries. A rule with any other condition, or fake DNS, makes it an error at start (#303).
