@@ -11,14 +11,17 @@ import (
 )
 
 type fakeLanFirewall struct {
-	calls []uint16 // the port allowed, 0 for a removal
+	calls []string // the TCP ports allowed, empty for a removal
 	fail  error
 }
 
-func (f *fakeLanFirewall) Allow(port uint16) error { f.calls = append(f.calls, port); return f.fail }
-func (f *fakeLanFirewall) Remove() error           { f.calls = append(f.calls, 0); return f.fail }
+func (f *fakeLanFirewall) Allow(ports adminbg.Ports) error {
+	f.calls = append(f.calls, ports.TCP+"/"+ports.UDP)
+	return f.fail
+}
+func (f *fakeLanFirewall) Remove() error { f.calls = append(f.calls, ""); return f.fail }
 
-func (f *fakeLanFirewall) expect(t *testing.T, step string, calls ...uint16) {
+func (f *fakeLanFirewall) expect(t *testing.T, step string, calls ...string) {
 	t.Helper()
 	if !slices.Equal(f.calls, calls) {
 		t.Fatalf("%s: the firewall was asked %v, want %v", step, f.calls, calls)
@@ -37,17 +40,17 @@ func TestLanSharingRuleFollowsTheSettings(t *testing.T) {
 	firewall := &fakeLanFirewall{}
 	guard := &lanSharingGuard{firewall: firewall}
 	guard.restore()
-	firewall.expect(t, "the service starts", 0)
+	firewall.expect(t, "the service starts", "")
 	guard.apply(lanOff)
 	guard.remove()
 	firewall.expect(t, "nothing shared")
 	guard.apply(lanShared)
 	guard.apply(lanShared)
-	firewall.expect(t, "shared, and reloaded", 12338)
+	firewall.expect(t, "shared, and reloaded", "12338/")
 	guard.apply(lanOther)
-	firewall.expect(t, "another port", 12400)
+	firewall.expect(t, "another port", "12400/")
 	guard.apply(lanNoSecret)
-	firewall.expect(t, "the secret removed", 0)
+	firewall.expect(t, "the secret removed", "")
 	guard.apply("not JSON")
 	firewall.expect(t, "settings that can not be read")
 
@@ -58,7 +61,7 @@ func TestLanSharingRuleFollowsTheSettings(t *testing.T) {
 	firewall.fail = nil
 	guard.remove()
 	guard.remove()
-	firewall.expect(t, "a removal that failed", 12338, 0, 0)
+	firewall.expect(t, "a removal that failed", "12338/", "", "")
 }
 
 // The rule is there only while an engine shares.
@@ -68,12 +71,12 @@ func TestLanSharingRuleGoesWithTheEngine(t *testing.T) {
 	firewall := &fakeLanFirewall{}
 	applyEngine = func(context.Context, *adminbg.Options, libbox.PlatformInterface) error { return nil }
 	stopEngine = func() error {
-		firewall.expect(t, "before the engine closes", 0)
+		firewall.expect(t, "before the engine closes", "")
 		return nil
 	}
 	s := &hiddifyAdminBG{lanSharing: &lanSharingGuard{firewall: firewall}, fullCore: true}
 	s.lanSharing.apply(lanShared)
-	firewall.expect(t, "shared", 12338)
+	firewall.expect(t, "shared", "12338/")
 	if err := s.closeRunning(); err != nil {
 		t.Fatal(err)
 	}

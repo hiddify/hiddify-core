@@ -8,6 +8,8 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing/common/json/badoption"
+
+	"github.com/hiddify/hiddify-core/v2/panel"
 )
 
 // lanFacingInbounds are the tags of the inbounds the local network reaches while the VPN is
@@ -21,7 +23,8 @@ func lanFacingInbounds(inbounds []option.Inbound, hopt *HiddifyOptions) []string
 	for _, inbound := range inbounds {
 		tag := inbound.Tag
 		switch {
-		case strings.HasPrefix(tag, InboundLanSharingTag):
+		case strings.HasPrefix(tag, InboundLanSharingTag),
+			strings.HasPrefix(tag, panel.InboundPrefix) && !hopt.Panel.Internet:
 			tags = append(tags, tag)
 		case strings.HasPrefix(tag, InboundTProxy), strings.HasPrefix(tag, InboundRedirect), strings.HasPrefix(tag, InboundDirectTag):
 			if strings.HasSuffix(tag, "0.0.0.0") || strings.HasSuffix(tag, "::") {

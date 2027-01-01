@@ -40,7 +40,7 @@ func (s *CoreService) FetchUrl(ctx context.Context, req *FetchUrlRequest) (*Fetc
 	if req.TimeoutMs > 0 {
 		timeout = time.Duration(req.TimeoutMs) * time.Millisecond
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(withTrustedKey(ctx, req.TrustedKey), timeout)
 	defer cancel()
 
 	target, err := subscriptionTarget(req.Url)
@@ -202,7 +202,9 @@ func (t chromeTransport) RoundTrip(request *http.Request) (*http.Response, error
 		if roots == nil {
 			roots = systemAndBundledRoots()
 		}
-		tlsConn := utls.UClient(conn, &utls.Config{ServerName: host, RootCAs: roots}, utls.HelloChrome_Auto)
+		tlsConfig := &utls.Config{ServerName: host, RootCAs: roots}
+		trustKey(ctx, tlsConfig)
+		tlsConn := utls.UClient(conn, tlsConfig, utls.HelloChrome_Auto)
 		if err := tlsConn.HandshakeContext(ctx); err != nil {
 			return fail(&tlsHandshakeError{err})
 		}
@@ -272,7 +274,11 @@ func fetchURLFailure(ctx context.Context, err error) (*FetchUrlResponse, error) 
 	if errors.As(err, &urlErr) {
 		err = urlErr.Err
 	}
-	return &FetchUrlResponse{Error: classifyFetchURLError(ctx, err), ErrorDetail: redact.String(err.Error())}, nil
+	response := &FetchUrlResponse{Error: classifyFetchURLError(ctx, err), ErrorDetail: redact.String(err.Error())}
+	if response.Error == FetchUrlError_FETCH_URL_ERROR_CERTIFICATE {
+		response.CertificateKey = selfSignedKey(err)
+	}
+	return response, nil
 }
 
 func classifyFetchURLError(ctx context.Context, err error) FetchUrlError {

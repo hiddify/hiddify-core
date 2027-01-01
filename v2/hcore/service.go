@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/hiddify/hiddify-core/v2/config"
+	"github.com/hiddify/hiddify-core/v2/panel"
 
 	box "github.com/sagernet/sing-box"
 
@@ -125,19 +126,24 @@ func buildService(ctx context.Context, options option.Options, created *atomic.P
 	// ctx = filemanager.WithDefault(ctx, sWorkingPath, sTempPath, sUserID, sGroupID)
 	ctx = config.WithoutPrograms(ctx) // here, as every config passes: built, raw, tunnel service, reload
 	logInterface := LogInterface{}
+	var instance *daemon.StartedService
 	bopts := daemon.ServiceOptions{
 		Context:     ctx,
 		Debug:       static.debug.Load(),
 		LogMaxLines: 100,
 		// Options:           *options,
-		Handler:       &logInterface,
-		ExtraServices: extraServices(),
+		Handler: &logInterface,
+		ExtraServices: append(extraServices(), panel.NewMeter(func() context.Context {
+			return instance.Instance().Context()
+		}, func(err error) {
+			Log(LogLevel_WARNING, LogType_CORE, "panel: ", err.Error())
+		})),
 	}
 	withOOMKiller(ctx, &bopts)
 	watch := newStopwatch("start/service")
 	// no check of the config before: it makes every outbound once, only to close it, and the start
 	// itself fails with the same error
-	instance := daemon.NewStartedService(bopts)
+	instance = daemon.NewStartedService(bopts)
 	if created != nil {
 		created.Store(instance)
 	}

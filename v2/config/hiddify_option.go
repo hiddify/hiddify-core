@@ -230,6 +230,8 @@ type InboundOptions struct {
 	KillSwitch         bool `json:"kill-switch,omitempty"`
 	KillSwitchAllowLAN bool `json:"kill-switch-allow-lan"`
 	KillSwitchFirewall bool `json:"kill-switch-firewall"`
+	// Panel is who the connection is shared with, beside the shared password (panel.go).
+	Panel PanelOptions `json:"panel,omitempty"`
 }
 
 type URLTestOptions struct {

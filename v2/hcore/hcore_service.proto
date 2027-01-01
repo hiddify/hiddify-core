@@ -139,4 +139,14 @@ service Core {
   // took from another profile, that profile's content is given. A proxy
   // not found is a response with its error set, not a gRPC error.
   rpc TagInProfile (TagInProfileRequest) returns (TagInProfileResponse);
+  // The small panel's users, kept by this core. The app sends them back in the settings
+  // (HiddifyOptions.panel.users), which the engine serves. A refused change (a name or password
+  // taken) is a gRPC error with code InvalidArgument.
+  rpc PanelUsers (hcommon.Empty) returns (PanelUserList);
+  rpc PanelSaveUser (PanelUser) returns (PanelUserList);
+  rpc PanelDeleteUser (PanelUserID) returns (PanelUserList);
+  // The traffic the engine counted for the users, and what their clients need. Ask the core that
+  // runs the connection.
+  rpc PanelStatus (hcommon.Empty) returns (PanelStatusResponse);
+  rpc PanelResetTraffic (PanelUserID) returns (hcommon.Response);
 }

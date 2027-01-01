@@ -78,6 +78,7 @@ func hotReloadLocked(ctx context.Context, in *StartRequest, hopt *config.Hiddify
 			return response, err
 		}
 		// same as start: WAITING until the lowest-group pings decide STARTED / NO_AVAILABLE_PROXIES
+		syncPanelPage()
 		if response, ok := setCoreStatusIf([]CoreStates{CoreStates_HOT_RELOADING}, CoreStates_WAITING, MessageType_EMPTY, ""); ok {
 			startConnectivityWatcher()
 			return response, nil

@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- Internal panel: people share this device's connection, on its network or from the internet, each with a password, a traffic count and one link
+  (Hysteria2, VLESS encryption, Shadowsocks, IKEv2, SOCKS). The LAN sharing port no longer answers a public address.
 - Hysteria2 with the obfuscation `webrtc`, which looks like a browser's video call: from links (`obfs=webrtc&obfs-password=`), Clash configs and
   sing-box JSON, for servers of mihomo, Aetheria and Hiddify (hiddify-sing-box/docs/hiddify/features/protocols/hysteria2-webrtc.en.md).
 - Xray-core 26.12.31. The new finalmask `tsudoku` hides the traffic of Hysteria2 and other protocols; a server needs the same mask, Xray's or

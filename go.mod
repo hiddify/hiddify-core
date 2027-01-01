@@ -24,6 +24,7 @@ require (
 	github.com/miekg/dns v1.1.75
 	github.com/quic-go/quic-go v0.59.1
 	github.com/refraction-networking/utls v1.8.3-0.20261118233537-360383f893fb
+	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff
 	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b
 	github.com/sagernet/sing v0.9.7-0.20261221092956-36ef201ba833
 	github.com/sagernet/sing-box v1.13.0
@@ -205,7 +206,6 @@ require (
 	github.com/refraction-networking/obfs4 v0.1.2 // indirect
 	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/rs/cors v1.11.1 // indirect
-	github.com/sagernet/bbolt v0.0.0-20261124060517-2ab7bd6d2bff // indirect
 	github.com/sagernet/cors v1.2.1 // indirect
 	github.com/sagernet/cronet-go v0.0.0-20261219121230-29b0a1b87e3e // indirect
 	github.com/sagernet/cronet-go/all v0.0.0-20261219121230-29b0a1b87e3e // indirect

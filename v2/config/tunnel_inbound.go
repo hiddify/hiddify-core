@@ -23,6 +23,9 @@ func tunnelInboundRules(endpoints []option.Endpoint) []option.Rule {
 	var closed badoption.Listable[string]
 	var rules []option.Rule
 	for _, end := range endpoints {
+		if end.Tag == EndpointPanelIKEv2Tag { // the panel's users reach the proxy (panelGuardRules)
+			continue
+		}
 		tailscale, ok := end.Options.(*option.TailscaleEndpointOptions)
 		if !ok || !tailscale.AdvertiseExitNode && len(tailscale.AdvertiseRoutes) == 0 {
 			closed = append(closed, end.Tag)

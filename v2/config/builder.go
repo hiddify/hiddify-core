@@ -139,6 +139,9 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 		return nil, err
 	}
 
+	if err := addPanel(&options, hopts); err != nil {
+		return nil, err
+	}
 	if err := setRoutingOptions(&options, hopts); err != nil {
 		return nil, err
 	}
@@ -726,7 +729,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) error {
 			Type: C.TypeMixed,
 			Tag:  listener.tag,
 			Options: &option.HTTPMixedInboundOptions{
-				ListenOptions:  option.ListenOptions{Listen: &addr, ListenPort: listener.port},
+				ListenOptions:  option.ListenOptions{Listen: &addr, ListenPort: listener.port, PrivateSourceOnly: listener.privateOnly},
 				Users:          listener.users,
 				SetSystemProxy: listener.systemProxy,
 			},
@@ -1239,6 +1242,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	if err != nil {
 		return err
 	}
+	guard = append(panelGuardRules(options, hopt), guard...)
 	routeRules = append(append(tunnelInboundRules(options.Endpoints), guard...), routeRules...)
 	options.Route = &option.RouteOptions{
 		Rules:               routeRules,

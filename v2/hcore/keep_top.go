@@ -31,6 +31,10 @@ import (
 // config.InboundOptions.DelegateSystemProxy) takes it out of the config here and returns its
 // address, which is recorded (recordDelegatedSystemProxy) once the engine runs the config.
 func buildRunningConfig(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (*option.Options, *config.SystemProxyTarget, error) {
+	hopt, err := preparePanel(hopt)
+	if err != nil {
+		return nil, nil, err
+	}
 	options, err := buildConfigToRun(ctx, in, hopt)
 	if err != nil {
 		return nil, nil, err

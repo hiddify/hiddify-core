@@ -622,6 +622,9 @@ message FetchUrlRequest {
   // usable proxies, none, or is refused (4xx, but 401, 407 and 429). The answer with the most usable
   // proxies is returned, that of user_agent on a tie. Empty to ask as user_agent only.
   repeated string other_user_agents = 8;
+  // SHA-256 (hex) of the public key the user trusts for this URL: a server with that key is taken
+  // whatever its certificate says, and no other. Empty: the certificate must be valid.
+  string trusted_key = 9;
 }
 
 message HttpHeader {
@@ -665,6 +668,10 @@ message FetchUrlResponse {
   // "jsdelivr" or "github-proxy"; empty on an error. After more than one way, the error is that of
   // the direct download and error_detail tells every way tried.
   string via = 6;
+  // With FETCH_URL_ERROR_CERTIFICATE, the SHA-256 (hex) of the public key of a server whose
+  // certificate is self-signed: what trusted_key takes once the user trusts it. Empty for a
+  // certificate that is wrong in another way.
+  string certificate_key = 7;
 }
 
 message ServiceCheckRequest {
@@ -985,4 +992,44 @@ message TransferCheck {
   bool passed = 1;
   int32 time_ms = 2; // how long its transfers took when it passed; 0 otherwise
   int64 at = 3; // when it was checked, in Unix milliseconds
+}
+
+// The small panel: proxy servers on the local network with their own users (HiddifyOptions.panel).
+message PanelUser {
+  string id = 1; // empty for a new user
+  string name = 2;
+  string password = 3;
+}
+
+message PanelUserList {
+  repeated PanelUser users = 1;
+}
+
+message PanelUserID {
+  string id = 1;
+}
+
+message PanelTraffic {
+  string id = 1;
+  int64 upload = 2;   // bytes the user sent
+  int64 download = 3; // bytes the user received
+  // The address of the user's share page on the local network, what its QR code carries; empty while none is served. It
+  // is a secret: the page shows the password.
+  string page = 4;
+  // The same page for the internet; empty when the users may not come from there.
+  string internet_page = 5;
+}
+
+message PanelStatusResponse {
+  repeated PanelTraffic traffic = 1;
+  // This device's addresses on its local networks, what a client connects to.
+  repeated string addresses = 2;
+  // SHA-256 of the public key the share pages are served with, in hex. The app of a user shows it when
+  // it asks to trust the page, and this one shows it to compare.
+  string page_key = 3;
+  // This device's own public addresses: where users can reach it from the internet with no port
+  // forwarding.
+  repeated string public_addresses = 4;
+  // This core can open the IKEv2 ports (500 and 4500).
+  bool ikev2_available = 5;
 }

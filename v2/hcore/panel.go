@@ -1,0 +1,174 @@
+package hcore
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"strings"
+
+	"github.com/wlynxg/anet"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	C "github.com/sagernet/sing-box/constant"
+	N "github.com/sagernet/sing/common/network"
+
+	"github.com/hiddify/hiddify-core/v2/config"
+	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
+	"github.com/hiddify/hiddify-core/v2/hutils"
+	"github.com/hiddify/hiddify-core/v2/panel"
+)
+
+// ikev2Available says whether this core may open UDP 500: an administrator's, or any on macOS.
+// Android and iOS have no such right, and a port it can not open would fail the whole start.
+func ikev2Available() bool {
+	if C.IsAndroid || C.IsIos {
+		return false
+	}
+	return C.IsDarwin || hutils.IsAdmin()
+}
+
+// ownAddresses are this device's IPv4 addresses, tunnels left out: those of its local networks, and
+// the public ones, which the internet reaches it by.
+func ownAddresses() (local, public []string) {
+	interfaces, err := anet.Interfaces() // not net: Android 11+ refuses its netlink socket
+	if err != nil {
+		return nil, nil
+	}
+	for _, iface := range interfaces {
+		name := strings.ToLower(iface.Name)
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 ||
+			strings.Contains(name, "tun") || strings.Contains(name, "tap") || strings.Contains(name, "vpn") {
+			continue
+		}
+		own, err := anet.InterfaceAddrsByInterface(&iface)
+		if err != nil {
+			continue
+		}
+		for _, address := range own {
+			ipnet, ok := address.(*net.IPNet)
+			if !ok || ipnet.IP.To4() == nil || ipnet.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			ip, _ := netip.AddrFromSlice(ipnet.IP.To4())
+			switch {
+			case ip.IsPrivate():
+				local = append(local, ip.String())
+			case N.IsPublicAddr(ip) && !carrierNAT.Contains(ip):
+				public = append(public, ip.String())
+			}
+		}
+	}
+	return local, public
+}
+
+// carrierNAT are the addresses a provider shares among its customers: nobody reaches them from outside.
+var carrierNAT = netip.MustParsePrefix("100.64.0.0/10")
+
+// preparePanel gives the panel of the settings what the builder can not make itself, and tells
+// the meter who the users are. It returns the settings to build with.
+func preparePanel(hopt *config.HiddifyOptions) (*config.HiddifyOptions, error) {
+	if hopt == nil || !hopt.PanelActive() {
+		panel.Publish(nil)
+		return hopt, nil
+	}
+	settings := hopt.Panel
+	local, _ := ownAddresses()
+	hosts := local
+	if settings.Internet && settings.Host != "" {
+		hosts = append(hosts, settings.Host)
+	}
+	certs, err := panel.LoadCertificates(hosts)
+	if err != nil {
+		return nil, err
+	}
+	if !ikev2Available() {
+		certs.IKEv2Cert, certs.IKEv2Key = "", ""
+		if settings.IKEv2 {
+			Log(LogLevel_WARNING, LogType_CORE, "sharing: IKEv2 is off, as this core can not open UDP port 500 (it needs the VPN mode's or administrator rights)")
+		}
+	}
+	panel.SetUsers(settings.Users)
+	page := &panel.Page{
+		Port: settings.PagePort, Hysteria2Port: settings.Hysteria2Port, VLESSPort: settings.VLESSPort,
+		ShadowsocksPort: settings.ShadowsocksPort, IKEv2: settings.IKEv2 && certs.IKEv2Cert != "",
+		Users: settings.Users, Host: settings.Host, Internet: settings.Internet, Certificates: certs,
+	}
+	if !settings.NoProxy {
+		page.ProxyPort = hopt.LanSharingPort
+	}
+	if len(local) > 0 {
+		page.Address = local[0]
+	}
+	if page.Port == 0 {
+		page.Port = panel.DefaultPagePort
+	}
+	panel.Publish(page)
+	prepared := *hopt // the settings in use are not changed (useSettings)
+	prepared.Panel.Certificates = &certs
+	return &prepared, nil
+}
+
+func panelUsers(users []panel.User, err error) (*PanelUserList, error) {
+	if err != nil {
+		code := codes.InvalidArgument
+		if errors.Is(err, panel.ErrNoUser) {
+			code = codes.NotFound
+		}
+		return nil, status.Error(code, err.Error())
+	}
+	list := &PanelUserList{}
+	for _, user := range users {
+		list.Users = append(list.Users, &PanelUser{Id: user.ID, Name: user.Name, Password: user.Password})
+	}
+	return list, nil
+}
+
+func (s *CoreService) PanelUsers(context.Context, *hcommon.Empty) (*PanelUserList, error) {
+	return panelUsers(panel.Users())
+}
+
+func (s *CoreService) PanelSaveUser(_ context.Context, in *PanelUser) (*PanelUserList, error) {
+	return panelUsers(panel.Save(panel.User{ID: in.Id, Name: in.Name, Password: in.Password}))
+}
+
+func (s *CoreService) PanelDeleteUser(_ context.Context, in *PanelUserID) (*PanelUserList, error) {
+	return panelUsers(panel.Delete(in.Id))
+}
+
+func (s *CoreService) PanelStatus(context.Context, *hcommon.Empty) (*PanelStatusResponse, error) {
+	traffic, err := panel.TrafficByID()
+	if err != nil {
+		return nil, err
+	}
+	response := &PanelStatusResponse{Ikev2Available: ikev2Available(), PageKey: panel.PageKeyHash()}
+	response.Addresses, response.PublicAddresses = ownAddresses()
+	links := panel.PageLinks()
+	for id := range links {
+		if _, counted := traffic[id]; !counted {
+			traffic[id] = panel.Traffic{}
+		}
+	}
+	for id, bytes := range traffic {
+		response.Traffic = append(response.Traffic, &PanelTraffic{
+			Id: id, Upload: bytes.Upload, Download: bytes.Download, Page: links[id].Local, InternetPage: links[id].Internet,
+		})
+	}
+	return response, nil
+}
+
+func (s *CoreService) PanelResetTraffic(_ context.Context, in *PanelUserID) (*hcommon.Response, error) {
+	if err := panel.ResetTraffic(in.Id); err != nil {
+		return nil, err
+	}
+	return &hcommon.Response{Code: hcommon.ResponseCode_OK}, nil
+}
+
+// syncPanelPage serves the share pages of the config a hot reload applied; a start does it itself
+// (panel.Meter).
+func syncPanelPage() {
+	if err := panel.SyncPage(); err != nil {
+		Log(LogLevel_WARNING, LogType_CORE, err.Error())
+	}
+}

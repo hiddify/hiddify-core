@@ -19,7 +19,7 @@ const (
 	// when the first answer has proxies the others only may be better: they get as long as it took,
 	// twice, and no less than this. One the panel never answers held a good subscription for 10 s.
 	otherAgentsGrace = 2 * time.Second
-	otherAgentsMax     = 5
+	otherAgentsMax   = 5
 )
 
 // Panels pick what a subscription holds by the client that asks: one they do not know may get an

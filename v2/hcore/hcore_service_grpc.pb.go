@@ -72,6 +72,11 @@ const (
 	Core_AnswerAuthChallenge_FullMethodName     = "/hcore.Core/AnswerAuthChallenge"
 	Core_SignInProxy_FullMethodName             = "/hcore.Core/SignInProxy"
 	Core_TagInProfile_FullMethodName            = "/hcore.Core/TagInProfile"
+	Core_PanelUsers_FullMethodName              = "/hcore.Core/PanelUsers"
+	Core_PanelSaveUser_FullMethodName           = "/hcore.Core/PanelSaveUser"
+	Core_PanelDeleteUser_FullMethodName         = "/hcore.Core/PanelDeleteUser"
+	Core_PanelStatus_FullMethodName             = "/hcore.Core/PanelStatus"
+	Core_PanelResetTraffic_FullMethodName       = "/hcore.Core/PanelResetTraffic"
 )
 
 // CoreClient is the client API for Core service.
@@ -210,6 +215,16 @@ type CoreClient interface {
 	// took from another profile, that profile's content is given. A proxy
 	// not found is a response with its error set, not a gRPC error.
 	TagInProfile(ctx context.Context, in *TagInProfileRequest, opts ...grpc.CallOption) (*TagInProfileResponse, error)
+	// The small panel's users, kept by this core. The app sends them back in the settings
+	// (HiddifyOptions.panel.users), which the engine serves. A refused change (a name or password
+	// taken) is a gRPC error with code InvalidArgument.
+	PanelUsers(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*PanelUserList, error)
+	PanelSaveUser(ctx context.Context, in *PanelUser, opts ...grpc.CallOption) (*PanelUserList, error)
+	PanelDeleteUser(ctx context.Context, in *PanelUserID, opts ...grpc.CallOption) (*PanelUserList, error)
+	// The traffic the engine counted for the users, and what their clients need. Ask the core that
+	// runs the connection.
+	PanelStatus(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*PanelStatusResponse, error)
+	PanelResetTraffic(ctx context.Context, in *PanelUserID, opts ...grpc.CallOption) (*hcommon.Response, error)
 }
 
 type coreClient struct {
@@ -857,6 +872,56 @@ func (c *coreClient) TagInProfile(ctx context.Context, in *TagInProfileRequest, 
 	return out, nil
 }
 
+func (c *coreClient) PanelUsers(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*PanelUserList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PanelUserList)
+	err := c.cc.Invoke(ctx, Core_PanelUsers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) PanelSaveUser(ctx context.Context, in *PanelUser, opts ...grpc.CallOption) (*PanelUserList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PanelUserList)
+	err := c.cc.Invoke(ctx, Core_PanelSaveUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) PanelDeleteUser(ctx context.Context, in *PanelUserID, opts ...grpc.CallOption) (*PanelUserList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PanelUserList)
+	err := c.cc.Invoke(ctx, Core_PanelDeleteUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) PanelStatus(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*PanelStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PanelStatusResponse)
+	err := c.cc.Invoke(ctx, Core_PanelStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *coreClient) PanelResetTraffic(ctx context.Context, in *PanelUserID, opts ...grpc.CallOption) (*hcommon.Response, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(hcommon.Response)
+	err := c.cc.Invoke(ctx, Core_PanelResetTraffic_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // CoreServer is the server API for Core service.
 // All implementations must embed UnimplementedCoreServer
 // for forward compatibility.
@@ -993,6 +1058,16 @@ type CoreServer interface {
 	// took from another profile, that profile's content is given. A proxy
 	// not found is a response with its error set, not a gRPC error.
 	TagInProfile(context.Context, *TagInProfileRequest) (*TagInProfileResponse, error)
+	// The small panel's users, kept by this core. The app sends them back in the settings
+	// (HiddifyOptions.panel.users), which the engine serves. A refused change (a name or password
+	// taken) is a gRPC error with code InvalidArgument.
+	PanelUsers(context.Context, *hcommon.Empty) (*PanelUserList, error)
+	PanelSaveUser(context.Context, *PanelUser) (*PanelUserList, error)
+	PanelDeleteUser(context.Context, *PanelUserID) (*PanelUserList, error)
+	// The traffic the engine counted for the users, and what their clients need. Ask the core that
+	// runs the connection.
+	PanelStatus(context.Context, *hcommon.Empty) (*PanelStatusResponse, error)
+	PanelResetTraffic(context.Context, *PanelUserID) (*hcommon.Response, error)
 	mustEmbedUnimplementedCoreServer()
 }
 
@@ -1158,6 +1233,21 @@ func (UnimplementedCoreServer) SignInProxy(*SignInProxyRequest, grpc.ServerStrea
 }
 func (UnimplementedCoreServer) TagInProfile(context.Context, *TagInProfileRequest) (*TagInProfileResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TagInProfile not implemented")
+}
+func (UnimplementedCoreServer) PanelUsers(context.Context, *hcommon.Empty) (*PanelUserList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PanelUsers not implemented")
+}
+func (UnimplementedCoreServer) PanelSaveUser(context.Context, *PanelUser) (*PanelUserList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PanelSaveUser not implemented")
+}
+func (UnimplementedCoreServer) PanelDeleteUser(context.Context, *PanelUserID) (*PanelUserList, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PanelDeleteUser not implemented")
+}
+func (UnimplementedCoreServer) PanelStatus(context.Context, *hcommon.Empty) (*PanelStatusResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PanelStatus not implemented")
+}
+func (UnimplementedCoreServer) PanelResetTraffic(context.Context, *PanelUserID) (*hcommon.Response, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PanelResetTraffic not implemented")
 }
 func (UnimplementedCoreServer) mustEmbedUnimplementedCoreServer() {}
 func (UnimplementedCoreServer) testEmbeddedByValue()              {}
@@ -2025,6 +2115,96 @@ func _Core_TagInProfile_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_PanelUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(hcommon.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).PanelUsers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_PanelUsers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).PanelUsers(ctx, req.(*hcommon.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_PanelSaveUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PanelUser)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).PanelSaveUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_PanelSaveUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).PanelSaveUser(ctx, req.(*PanelUser))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_PanelDeleteUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PanelUserID)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).PanelDeleteUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_PanelDeleteUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).PanelDeleteUser(ctx, req.(*PanelUserID))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_PanelStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(hcommon.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).PanelStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_PanelStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).PanelStatus(ctx, req.(*hcommon.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Core_PanelResetTraffic_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PanelUserID)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).PanelResetTraffic(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_PanelResetTraffic_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).PanelResetTraffic(ctx, req.(*PanelUserID))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Core_ServiceDesc is the grpc.ServiceDesc for Core service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2187,6 +2367,26 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TagInProfile",
 			Handler:    _Core_TagInProfile_Handler,
+		},
+		{
+			MethodName: "PanelUsers",
+			Handler:    _Core_PanelUsers_Handler,
+		},
+		{
+			MethodName: "PanelSaveUser",
+			Handler:    _Core_PanelSaveUser_Handler,
+		},
+		{
+			MethodName: "PanelDeleteUser",
+			Handler:    _Core_PanelDeleteUser_Handler,
+		},
+		{
+			MethodName: "PanelStatus",
+			Handler:    _Core_PanelStatus_Handler,
+		},
+		{
+			MethodName: "PanelResetTraffic",
+			Handler:    _Core_PanelResetTraffic_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

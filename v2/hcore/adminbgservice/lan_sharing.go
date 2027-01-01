@@ -6,16 +6,16 @@ import (
 	"github.com/hiddify/hiddify-core/v2/hcore/adminbg"
 )
 
-// The LAN sharing port (adminbg.SharedPort) needs an inbound rule in the Windows firewall: Windows
+// The LAN sharing ports (adminbg.SharedPorts) need an inbound rule in the Windows firewall: Windows
 // asks the user about a program that listens, but a service has no desktop to ask on, and its port
-// is blocked in silence. The rule is for this program and that one port, and is there only while an
+// is blocked in silence. The rule is for this program and those ports, and is there only while an
 // engine shares: it is removed before the engine stops, and one a crash left goes as the service
 // starts again. Linux and macOS have no such rule (lan_sharing_other.go).
 
 // lanFirewall is the system's firewall (a fake in the tests).
 type lanFirewall interface {
-	// Allow lets the network reach the TCP port, in place of the port allowed before.
-	Allow(port uint16) error
+	// Allow lets the network reach the ports, in place of those allowed before.
+	Allow(ports adminbg.Ports) error
 	// Remove removes what Allow set; it is no error when there is nothing.
 	Remove() error
 }
@@ -24,8 +24,8 @@ type lanFirewall interface {
 // can run yet. Nil in tests.
 type lanSharingGuard struct {
 	firewall lanFirewall
-	// port is the one the rule allows, 0 for no rule
-	port uint16
+	// ports are those the rule allows, none for no rule
+	ports adminbg.Ports
 	// leftover says that a rule may be there that could not be removed: it is tried again
 	leftover bool
 }
@@ -40,34 +40,34 @@ func (g *lanSharingGuard) restore() {
 
 // apply sets the rule for what the running engine shares with settingsJSON, or removes it. A rule
 // that cannot be set does not stop the VPN: this computer and those the firewall lets in anyway
-// still reach the port.
+// still reach the ports.
 func (g *lanSharingGuard) apply(settingsJSON string) {
 	if g == nil {
 		return
 	}
-	port := adminbg.SharedPort(settingsJSON)
-	if port == 0 {
+	ports := adminbg.SharedPorts(settingsJSON)
+	if ports == (adminbg.Ports{}) {
 		g.remove()
 		return
 	}
-	if port == g.port {
+	if ports == g.ports {
 		return
 	}
-	if err := g.firewall.Allow(port); err != nil {
-		g.port, g.leftover = 0, true
-		log.Printf("admin_bgservice: LAN sharing: the system firewall could not be opened for port %d, other devices may not reach it: %v", port, err)
+	if err := g.firewall.Allow(ports); err != nil {
+		g.ports, g.leftover = adminbg.Ports{}, true
+		log.Printf("admin_bgservice: LAN sharing: the system firewall could not be opened for TCP %s and UDP %s, other devices may not reach them: %v", ports.TCP, ports.UDP, err)
 		return
 	}
-	g.port, g.leftover = port, false
-	log.Printf("admin_bgservice: LAN sharing: port %d is shared with the local network", port)
+	g.ports, g.leftover = ports, false
+	log.Printf("admin_bgservice: LAN sharing: TCP %s and UDP %s are shared", ports.TCP, ports.UDP)
 }
 
 func (g *lanSharingGuard) remove() {
-	if g == nil || (g.port == 0 && !g.leftover) {
+	if g == nil || (g.ports == (adminbg.Ports{}) && !g.leftover) {
 		return
 	}
 	err := g.firewall.Remove()
-	g.port, g.leftover = 0, err != nil
+	g.ports, g.leftover = adminbg.Ports{}, err != nil
 	if err != nil {
 		log.Printf("admin_bgservice: LAN sharing: the system firewall's rule could not be removed: %v", err)
 	}

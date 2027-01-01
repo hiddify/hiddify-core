@@ -19,6 +19,7 @@ import (
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/hiddify/hiddify-core/v2/hcore"
 	"github.com/hiddify/hiddify-core/v2/hello"
+	"github.com/hiddify/hiddify-core/v2/panel"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -116,7 +117,8 @@ func Authenticate(ctx context.Context, secret string) error {
 // only asks DNS and walks the rules), turning IPv4 forwarding off on the adapter the engine itself
 // dials through (no argument, undone at the stop), the answer to a VPN server that waits for one (a
 // proxy tag and text for that server only), the tag of a running proxy in a profile sent with the
-// call (only a tag comes back), and the diagnostics the app adds to its own report
+// call (only a tag comes back), the panel's traffic and addresses and a reset of a user's count
+// (no users or passwords), and the diagnostics the app adds to its own report
 // (AllowCoreRequest limits those to the inline form). Lifecycle, file paths and system proxy
 // settings must never reach the privileged engine over these methods.
 func AllowCoreMethod(method string) error {
@@ -132,7 +134,8 @@ func AllowCoreMethod(method string) error {
 		hcore.Core_StartDeepSearch_FullMethodName, hcore.Core_ConnectionsListener_FullMethodName,
 		hcore.Core_CloseConnection_FullMethodName, hcore.Core_TestRoute_FullMethodName,
 		hcore.Core_DisableEgressForwarding_FullMethodName, hcore.Core_AnswerAuthChallenge_FullMethodName,
-		hcore.Core_SignInProxy_FullMethodName, hcore.Core_TagInProfile_FullMethodName:
+		hcore.Core_SignInProxy_FullMethodName, hcore.Core_TagInProfile_FullMethodName,
+		hcore.Core_PanelStatus_FullMethodName, hcore.Core_PanelResetTraffic_FullMethodName:
 		return nil
 	}
 	return status.Error(codes.PermissionDenied, "method not allowed on the tunnel control service")
@@ -289,7 +292,7 @@ func hardenedSettings(options *Options) (string, error) {
 	} else {
 		hardened["set-system-proxy"] = false
 	}
-	hardenLANSharing(hardened, SharedPort(options.SettingsJSON) > 0)
+	hardenLANSharing(hardened, SharedPorts(options.SettingsJSON) != Ports{})
 	hardenPaths(settings, hardened)
 	for name, value := range hardened {
 		deleteSetting(settings, name)
@@ -333,22 +336,48 @@ func deleteSetting(settings map[string]any, name string) {
 	}
 }
 
-// SharedPort is the port a root engine shares the VPN on with the local network, 0 for none: the
-// user turned LAN sharing on (a profile cannot, see the app's ProfileParser.allowedOverrideConfigs)
-// and the port asks for a password. Without one, any device of the network could use a program that
-// runs as root, so it stays closed.
-func SharedPort(settingsJSON string) uint16 {
+// Ports are what the local network reaches of an engine, as the system's firewall takes them: port
+// numbers with commas between.
+type Ports struct{ TCP, UDP string }
+
+// SharedPorts are the ports a root engine shares the VPN on, none for not sharing: the user turned
+// LAN sharing on (a profile cannot, see the app's ProfileParser.allowedOverrideConfigs), and every
+// port asks for a password. Without one, any device of the network could use a program that runs as
+// root, so it stays closed.
+func SharedPorts(settingsJSON string) Ports {
 	options := config.DefaultHiddifyOptions()
-	if err := json.Unmarshal([]byte(settingsJSON), options); err != nil {
-		return 0
+	if err := json.Unmarshal([]byte(settingsJSON), options); err != nil || !options.AllowConnectionFromLAN {
+		return Ports{}
 	}
-	if !options.AllowConnectionFromLAN || options.ProxySecret == "" {
-		return 0
+	users := len(options.Panel.Users) > 0
+	var tcp, udp []string
+	add := func(list *[]string, port uint16) {
+		if port > 0 {
+			*list = append(*list, strconv.Itoa(int(port)))
+		}
 	}
-	return options.LanSharingPort
+	if !options.Panel.NoProxy && (options.ProxySecret != "" || users) {
+		add(&tcp, options.LanSharingPort)
+	}
+	if users {
+		page := options.Panel.PagePort
+		if page == 0 {
+			page = panel.DefaultPagePort
+		}
+		add(&tcp, page)
+		add(&tcp, options.Panel.VLESSPort)
+		add(&tcp, options.Panel.ShadowsocksPort)
+		add(&udp, options.Panel.ShadowsocksPort)
+		add(&udp, options.Panel.Hysteria2Port)
+		if options.Panel.IKEv2 {
+			add(&udp, 500)
+			add(&udp, 4500)
+		}
+	}
+	return Ports{TCP: strings.Join(tcp, ","), UDP: strings.Join(udp, ",")}
 }
 
-// hardenLANSharing leaves the shared port the only one the local network reaches: redirect and
+// hardenLANSharing leaves the shared ports the only ones the local network reaches: redirect and
 // direct take no password, and listen on every address while the VPN is shared. tproxy never opens.
 func hardenLANSharing(settings map[string]any, shared bool) {
 	settings["allow-connection-from-lan"] = shared

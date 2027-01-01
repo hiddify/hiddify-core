@@ -59,6 +59,8 @@ type proxyListener struct {
 	addr  netip.Addr
 	port  uint16
 	users []auth.User
+	// privateOnly: it refuses public addresses, as SOCKS and HTTP are not encrypted
+	privateOnly bool
 	// systemProxy: this listener is the one the system proxy points at
 	systemProxy bool
 }
@@ -72,7 +74,7 @@ type proxyListener struct {
 // setting as it starts, and the ::1 one, starting last, left Windows pointed at http://[::1]:port,
 // which Telegram and other apps that read the system proxy can not use (5.5.1).
 func proxyListeners(hopt *HiddifyOptions, ipv6 bool) []proxyListener {
-	shared := hopt.AllowConnectionFromLAN && hopt.LanSharingPort > 0
+	shared := hopt.AllowConnectionFromLAN && hopt.LanSharingPort > 0 && !hopt.Panel.NoProxy
 	var listeners []proxyListener
 	if localPortOpen(hopt) && !(shared && hopt.LanSharingPort == hopt.MixedPort) {
 		loopback := []netip.Addr{netip.MustParseAddr("127.0.0.1")}
@@ -114,7 +116,8 @@ func proxyListeners(hopt *HiddifyOptions, ipv6 bool) []proxyListener {
 			tag:         InboundLanSharingTag + every.String(),
 			addr:        every,
 			port:        hopt.LanSharingPort,
-			users:       secretUsers(hopt.ProxySecret),
+			users:       sharedUsers(hopt),
+			privateOnly: true,
 			systemProxy: hopt.SetSystemProxy && hopt.LanSharingPort == hopt.MixedPort && localPortOpen(hopt),
 		})
 	}
