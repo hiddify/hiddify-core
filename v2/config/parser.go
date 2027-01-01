@@ -99,7 +99,7 @@ func parseOpenedContent(ctx context.Context, content []byte, configOpt *HiddifyO
 	if options, isClash, err := parseClashContent(ctx, content, configOpt); isClash {
 		return options, err
 	}
-	if links, left, ok := xrayJSONShareLinks(structured); ok {
+	if links, left, ok := ray2sing.XrayLinks(structured); ok {
 		fmt.Printf("Convert using xray json\n")
 		if links == "" {
 			return nil, fmt.Errorf("[XrayJsonParser] none of the outbounds could be read, the first: %s", left.FirstReason)

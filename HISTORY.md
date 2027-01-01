@@ -7,6 +7,12 @@ Changelog
 
 Added
 ~~~~~
+- `HiddifyCli export <config>` writes the proxies of a profile (share links, sing-box, Clash or Xray) as share links, and `--xray` as an Xray config
+  (`config.ExportLinks` and `config.ExportXray`). Each link is read again and compared first: what a link has no place for is told, and a proxy
+  that its link would not connect to has none. Encrypted profiles are refused. The app asks for them with the new RPC `ExportLinks`; its stubs
+  have to be generated again.
+- `http` outbounds of Xray configs are read.
+- The `downloadSettings.xhttpSettings` of an XHTTP link or Xray config are read in full; only the path, host and headers were.
 - Hysteria2 with the obfuscation `webrtc`, which looks like a browser's video call: from links (`obfs=webrtc&obfs-password=`), Clash configs and
   sing-box JSON, for servers of mihomo, Aetheria and Hiddify (hiddify-sing-box/docs/hiddify/features/protocols/hysteria2-webrtc.en.md).
 - Xray-core 26.12.31. The new finalmask `tsudoku` hides the traffic of Hysteria2 and other protocols; a server needs the same mask, Xray's or
@@ -33,6 +39,9 @@ Added
 - The finalmask `fakehost2` for servers over plain HTTP (WebSocket, HTTPUpgrade or XHTTP without TLS): a filter reads an allowed `Host`. Xray
   configs that dial through a freedom outbound with GFW-knocker's `"packets": "fakehost2"` are read; the setting was dropped
   (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#318).
+- The finalmask `udphop` has the mode `packetLocal` of GFW-knocker's Xray-core, with `packets`, `packetsReceived` and `resendAfter`: a new local port every
+  few packets, for filters that cut a UDP flow. Hysteria2, XHTTP over HTTP/3 and WireGuard work with it on a usual server. A config or link with it
+  gave an error (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#319).
 - WARP over MASQUE with HTTP/2 connects again at once when it meets a server of Cloudflare that refuses the TLS handshake (#318).
 - WireGuard and MASQUE outbounds of an Xray JSON config are read. They were left out (#317).
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
@@ -99,6 +108,8 @@ Added
 
 Fixed
 ~~~~~
+- Windows, proxy mode: when Windows shuts down or the user signs out, the core stops the connection and restores the system proxy. Windows ended it
+  without a word, and the next start could tell of a crash.
 - Hysteria2 with the obfuscation `webrtc` takes about half the processor time and is two to four times as fast. Masks over UDP no longer lose packets in
   fast downloads for lack of a large socket buffer.
 - A Hysteria2 server gets UDP packets of all sizes from Xray clients of v26.3.27 to v26.7.28. Large ones were lost. Behind a mask, such as `salamander`,
