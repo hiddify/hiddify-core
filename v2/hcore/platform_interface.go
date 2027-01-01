@@ -190,11 +190,11 @@ func (h *MobilePlatformInterface) ReadSystemSSHHostKey() (string, error) {
 	return h.platform.ReadSystemSSHHostKey()
 }
 
-func (h *MobilePlatformInterface) TailscaleHostname() string {
+func (h *MobilePlatformInterface) DeviceHostname() string {
 	if h.platform == nil {
 		return ""
 	}
-	return h.platform.TailscaleHostname()
+	return h.platform.DeviceHostname()
 }
 
 func (h *MobilePlatformInterface) UsePlatformBridge() bool {

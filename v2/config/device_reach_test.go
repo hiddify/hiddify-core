@@ -62,6 +62,7 @@ var lookedAt = map[string]string{
 	"WARPEndpointOptions.listen_port":                        "the tunnel's own port",
 	"WireGuardEndpointOptions.listen_port":                   "the tunnel's own port",
 	"TailscaleEndpointOptions.listen_port":                   "the tunnel's own port",
+	"NetBirdEndpointOptions.listen_port":                     "the tunnel's own port",
 	"TailscaleEndpointOptions.relay_server_port":             "carries packets between two devices of the tailnet, not into this one",
 	"TailscaleEndpointOptions.relay_server_static_endpoints": "the same",
 }

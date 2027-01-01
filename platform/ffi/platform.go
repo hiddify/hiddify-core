@@ -374,7 +374,7 @@ func (p *platformAdapter) ReadSystemSSHHostKey() (string, error) {
 	return p.platform.ReadSystemSSHHostKey()
 }
 
-func (p *platformAdapter) TailscaleHostname() string { return p.platform.TailscaleHostname() }
+func (p *platformAdapter) DeviceHostname() string { return p.platform.TailscaleHostname() }
 
 func (p *platformAdapter) UsePlatformBridge() bool { return p.platform.UsePlatformBridge() }
 
