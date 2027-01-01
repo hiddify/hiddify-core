@@ -104,7 +104,7 @@ func TestBalancerRowSpeaksForItsFastestProxy(t *testing.T) {
 	require.True(t, loaded)
 	require.Equal(t, b, static.speedTestTagOf(balance), "its speeds are its fastest member's")
 
-	info := static.GetAllProxiesInfo(hismap, false)
+	info := fullList(t, hismap)
 	var row *OutboundInfo
 	for _, group := range info.Items {
 		for _, item := range group.Items {
@@ -159,7 +159,7 @@ func TestBalancerMainItemIsItsFastestProxy(t *testing.T) {
 	}
 	require.Equal(t, next, groupNow(group), "round robin picks the dead member next")
 
-	info := static.GetAllProxiesInfo(hismap, true)
+	info := static.mainProxiesInfo(readFrom(hismap))
 	var items []*OutboundInfo
 	for _, g := range info.Items {
 		if g.Tag == config.OutboundRoundRobinTag {
@@ -199,7 +199,11 @@ func TestGroupsNameTheirMembersInUse(t *testing.T) {
 		require.NoError(t, err)
 		read := func(onlyMain bool) map[string][]string {
 			groups := map[string][]string{}
-			for _, group := range static.GetAllProxiesInfo(map[string]*adapter.URLTestHistory{}, onlyMain).Items {
+			list := fullList(t, map[string]*adapter.URLTestHistory{})
+			if onlyMain {
+				list = static.mainProxiesInfo(readFrom(nil))
+			}
+			for _, group := range list.Items {
 				groups[group.Tag] = group.InUse
 			}
 			return groups
@@ -218,6 +222,49 @@ func TestGroupsNameTheirMembersInUse(t *testing.T) {
 	}
 	full, _ = inUse("lowest-delay")
 	require.Len(t, full[config.OutboundRoundRobinTag], 1)
+}
+
+// The full list tells each proxy once, in the group the user picks it from: the automatic groups have the same
+// ones, and three times a list of thousands was more than iOS leaves the VPN (hiddify-app#3198).
+func TestFullListTellsEachProxyOnce(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "data"), 0o755))
+	require.NoError(t, Setup(&SetupRequest{BasePath: dir, WorkingDir: dir, TempDir: dir, Mode: SetupMode_OLD}, nil))
+	_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: hotReloadSettings(t, freeTCPPort(t), "warn")}, false)
+	require.NoError(t, err)
+	t.Cleanup(func() { Stop() })
+	_, err = StartService(static.BaseContext, &StartRequest{ConfigContent: profile(socks("proxy-a", 1080), socks("proxy-b", 1081), socks("proxy-c", 1082))})
+	require.NoError(t, err)
+
+	read := func() map[string]*OutboundGroup {
+		groups := map[string]*OutboundGroup{}
+		for _, group := range fullList(t, map[string]*adapter.URLTestHistory{}).Items {
+			groups[group.Tag] = group
+		}
+		return groups
+	}
+	groups := read()
+	var picks []string
+	for _, item := range groups[config.OutboundSelectTag].Items {
+		picks = append(picks, item.Tag)
+	}
+	for _, name := range []string{"proxy-a", "proxy-b", "proxy-c"} {
+		require.Contains(t, picks, runningOutbound(t, name).Tag(), "the selector tells every one")
+	}
+	for _, tag := range []string{config.OutboundURLTestTag, config.OutboundRoundRobinTag} {
+		require.Contains(t, groups, tag, "the group is there, with what it uses")
+		require.LessOrEqual(t, len(groups[tag].Items), 1, tag)
+		for _, item := range groups[tag].Items {
+			require.Equal(t, groups[tag].Selected, item.Tag, "only the one it stands for")
+		}
+	}
+
+	// a config of the user's own: no selector has the members of its group
+	Stop()
+	_, err = StartService(static.BaseContext, &StartRequest{EnableRawConfig: true, ConfigContent: `{"outbounds": [` +
+		`{"type": "urltest", "tag": "auto", "outbounds": ["raw-a", "raw-b"]}, ` + socks("raw-a", 1080) + `, ` + socks("raw-b", 1081) + `]}`})
+	require.NoError(t, err)
+	require.Len(t, read()["auto"].Items, 2, "nowhere else told, so here")
 }
 
 // The app shows why a proxy failed: the error of its last URL test, or why it is not ready. A
@@ -381,7 +428,7 @@ func TestMainListHasTheDetours(t *testing.T) {
 	require.NoError(t, err)
 	helper := runningOutbound(t, "helper").Tag()
 	shown := map[string]bool{}
-	info := static.GetAllProxiesInfo(nil, true)
+	info := static.mainProxiesInfo(readFrom(nil))
 	for _, group := range info.Items {
 		for _, item := range group.Items {
 			shown[item.Tag] = true
@@ -392,5 +439,5 @@ func TestMainListHasTheDetours(t *testing.T) {
 		shown[item.Tag] = true
 	}
 	require.True(t, shown[helper])
-	require.Empty(t, static.GetAllProxiesInfo(nil, false).Detours)
+	require.Empty(t, fullList(t, map[string]*adapter.URLTestHistory{}).Detours)
 }

@@ -76,6 +76,10 @@ Added
 
 Fixed
 ~~~~~
+- The list of the proxies takes a fraction of the memory: 2,000 proxies took 4 MB each second while they were tested, now 1 MB. iOS ends
+  the VPN when the servers of a long profile are opened; with 2,255 of them that now takes longer, but still happens. The full list (`OutboundsInfo`) had every proxy three times; now one that a
+  selector has is only in that one. The automatic groups still tell their selected proxy, `selected` and `in_use` (hiddify-app #3198).
+- A sleeping phone is no longer woken by the server of a QUIC proxy whose last connection is closed (hiddify-app #3198, #3176).
 - A finalmask `ghost`, `decoy222` or `tcp-reset` that can not be used, such as a strict `tcp-reset` outside Linux and Android, is
   left out alone and named in `field_errors`. It took the other masks of the `fm` along, and the proxy connected with the real
   server name that a `ghost` hides (#316).

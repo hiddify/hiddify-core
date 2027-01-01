@@ -53,8 +53,11 @@ func loadUsedMarksLocked() {
 	if usedMarks.lastUse == nil {
 		usedMarks.lastUse = make(map[string]int64)
 	}
+	if usedMarks.loaded {
+		return
+	}
 	path := usedMarksFile()
-	if usedMarks.loaded || path == "" {
+	if path == "" {
 		return
 	}
 	usedMarks.loaded = true
