@@ -112,6 +112,10 @@ Added
 
 Fixed
 ~~~~~
+- With the first test URL blocked, a proxy that works could be shown as failed: it got the result of the blocked one.
+- An upload over Hysteria2 or another QUIC protocol could take up to four times the memory it had use for, on iOS and routers, after a short stall.
+- Closing a QUIC connection that goes through another proxy could hang, and a multiplexed connection that ended at once could end the core.
+- Behind Hiddify Gate, connections of the device itself could be counted as those of a client.
 - A subscription whose server the device's DNS does not find, or answers with the address of a filter's page (10.10.34.x), is looked up with an encrypted DNS (the user's direct DNS when it is an `https://` one
   with an IP, Cloudflare, Google, AliDNS) before the update fails with DNS_NOT_FOUND. Not with the direct DNS `local`, nor for names of the local
   network (hiddify-app #3226).
@@ -278,6 +282,9 @@ Security
 Changed
 ~~~~~~~
 - BBR is used for everything that is sent, on systems that have it and in every QUIC protocol, unless a config says otherwise.
+- The core runs on sing-box v1.15.0-beta.8 (was v1.15.0-beta.6). Traffic through WireGuard, OpenVPN and the other tunnels is faster on lines that are
+  slow to answer or lose packets, Tailscale reaches its peers through relays and keeps its connections in more networks, WireGuard works where one of
+  IPv4 and IPv6 is missing, and DNS rules know `ip_match_ptr`. NetBird, new in sing-box, is not in the builds.
 - The core library is smaller with the same features: 102 MB instead of 135 MB on Android
   arm64, 38 MB instead of 47 MB compressed, and as fast as before (docs/small-core.md)
 - The app key pair is new. Configs and links encrypted for the old public key do not

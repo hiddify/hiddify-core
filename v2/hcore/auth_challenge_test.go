@@ -9,7 +9,7 @@ import (
 )
 
 type askingEndpoint struct {
-	adapter.VPNAuthEndpoint
+	adapter.VPNAuthResponder
 	challenge *adapter.VPNAuthChallenge
 	answered  map[string]string
 	browser   *adapter.VPNBrowserResult

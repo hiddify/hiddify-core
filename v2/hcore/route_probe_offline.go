@@ -459,7 +459,7 @@ func (offlinePlatform) OpenShellSession(*adapter.PlatformUser, string, []string,
 func (offlinePlatform) LookupUser(string) (*adapter.PlatformUser, error) { return nil, os.ErrInvalid }
 func (offlinePlatform) LookupSFTPServer() (string, error)                { return "", os.ErrInvalid }
 func (offlinePlatform) ReadSystemSSHHostKey() ([]byte, error)            { return nil, os.ErrInvalid }
-func (offlinePlatform) TailscaleHostname() string                        { return "" }
+func (offlinePlatform) DeviceHostname() string                        { return "" }
 func (offlinePlatform) CreateBridge(adapter.BridgeOptions) (adapter.BridgeSession, error) {
 	return nil, os.ErrInvalid
 }

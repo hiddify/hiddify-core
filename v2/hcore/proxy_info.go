@@ -416,11 +416,6 @@ func chainHop(box *sbox.Box) string {
 			}
 		}
 	}
-	for _, endpoint := range box.Endpoint().Endpoints() {
-		if isChainTag(endpoint.Tag()) {
-			tags = append(tags, endpoint.Tag())
-		}
-	}
 	for _, tag := range tags {
 		if members[tag] {
 			continue

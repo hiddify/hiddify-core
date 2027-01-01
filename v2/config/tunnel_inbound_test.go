@@ -56,8 +56,8 @@ func tunnelInboundTest(t *testing.T, amnezia string, change func(client *option.
 	}
 	c := hopTestStart(t, client)
 
-	serverEnd, _ := b.Endpoint().Get("server")
-	clientEnd, _ := c.Endpoint().Get("p")
+	serverEnd, _ := b.Outbound().Outbound("server")
+	clientEnd, _ := c.Outbound().Outbound("p")
 	// the user's own connections go out as before; the first one also makes the handshake
 	require.Eventually(t, func() bool {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)

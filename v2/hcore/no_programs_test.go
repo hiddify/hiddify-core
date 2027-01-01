@@ -46,12 +46,12 @@ func TestAConfigRunsNoProgram(t *testing.T) {
 			require.Equal(t, "hinvalid", out.Type(), tag)
 		}
 		for _, tag := range []string{"csd", "hip", "tncc"} {
-			end, found := b.Endpoint().Get(tag)
+			end, found := b.Outbound().Outbound(tag)
 			require.True(t, found, tag)
 			require.Equal(t, "hinvalid", end.Type(), tag)
 		}
 		// Tailscale stays, without the SSH server and with its files in the core's own folder
-		tailscale, found := b.Endpoint().Get("ssh")
+		tailscale, found := b.Outbound().Outbound("ssh")
 		require.True(t, found)
 		require.Equal(t, "tailscale", tailscale.Type())
 		good, found := b.Outbound().Outbound("good")

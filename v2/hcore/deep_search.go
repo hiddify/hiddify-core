@@ -27,11 +27,6 @@ func (h *HiddifyInstance) StartDeepSearch(in *DeepSearchRequest) (*hcommon.Respo
 		searcher, _ = outbound.(adapter.DeepSearcher)
 	}
 	if searcher == nil {
-		if endpoint, loaded := box.Endpoint().Get(in.Tag); loaded {
-			searcher, _ = endpoint.(adapter.DeepSearcher)
-		}
-	}
-	if searcher == nil {
 		return failed(E.New("no search to deepen: ", in.Tag))
 	}
 	Log(LogLevel_INFO, LogType_CORE, "deep search: ", in.Tag)
