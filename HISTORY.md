@@ -110,6 +110,8 @@ Added
 
 Fixed
 ~~~~~
+- Kaspersky took the Linux and Android builds for a backdoor (`HEUR:Backdoor.Linux.Supershell.gen`), for Xray's own WebSocket code. Our fork of Xray has
+  `gorilla/websocket` again.
 - The list of the proxies takes a fraction of the memory: 2,000 proxies took 4 MB each second while they were tested, now 1 MB. iOS ends
   the VPN when the servers of a long profile are opened; with 2,255 of them that now takes longer, but still happens. The full list (`OutboundsInfo`) had every proxy three times; now one that a
   selector has is only in that one. The automatic groups still tell their selected proxy, `selected` and `in_use` (hiddify-app #3198).
