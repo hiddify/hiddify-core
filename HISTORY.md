@@ -99,6 +99,8 @@ Added
 
 Fixed
 ~~~~~
+- A Hysteria2 server gets UDP packets of all sizes from Xray clients of v26.3.27 to v26.7.28. Those above about 1,200 bytes were lost.
+- Hysteria2: a UDP packet above 4,096 bytes, the most that Hysteria2 carries, is lost alone. It ended the UDP session of the application.
 - MASQUE outbounds of XTLS's own Xray-core (v26.12.31) in an Xray JSON config are read, with a user and a password, with a key, and to WARP. Only
   GFW-knocker's form was.
 - VMess without TLS downloads about 60 % faster from an Xray server, close to Xray's own client.
