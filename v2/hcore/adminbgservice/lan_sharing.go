@@ -8,7 +8,8 @@ import (
 
 // The LAN sharing ports (adminbg.SharedPorts) need an inbound rule in the Windows firewall: Windows
 // asks the user about a program that listens, but a service has no desktop to ask on, and its port
-// is blocked in silence. The rule is for this program and those ports, and is there only while an
+// is blocked in silence. The rules are for this program and those ports, from the
+// local network unless a port is for the internet too, and is there only while an
 // engine shares: it is removed before the engine stops, and one a crash left goes as the service
 // starts again. Linux and macOS have no such rule (lan_sharing_other.go).
 
@@ -55,11 +56,11 @@ func (g *lanSharingGuard) apply(settingsJSON string) {
 	}
 	if err := g.firewall.Allow(ports); err != nil {
 		g.ports, g.leftover = adminbg.Ports{}, true
-		log.Printf("admin_bgservice: LAN sharing: the system firewall could not be opened for TCP %s and UDP %s, other devices may not reach them: %v", ports.TCP, ports.UDP, err)
+		log.Printf("admin_bgservice: LAN sharing: the system firewall could not be opened for %+v, other devices may not reach them: %v", ports, err)
 		return
 	}
 	g.ports, g.leftover = ports, false
-	log.Printf("admin_bgservice: LAN sharing: TCP %s and UDP %s are shared", ports.TCP, ports.UDP)
+	log.Printf("admin_bgservice: LAN sharing: the system firewall is open for %+v", ports)
 }
 
 func (g *lanSharingGuard) remove() {

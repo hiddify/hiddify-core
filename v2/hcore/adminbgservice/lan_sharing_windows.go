@@ -16,9 +16,15 @@ import (
 
 // The rules' names, by which they are found again: the same for every version and folder.
 const (
-	lanRuleName    = "Hiddify LAN sharing"
-	lanRuleNameUDP = "Hiddify LAN sharing (UDP)"
+	lanRuleName     = "Hiddify LAN sharing"
+	lanRuleNameUDP  = "Hiddify LAN sharing (UDP)"
+	openRuleName    = "Hiddify internet sharing"
+	openRuleNameUDP = "Hiddify internet sharing (UDP)"
 )
+
+// localNetworks are the addresses of the rules for the local network: those of private_source_only in hiddify-sing-box. The
+// subnet of this computer is among them for a network that uses public addresses.
+const localNetworks = "LocalSubnet,10.0.0.0/255.0.0.0,172.16.0.0/255.240.0.0,192.168.0.0/255.255.0.0,169.254.0.0/255.255.0.0,fc00::/7,fe80::/10"
 
 // The values of the Windows Firewall API (netfw.h, icftypes.h).
 const (
@@ -44,15 +50,27 @@ func (windowsLanFirewall) Allow(ports adminbg.Ports) error {
 		if err := removeLanRules(rules); err != nil {
 			return err
 		}
-		if err := addLanRule(rules, lanRuleName, executable, firewallProtocolTCP, ports.TCP); err != nil {
-			return err
+		for _, rule := range []struct {
+			name     string
+			protocol int32
+			ports    string
+			from     string
+		}{
+			{lanRuleName, firewallProtocolTCP, ports.TCP, localNetworks},
+			{lanRuleNameUDP, firewallProtocolUDP, ports.UDP, localNetworks},
+			{openRuleName, firewallProtocolTCP, ports.OpenTCP, "*"},
+			{openRuleNameUDP, firewallProtocolUDP, ports.OpenUDP, "*"},
+		} {
+			if err := addLanRule(rules, rule.name, executable, rule.protocol, rule.ports, rule.from); err != nil {
+				return err
+			}
 		}
-		return addLanRule(rules, lanRuleNameUDP, executable, firewallProtocolUDP, ports.UDP)
+		return nil
 	})
 }
 
-// addLanRule lets the network reach the ports of one protocol, a rule of its own in Windows.
-func addLanRule(rules *ole.IDispatch, name, executable string, protocol int32, ports string) error {
+// addLanRule lets the addresses from reach the ports of one protocol, a rule of its own in Windows.
+func addLanRule(rules *ole.IDispatch, name, executable string, protocol int32, ports, from string) error {
 	if ports == "" {
 		return nil
 	}
@@ -76,6 +94,7 @@ func addLanRule(rules *ole.IDispatch, name, executable string, protocol int32, p
 		// before LocalPorts, which only a rule of TCP or UDP takes
 		{"Protocol", protocol},
 		{"LocalPorts", ports},
+		{"RemoteAddresses", from},
 		{"Direction", int32(firewallDirectionIn)},
 		{"Profiles", int32(firewallProfilesAll)},
 		{"Action", int32(firewallActionAllow)},
@@ -95,7 +114,7 @@ func (windowsLanFirewall) Remove() error { return withFirewallRules(removeLanRul
 
 // removeLanRules removes the rules; Windows reports no error when there is none.
 func removeLanRules(rules *ole.IDispatch) error {
-	for _, name := range []string{lanRuleName, lanRuleNameUDP} {
+	for _, name := range []string{lanRuleName, lanRuleNameUDP, openRuleName, openRuleNameUDP} {
 		if err := discard(oleutil.CallMethod(rules, "Remove", name)); err != nil {
 			return fmt.Errorf("remove the firewall rule: %w", err)
 		}
