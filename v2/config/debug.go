@@ -21,7 +21,11 @@ func SaveCurrentConfig(ctx context.Context, path string, options option.Options)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(json), 0o644)
+	// it has the keys and passwords of every server, and one written before may be open to other users of this device
+	if err := os.WriteFile(p, []byte(json), 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(p, 0o600)
 }
 
 // DeferPanicToError recovers a panic and hands it to err as an error with its stack. It returns at

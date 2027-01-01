@@ -249,15 +249,12 @@ func panelGuardRules(options *option.Options, hopt *HiddifyOptions) []option.Rul
 	// a name is looked up first: one that points to this device or the network would pass the rules on
 	// addresses, and is dialed only after them. The remote DNS answers, never with a fake address
 	rules := []option.Rule{{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{
-		RawDefaultRule: option.RawDefaultRule{Inbound: encrypted},
+		RawDefaultRule: option.RawDefaultRule{Inbound: all},
 		RuleAction: option.RuleAction{Action: C.RuleActionTypeResolve, ResolveOptions: option.RouteActionResolve{
 			Server:   DNSMultiRemoteTag,
 			Strategy: clientDNSStrategy(option.DomainStrategy(C.DomainStrategyAsIS), hopt.IPv6Mode),
 		}},
 	}}}
-	if len(encrypted) == 0 {
-		rules = nil
-	}
 	rules = append(rules,
 		rule(option.RawDefaultRule{Inbound: all, IPCIDR: prefixList(loopback)}),
 		rule(option.RawDefaultRule{Inbound: all, Domain: badoption.Listable[string]{"localhost"}}),

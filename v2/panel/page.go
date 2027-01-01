@@ -50,6 +50,9 @@ var pages struct {
 	wanted, served *Page
 	certificate    *tls.Certificate
 	server         *http.Server
+	port           uint16 // of server
+	// owner is the core that runs: one that was given up on ends later, and must not close the other's page
+	owner *Meter
 	// failure is why the published page is not served
 	failure error
 }
@@ -67,7 +70,7 @@ func SyncPage() (err error) {
 	defer pages.Unlock()
 	defer func() { pages.failure = err }()
 	page := pages.wanted
-	if pages.server != nil && (page == nil || page.Port != pages.served.Port) {
+	if pages.server != nil && (page == nil || page.Port != pages.port) {
 		closeLocked()
 	}
 	pages.served = nil
@@ -106,7 +109,7 @@ func SyncPage() (err error) {
 			},
 		},
 	}
-	pages.server = server
+	pages.server, pages.port = server, page.Port
 	go func() { _ = server.ServeTLS(listener, "", "") }()
 	return nil
 }

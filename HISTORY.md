@@ -112,6 +112,12 @@ Added
 
 Fixed
 ~~~~~
+- The debug log had the settings with the passwords in them each time the core was set up. It never has them now, and `data/current-config.json` can be read
+  by its user alone.
+- An error with bytes that are no UTF-8 no longer ends the list of the proxies or the log in the app.
+- More proxies have a share link: with a WebSocket path that has no slash, other letters or an ordered query, and HTTP with several hosts. Options that are
+  the usual ones are no longer told as lost.
+- `github.com/pkg/sftp` 1.13.13: a client of Tailscale's SSH server could end the core (GO-2026-7077).
 - Kaspersky took the Linux and Android builds for a backdoor (`HEUR:Backdoor.Linux.Supershell.gen`), for Xray's own WebSocket code. Our fork of Xray has
   `gorilla/websocket` again.
 - Windows: AhnLab took `HiddifyCore.exe` of the portable zip for a trojan; it is built with a wide entry point, as the other launchers. Installed outside

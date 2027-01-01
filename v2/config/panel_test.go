@@ -1,8 +1,12 @@
 package config
 
 import (
+	"context"
 	"encoding/json"
 	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -90,5 +94,29 @@ func TestDiagnosticsHideThePanelKeys(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, string(content), "private-part")
 		require.NotContains(t, string(SanitizeConfigJSON(content)), "private-part")
+	}
+}
+
+// A name that leads to this device or its network passes the rules on addresses, unless it is looked up before them.
+func TestNamesOfAllPeopleAreLookedUp(t *testing.T) {
+	hopt := sharingOptions()
+	options := &option.Options{Inbounds: []option.Inbound{{Type: C.TypeMixed, Tag: InboundLanSharingTag + "0.0.0.0"}}}
+	require.NoError(t, addPanel(options, hopt))
+	rules := panelGuardRules(options, hopt)
+	require.Equal(t, C.RuleActionTypeResolve, rules[0].DefaultOptions.Action)
+	require.Contains(t, rules[0].DefaultOptions.Inbound, InboundLanSharingTag+"0.0.0.0")
+	require.Contains(t, rules[0].DefaultOptions.Inbound, InboundPanelVLESSTag)
+}
+
+// It has the keys and passwords of every server.
+func TestRunningConfigIsTheUsersAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data", "current-config.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, nil, 0o644))
+	require.NoError(t, SaveCurrentConfig(context.Background(), path, option.Options{}))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	if runtime.GOOS != "windows" {
+		require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	}
 }

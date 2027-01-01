@@ -174,7 +174,7 @@ func (c *Certificates) loadIKEv2(bucket *bbolt.Bucket, hosts []string, public st
 		return err
 	}
 	c.IKEv2Cert, c.IKEv2Key = string(bucket.Get([]byte("ikev2"))), string(bucket.Get([]byte("ikev2-key")))
-	if leaf, err := parse(c.IKEv2Cert); err == nil && c.IKEv2Key != "" && covers(c.IKEv2Cert, hosts) && leaf.CheckSignatureFrom(ca) == nil {
+	if leaf, err := parse(c.IKEv2Cert); err == nil && c.IKEv2Key != "" && covers(c.IKEv2Cert, hosts) && permits(ca, leaf) {
 		return nil
 	}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -185,6 +185,15 @@ func (c *Certificates) loadIKEv2(bucket *bbolt.Bucket, hosts []string, public st
 		return err
 	}
 	return errors.Join(bucket.Put([]byte("ikev2"), []byte(c.IKEv2Cert)), bucket.Put([]byte("ikev2-key"), []byte(c.IKEv2Key)))
+}
+
+// permits says whether those who trust the CA take the certificate: one from before may name a host that the CA of now may
+// not sign for.
+func permits(ca, leaf *x509.Certificate) bool {
+	roots := x509.NewCertPool()
+	roots.AddCert(ca)
+	_, err := leaf.Verify(x509.VerifyOptions{Roots: roots})
+	return err == nil
 }
 
 // privateNetworks are what ownAddresses can be in, and a CA may sign for.

@@ -2,6 +2,7 @@ package panel
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"sync"
@@ -31,7 +32,7 @@ type counter struct{ up, down atomic.Int64 }
 var (
 	// countAccess guards counters and ids
 	countAccess sync.Mutex
-	counters    = map[string]*counter{} // by user name, not yet written
+	counters    = map[string]*counter{} // by user ID, not yet written
 	ids         = map[string]string{}   // user name to ID, of the running config
 	// flushAccess keeps a reset from being undone by a flush under way
 	flushAccess sync.Mutex
@@ -53,18 +54,23 @@ func forget(id string) {
 	for name, userID := range ids {
 		if userID == id {
 			delete(ids, name)
-			delete(counters, name)
 		}
 	}
+	delete(counters, id)
 }
 
+// counterOf is the counter of the user with the name now. A connection keeps it: another user can get the name later.
 func counterOf(name string) *counter {
 	countAccess.Lock()
 	defer countAccess.Unlock()
-	c, ok := counters[name]
+	id, known := ids[name]
+	if !known {
+		return &counter{} // deleted meanwhile
+	}
+	c, ok := counters[id]
 	if !ok {
 		c = &counter{}
-		counters[name] = c
+		counters[id] = c
 	}
 	return c
 }
@@ -74,11 +80,7 @@ func pending(take bool) map[string]Traffic {
 	countAccess.Lock()
 	defer countAccess.Unlock()
 	result := make(map[string]Traffic)
-	for name, c := range counters {
-		id, ok := ids[name]
-		if !ok {
-			continue
-		}
+	for id, c := range counters {
 		var up, down int64
 		if take {
 			up, down = c.up.Swap(0), c.down.Swap(0)
@@ -86,8 +88,7 @@ func pending(take bool) map[string]Traffic {
 			up, down = c.up.Load(), c.down.Load()
 		}
 		if up != 0 || down != 0 {
-			total := result[id]
-			result[id] = Traffic{total.Upload + up, total.Download + down}
+			result[id] = Traffic{up, down}
 		}
 	}
 	return result
@@ -105,11 +106,10 @@ func Flush() error {
 		// kept for the next flush
 		countAccess.Lock()
 		defer countAccess.Unlock()
-		for name, id := range ids {
-			if more, ok := add[id]; ok && counters[name] != nil {
-				counters[name].up.Add(more.Upload)
-				counters[name].down.Add(more.Download)
-				delete(add, id)
+		for id, more := range add {
+			if c := counters[id]; c != nil {
+				c.up.Add(more.Upload)
+				c.down.Add(more.Download)
 			}
 		}
 		return err
@@ -137,14 +137,14 @@ func ResetTraffic(id string) error {
 	flushAccess.Lock()
 	defer flushAccess.Unlock()
 	countAccess.Lock()
-	for name, userID := range ids {
-		if c := counters[name]; userID == id && c != nil {
-			c.up.Store(0)
-			c.down.Store(0)
-		}
+	if c := counters[id]; c != nil {
+		c.up.Store(0)
+		c.down.Store(0)
 	}
 	countAccess.Unlock()
-	return open(func(tx *bbolt.Tx) error { return tx.Bucket(trafficBucket).Delete([]byte(id)) })
+	return open(func(tx *bbolt.Tx) error {
+		return errors.Join(tx.Bucket(trafficBucket).Delete([]byte(id)), markReset(tx, id))
+	})
 }
 
 // Meter counts the traffic of the panel's users. It is a service of each running core: it joins the
@@ -171,6 +171,9 @@ func (m *Meter) Name() string { return "panel meter" }
 
 func (m *Meter) Start(stage adapter.StartStage, _ *adapter.Scope) error {
 	if stage == adapter.StartStatePostStart {
+		pages.Lock()
+		pages.owner = m
+		pages.Unlock()
 		if err := SyncPage(); err != nil && m.onError != nil {
 			m.onError(err) // the servers run without the pages
 		}
@@ -215,7 +218,12 @@ func (m *Meter) Close() error {
 	<-m.done
 	m.stop = nil
 	m.flush()
-	closePage()
+	pages.Lock()
+	owner := pages.owner == m
+	pages.Unlock()
+	if owner {
+		closePage()
+	}
 	return nil
 }
 
@@ -235,8 +243,8 @@ func (m *Meter) RoutedConnection(_ context.Context, conn net.Conn, metadata adap
 	return bufio.NewInt64CounterConn(conn, []*atomic.Int64{&c.up}, []*atomic.Int64{&c.down})
 }
 
-func (m *Meter) RoutedPacketConnection(_ context.Context, conn N.PacketConn, metadata adapter.InboundContext, _ adapter.Rule, _ adapter.Outbound) N.PacketConn {
-	conn = guardPackets(conn, metadata)
+func (m *Meter) RoutedPacketConnection(_ context.Context, conn N.PacketConn, metadata adapter.InboundContext, _ adapter.Rule, outbound adapter.Outbound) N.PacketConn {
+	conn = guardPackets(conn, metadata, outbound)
 	c := counterFor(metadata)
 	if c == nil {
 		return conn

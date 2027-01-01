@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sagernet/bbolt"
+	bolterrors "github.com/sagernet/bbolt/errors"
 )
 
 // User is one account of the panel: the same name and password for every server.
@@ -46,15 +47,31 @@ var (
 	access sync.Mutex
 )
 
+// openStore opens the store. One that is damaged is put aside and a new one made: it would else keep the VPN from starting
+// for good, in a service whose folder the user can not even see. The app's core sends the users and keys again.
+func openStore() (*bbolt.DB, error) {
+	try := func() (*bbolt.DB, error) { return bbolt.Open(path, 0o600, &bbolt.Options{Timeout: 5 * time.Second}) }
+	store, err := try()
+	if errors.Is(err, bolterrors.ErrInvalid) || errors.Is(err, bolterrors.ErrChecksum) || errors.Is(err, bolterrors.ErrVersionMismatch) {
+		if renamed := os.Rename(path, path+".damaged"); renamed == nil {
+			store, err = try()
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("panel: open %s: %w", path, err)
+	}
+	return store, nil
+}
+
 func open(run func(tx *bbolt.Tx) error) error {
 	access.Lock()
 	defer access.Unlock()
 	if err := os.MkdirAll("data", 0o700); err != nil {
 		return err
 	}
-	store, err := bbolt.Open(path, 0o600, &bbolt.Options{Timeout: 5 * time.Second})
+	store, err := openStore()
 	if err != nil {
-		return fmt.Errorf("panel: open %s: %w", path, err)
+		return err
 	}
 	defer store.Close()
 	return store.Update(func(tx *bbolt.Tx) error {
@@ -75,9 +92,9 @@ func read(run func(tx *bbolt.Tx) error) error {
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	store, err := bbolt.Open(path, 0o600, &bbolt.Options{Timeout: 5 * time.Second})
+	store, err := openStore()
 	if err != nil {
-		return fmt.Errorf("panel: open %s: %w", path, err)
+		return err
 	}
 	defer store.Close()
 	return store.View(run)

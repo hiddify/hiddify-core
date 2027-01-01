@@ -1,6 +1,7 @@
 package hcore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -37,6 +38,8 @@ func ownAddresses() (local, public []string) {
 	if err != nil {
 		return nil, nil
 	}
+	// the first is the one in the links
+	slices.SortStableFunc(interfaces, func(a, b net.Interface) int { return cmp.Compare(farNetwork(a.Name), farNetwork(b.Name)) })
 	for _, iface := range interfaces {
 		name := strings.ToLower(iface.Name)
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 ||
@@ -62,6 +65,19 @@ func ownAddresses() (local, public []string) {
 		}
 	}
 	return local, public
+}
+
+// farNetworks are parts of the names of interfaces that lead to no device of the people around: networks of virtual
+// machines and containers inside this one, and the mobile operator's.
+var farNetworks = []string{"docker", "br-", "veth", "virbr", "vmnet", "vbox", "virtualbox", "hyper-v", "wsl", "podman", "cni", "rmnet", "ccmni", "pdp_ip", "wwan"}
+
+// farNetwork is 1 for an interface of farNetworks, 0 for another.
+func farNetwork(name string) int {
+	name = strings.ToLower(name)
+	if slices.ContainsFunc(farNetworks, func(part string) bool { return strings.Contains(name, part) }) {
+		return 1
+	}
+	return 0
 }
 
 // carrierNAT are the addresses a provider shares among its customers: nobody reaches them from outside.

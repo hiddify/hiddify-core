@@ -167,7 +167,8 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) (er
 	}
 	settings := db.GetTable[hcommon.AppSettings]()
 	val, err := settings.Get("HiddifySettingsJson")
-	Log(LogLevel_DEBUG, LogType_CORE, "HiddifySettingsJson", val, err)
+	// never the settings themselves: they have the passwords and keys
+	Log(LogLevel_DEBUG, LogType_CORE, "kept settings found: ", val != nil, ", error: ", err)
 	if val == nil || err != nil {
 		// if params.Mode == SetupMode_GRPC_BACKGROUND_INSECURE {
 		_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: ""}, false)

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"strings"
 
 	"github.com/sagernet/bbolt"
@@ -15,6 +16,9 @@ import (
 // app's core's alone: the other one only ever counts on.
 
 var (
+	// resetBucket has how many times a user's count was set to zero. What another store counted until the first look after
+	// that is from before it, or can not be told from that: the app looks as a connection starts and ends.
+	resetBucket = []byte("reset")
 	// seenBucket has how much of another store's count is in this one's, by store and user
 	seenBucket = []byte("seen")
 	storeKey   = []byte("id")
@@ -25,6 +29,27 @@ func encodeTraffic(traffic Traffic) []byte {
 	value := binary.BigEndian.AppendUint64(nil, uint64(traffic.Upload))
 	return binary.BigEndian.AppendUint64(value, uint64(traffic.Download))
 }
+
+// markReset notes that the user's count was set to zero.
+func markReset(tx *bbolt.Tx, id string) error {
+	bucket, err := tx.CreateBucketIfNotExists(resetBucket)
+	if err != nil {
+		return err
+	}
+	return bucket.Put([]byte(id), binary.BigEndian.AppendUint64(nil, resets(tx, id)+1))
+}
+
+func resets(tx *bbolt.Tx, id string) uint64 {
+	if bucket := tx.Bucket(resetBucket); bucket != nil {
+		if value := bucket.Get([]byte(id)); len(value) == 8 {
+			return binary.BigEndian.Uint64(value)
+		}
+	}
+	return 0
+}
+
+// seenReset is which of the resets was the last when the store was looked at.
+func seenReset(tx *bbolt.Tx, store, id string) uint64 { return resets(tx, store+"/"+id) }
 
 func seenKey(store, id string) []byte { return []byte(store + "/" + id) }
 
@@ -72,10 +97,11 @@ func MergeTraffic(store string, counted map[string]Traffic) error {
 	if err != nil || store == "" || store == own {
 		return err
 	}
+	type news struct{ count, more Traffic }
 	// what is new, in users that are here: a deleted one stays away
-	news := func(tx *bbolt.Tx) map[string]Traffic {
+	look := func(tx *bbolt.Tx) map[string]news {
 		users, seen := tx.Bucket(usersBucket), tx.Bucket(seenBucket)
-		result := make(map[string]Traffic)
+		result := make(map[string]news)
 		for id, count := range counted {
 			if users == nil || users.Get([]byte(id)) == nil {
 				continue
@@ -85,14 +111,16 @@ func MergeTraffic(store string, counted map[string]Traffic) error {
 				before = decodeTraffic(seen.Get(seenKey(store, id)))
 			}
 			more := Traffic{max(0, count.Upload-before.Upload), max(0, count.Download-before.Download)}
-			if more != (Traffic{}) {
-				result[id] = more
+			if resets(tx, id) != seenReset(tx, store, id) {
+				result[id] = news{count: count} // from before the reset
+			} else if more != (Traffic{}) {
+				result[id] = news{Traffic{before.Upload + more.Upload, before.Download + more.Download}, more}
 			}
 		}
 		return result
 	}
 	var found bool
-	if err := read(func(tx *bbolt.Tx) error { found = len(news(tx)) > 0; return nil }); err != nil || !found {
+	if err := read(func(tx *bbolt.Tx) error { found = len(look(tx)) > 0; return nil }); err != nil || !found {
 		return err
 	}
 	return open(func(tx *bbolt.Tx) error {
@@ -100,16 +128,23 @@ func MergeTraffic(store string, counted map[string]Traffic) error {
 		if err != nil {
 			return err
 		}
+		reset, err := tx.CreateBucketIfNotExists(resetBucket)
+		if err != nil {
+			return err
+		}
 		traffic := tx.Bucket(trafficBucket)
-		for id, more := range news(tx) {
-			for _, add := range []struct {
-				bucket *bbolt.Bucket
-				key    []byte
-			}{{traffic, []byte(id)}, {seen, seenKey(store, id)}} {
-				total := decodeTraffic(add.bucket.Get(add.key))
-				if err := add.bucket.Put(add.key, encodeTraffic(Traffic{total.Upload + more.Upload, total.Download + more.Download})); err != nil {
+		for id, item := range look(tx) {
+			if item.more != (Traffic{}) {
+				total := decodeTraffic(traffic.Get([]byte(id)))
+				if err := traffic.Put([]byte(id), encodeTraffic(Traffic{total.Upload + item.more.Upload, total.Download + item.more.Download})); err != nil {
 					return err
 				}
+			}
+			if err := errors.Join(
+				seen.Put(seenKey(store, id), encodeTraffic(item.count)),
+				reset.Put(seenKey(store, id), binary.BigEndian.AppendUint64(nil, resets(tx, id))),
+			); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -118,22 +153,24 @@ func MergeTraffic(store string, counted map[string]Traffic) error {
 
 // forgetSeen removes what is known of the user in other stores.
 func forgetSeen(tx *bbolt.Tx, id string) error {
-	bucket := tx.Bucket(seenBucket)
-	if bucket == nil {
-		return nil
-	}
-	var keys [][]byte
-	if err := bucket.ForEach(func(key, _ []byte) error {
-		if strings.HasSuffix(string(key), "/"+id) {
-			keys = append(keys, append([]byte(nil), key...))
+	for _, name := range [][]byte{seenBucket, resetBucket} {
+		bucket := tx.Bucket(name)
+		if bucket == nil {
+			continue
 		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	for _, key := range keys {
-		if err := bucket.Delete(key); err != nil {
+		var keys [][]byte
+		if err := bucket.ForEach(func(key, _ []byte) error {
+			if string(key) == id || strings.HasSuffix(string(key), "/"+id) {
+				keys = append(keys, append([]byte(nil), key...))
+			}
+			return nil
+		}); err != nil {
 			return err
+		}
+		for _, key := range keys {
+			if err := bucket.Delete(key); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
