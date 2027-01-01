@@ -124,12 +124,12 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 				skip(config, outbound, protocol+": "+reason)
 				continue
 			}
-			chain, ok := xrayChain(hops)
+			chain, ok := xrayChain(byTag, hops)
 			if !ok {
 				skip(config, outbound, protocol+": "+xrayHopLeft)
 				continue
 			}
-			link := xrayOutboundShareLink(outbound)
+			link := withKnockerFakeHost(xrayOutboundShareLink(outbound), byTag, outbound)
 			if link == "" {
 				skip(config, outbound, protocol+": its settings could not be read") // libxray does not tell why
 				continue

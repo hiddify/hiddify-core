@@ -11,6 +11,7 @@ import (
 // GFW-knocker's Xray-core has two settings of its own against SNI filters, which libxray's Xray-core does not
 // know and drops: tlsSettings.sniSpoof, with the methods "ghost" and "decoy", and sockopt.tcpReset. They go into
 // the link's fm= as the final masks that do the same: ghost, decoy222 and tcp-reset (hiddify-core#316).
+// Its freedom outbounds have "fakehost2" for plain HTTP, the mask of the same name (hiddify-core#318).
 
 var fmQuery = regexp.MustCompile(`([?&]fm=)([^&#]*)`)
 
@@ -24,6 +25,11 @@ func withKnockerMasks(link string, outbound map[string]any) string {
 	if mask := knockerSpoofMask(stream); mask != nil {
 		masks = append(masks, mask)
 	}
+	return withTCPMasks(link, masks...)
+}
+
+// withTCPMasks adds tcp masks to the fm= of link, after the ones it has.
+func withTCPMasks(link string, masks ...any) string {
 	if link == "" || len(masks) == 0 {
 		return link
 	}
@@ -45,6 +51,36 @@ func withKnockerMasks(link string, outbound map[string]any) string {
 		return link[:match[4]] + url.QueryEscape(string(content)) + link[match[5]:]
 	}
 	return withQuery(link, "fm", string(content))
+}
+
+// withKnockerFakeHost adds the mask fakehost2 to the link of an outbound without TLS that dials through a freedom
+// outbound whose fragment has "packets": "fakehost2": a filter then reads host1_domain as the Host of its HTTP
+// requests (hiddify-core#318). The freedom outbound has no link, and its fragment was dropped. byTag are the
+// outbounds of the config.
+func withKnockerFakeHost(link string, byTag map[string]map[string]any, outbound map[string]any) string {
+	stream, _ := outbound["streamSettings"].(map[string]any)
+	if security, _ := stream["security"].(string); security != "" && !strings.EqualFold(security, "none") {
+		return link // it changes nothing inside TLS
+	}
+	if protocol, _ := outbound["protocol"].(string); xrayTunnelProtocols[protocol] != nil {
+		return link // nor in WireGuard and MASQUE
+	}
+	dialer := byTag[xrayHopTag(outbound)]
+	if protocol, _ := dialer["protocol"].(string); protocol != "freedom" && protocol != "direct" {
+		return link
+	}
+	settings, _ := dialer["settings"].(map[string]any)
+	fragment, _ := settings["fragment"].(map[string]any)
+	if packets, _ := fragment["packets"].(string); !strings.EqualFold(packets, "fakehost2") {
+		return link
+	}
+	mask := map[string]any{} // what it lacks or has wrong is told by the mask
+	for _, field := range []string{"host1_domain", "firstRequest"} {
+		if value, has := fragment[field]; has {
+			mask[field] = value
+		}
+	}
+	return withTCPMasks(link, knockerMask("fakehost2", mask))
 }
 
 func knockerMask(maskType string, settings map[string]any) any {

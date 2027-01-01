@@ -30,6 +30,10 @@ Added
 - A `masque-server` endpoint takes the clients made for WARP, known by their key: `private_key` and `users[].public_key`
   (hiddify-sing-box/docs/hiddify/features/protocols/warp-masque.en.md) (#317).
 - The finalmask `tcp-reset` works on Windows, when Npcap is installed (#317).
+- The finalmask `fakehost2` for servers over plain HTTP (WebSocket, HTTPUpgrade or XHTTP without TLS): a filter reads an allowed `Host`. Xray
+  configs that dial through a freedom outbound with GFW-knocker's `"packets": "fakehost2"` are read; the setting was dropped
+  (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#318).
+- WARP over MASQUE with HTTP/2 connects again at once when it meets a server of Cloudflare that refuses the TLS handshake (#318).
 - WireGuard and MASQUE outbounds of an Xray JSON config are read. They were left out (#317).
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
   or an OpenVPN server, or of the peers of a WireGuard or AmneziaWG server, cuts nobody else: a removed user is disconnected, a new
