@@ -29,6 +29,8 @@ const (
 	CoreSecretEnv = "HIDDIFY_CORE_SECRET"
 	// coreStopTimeout bounds the graceful stop: the system proxy is restored by it.
 	coreStopTimeout = 8 * time.Second
+	// sessionEndTimeout bounds the stop when Windows ends the session: it ends the process after 5 s.
+	sessionEndTimeout = 4 * time.Second
 	// coreProcessName is what htop and top show for the core on Linux, where the app and the core
 	// cannot be told apart by their icon as on Windows and macOS.
 	coreProcessName = "hiddify-core"
@@ -92,19 +94,36 @@ func runCore() int {
 	// before it stops cleanly. Its log reaches the app over gRPC.
 	hprocess.DetachStdio()
 
+	// Windows ends this process at a shutdown or logoff without a word: the system proxy stayed set,
+	// and the next start told of a crash. Only the connection stops here, the process goes on: the app,
+	// if it is still there, would take its exit for a crash.
+	if err := hprocess.WatchSessionEnd(func() {
+		within(sessionEndTimeout, func() { _, _ = hcore.Stop() })
+	}); err != nil {
+		hcore.Log(hcore.LogLevel_WARNING, hcore.LogType_CORE, "the end of the session will not be noticed: ", err.Error())
+	}
+
 	reason := waitForCoreEnd(bufio.NewReader(os.Stdin), coreOptions.ownerPID)
 	fmt.Fprintf(os.Stderr, "hiddify core: stopping (%s)\n", reason)
+	if !within(coreStopTimeout, func() { hcore.Close(mode) }) {
+		fmt.Fprintln(os.Stderr, "hiddify core: the stop did not finish in time")
+	}
+	return 0
+}
+
+// within runs stop and waits for it, for timeout at most: whether it finished.
+func within(timeout time.Duration, stop func()) bool {
 	stopped := make(chan struct{})
 	go func() {
-		hcore.Close(mode)
+		stop()
 		close(stopped)
 	}()
 	select {
 	case <-stopped:
-	case <-time.After(coreStopTimeout):
-		fmt.Fprintln(os.Stderr, "hiddify core: the stop did not finish in time")
+		return true
+	case <-time.After(timeout):
+		return false
 	}
-	return 0
 }
 
 // waitForCoreEnd returns once the app is gone or asks the core to stop. The app holds the write end

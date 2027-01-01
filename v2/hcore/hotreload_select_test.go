@@ -22,7 +22,7 @@ func selectedTag(t *testing.T) string {
 
 func reportedSelected(t *testing.T) string {
 	t.Helper()
-	info := static.GetAllProxiesInfo(monitoring.Get(static.Context()).OutboundsHistory(""), true)
+	info := static.mainProxiesInfo(monitoring.Get(static.Context()).ReadHistory)
 	for _, group := range info.Items {
 		if group.Tag == config.OutboundSelectTag {
 			return group.Selected
@@ -47,7 +47,7 @@ func TestHotReloadThenSelect(t *testing.T) {
 
 	// the app selects in the first group of the proxy list (its main group): replaced groups must
 	// keep their place, otherwise another group (e.g. the balancer) comes first after a hot reload
-	groups := static.GetAllProxiesInfo(monitoring.Get(static.Context()).OutboundsHistory(""), false)
+	groups := fullList(t, nil)
 	require.NotEmpty(t, groups.Items)
 	mainGroup := groups.Items[0].Tag
 	require.Equal(t, config.OutboundSelectTag, mainGroup, "the main group stays first after a hot reload")

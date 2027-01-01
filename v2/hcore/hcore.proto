@@ -406,6 +406,28 @@ message ConfigInspectResponse {
   string error = 6;
 }
 
+message ExportLinksRequest {
+  bytes content = 1;
+}
+
+message ExportLinksResponse {
+  repeated ExportedLink links = 1;
+  // the proxies that have no link; the first 200 when there are more
+  repeated SkippedLink skipped = 2;
+  // how many they are
+  int32 skipped_links = 3;
+  // why the config could not be read; empty when it was
+  string error = 4;
+}
+
+// A proxy as a share link, or as a chain of them ("link -> hop").
+message ExportedLink {
+  string name = 1;
+  string link = 2;
+  // the options that are not the same when the link is read again, such as "tls.min_version"
+  repeated string lost = 3;
+}
+
 message ChangeHiddifySettingsRequest {
   string hiddify_settings_json = 1;
 }

@@ -8,6 +8,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// The reasons that ray2sing gives.
+const (
+	xrayHopLeft     = "a proxy it connects through could not be read"
+	xrayHopMissing  = "the proxy it connects through was not found"
+	xrayHopLoop     = "it connects through itself"
+	xrayHopDownload = "its download connects through another proxy"
+	xrayHopTooMany  = "it connects through too many proxies"
+)
+
+// maxXrayHops is how many hops ray2sing follows.
+const maxXrayHops = 8
+
 func xrayTestOutbound(protocol, tag, server, more string) string {
 	settings := fmt.Sprintf(`"vnext":[{"address":%q,"port":443,"users":[{"id":"b831381d-6324-4d53-ad4f-8cda48b30811","encryption":"none"}]}]`, server)
 	switch protocol {

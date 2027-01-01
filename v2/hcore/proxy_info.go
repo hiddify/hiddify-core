@@ -13,9 +13,9 @@ import (
 	sbox "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/monitoring"
+	"github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/hiddify/redact"
 	"github.com/sagernet/sing-box/hiddify/sunset"
-	G "github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing-box/protocol/group/balancer"
 	E "github.com/sagernet/sing/common/exceptions"
 	N "github.com/sagernet/sing/common/network"
@@ -64,8 +64,9 @@ const unreachableDelay = monitoring.TimeoutDelay
 func bestGroupMember(group adapter.OutboundGroup, history adapter.URLTestHistoryStorage) string {
 	best := ""
 	var bestRank uint32
+	var read adapter.URLTestHistory // of each member in turn
 	for _, tag := range group.All() {
-		if rank := memberRank(history, tag); rank > 0 && (best == "" || rank < bestRank) {
+		if rank := readMemberRank(history, tag, &read); rank > 0 && (best == "" || rank < bestRank) {
 			best, bestRank = tag, rank
 		}
 	}
@@ -75,20 +76,31 @@ func bestGroupMember(group adapter.OutboundGroup, history adapter.URLTestHistory
 // memberRank orders members by ping as the balancers do (balancer.Rank: a real ping that works
 // before a cached one), and 0 for none or a failed one, which does not count.
 func memberRank(history adapter.URLTestHistoryStorage, tag string) uint32 {
-	his := memberHistory(history, tag)
-	if his == nil || his.Delay == 0 || his.Delay >= unreachableDelay {
+	return readMemberRank(history, tag, new(adapter.URLTestHistory))
+}
+
+// readMemberRank is memberRank, with the result read into his, which the caller uses again for the next.
+func readMemberRank(history adapter.URLTestHistoryStorage, tag string, his *adapter.URLTestHistory) uint32 {
+	if !readMemberHistory(history, tag, his) || his.Delay == 0 || his.Delay >= unreachableDelay {
 		return 0
 	}
 	return uint32(balancer.Rank(his))
 }
 
-// memberHistory is the result of a member a group uses: none for one keep top left at rest, which
+// readMemberHistory reads the result of a member a group uses: none for one keep top left at rest, which
 // no group uses, whatever its last ping was.
-func memberHistory(history adapter.URLTestHistoryStorage, tag string) *adapter.URLTestHistory {
+func readMemberHistory(history adapter.URLTestHistoryStorage, tag string, his *adapter.URLTestHistory) bool {
 	if history == nil || proxyRests(tag) {
-		return nil
+		return false
 	}
-	return history.LoadURLTestHistory(tag)
+	if storage, isStorage := history.(*urltest.HistoryStorage); isStorage {
+		return storage.ReadURLTestHistory(tag, his)
+	}
+	loaded := history.LoadURLTestHistory(tag)
+	if loaded != nil {
+		*his = *loaded
+	}
+	return loaded != nil
 }
 
 // proxyRests reports a proxy keep top left at rest (monitoring.Parked).
@@ -127,7 +139,8 @@ func spreadMember(group adapter.OutboundGroup, history adapter.URLTestHistorySto
 
 // keepsShown says whether the member shown stays for best, the fastest now (see spreadMember).
 func keepsShown(history adapter.URLTestHistoryStorage, current, best string) bool {
-	rank := memberRank(history, current)
+	var his adapter.URLTestHistory
+	rank := readMemberRank(history, current, &his)
 	if rank == 0 {
 		return false // it stopped answering
 	}
@@ -136,7 +149,7 @@ func keepsShown(history adapter.URLTestHistoryStorage, current, best string) boo
 	}
 	// the balancers' rule: the tolerance keeps a real ping from jitter, a cached one is left for
 	// any better
-	threshold := balancer.SelectedThreshold(memberHistory(history, current), config.BalancerTolerance, config.BalancerToleranceRatio)
+	threshold := balancer.SelectedThreshold(&his, config.BalancerTolerance, config.BalancerToleranceRatio)
 	return memberRank(history, best)+threshold >= rank
 }
 
@@ -199,12 +212,24 @@ func transferCheckMessage(history *adapter.URLTestHistory) *TransferCheck {
 }
 
 func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory, detour adapter.Outbound) *OutboundInfo {
+	out := &OutboundInfo{}
+	h.writeProxyInfo(out, new(rowParts), url_test_history, detour)
+	return out
+}
+
+// rowParts are the messages in a proxy's info that nearly every one has: a list uses them again for the next row.
+type rowParts struct {
+	testTime             timestamppb.Timestamp
+	ipinfo, serverIpinfo IpInfo
+}
+
+// writeProxyInfo is GetProxyInfo into out, an empty message, and parts.
+func (h *HiddifyInstance) writeProxyInfo(out *OutboundInfo, parts *rowParts, url_test_history *adapter.URLTestHistory, detour adapter.Outbound) {
 	// historyStorage := h.UrlTestHistory()
 	// if historyStorage == nil {
 	// 	return nil
 	// }
 
-	out := &OutboundInfo{}
 	// realTag := ""
 
 	out.Tag = detour.Tag()
@@ -246,7 +271,8 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 
 	}
 	if url_test_history != nil {
-		out.UrlTestTime = timestamppb.New(url_test_history.Time)
+		parts.testTime.Seconds, parts.testTime.Nanos = url_test_history.Time.Unix(), int32(url_test_history.Time.Nanosecond())
+		out.UrlTestTime = &parts.testTime
 		out.UrlTestDelay = int32(url_test_history.Delay)
 		// a ping cached from the previous run is not shown and decides nothing; it only orders
 		// the list, and the tests, until the real one arrives
@@ -256,9 +282,9 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 		} else {
 			out.Error = url_test_history.Error // why its last URL test failed
 		}
-		out.Ipinfo = ipInfoMessage(url_test_history.IpInfo, url_test_history.IpInfoFromCache)
+		out.Ipinfo = writeIpInfo(&parts.ipinfo, url_test_history.IpInfo, url_test_history.IpInfoFromCache)
 		// where its server is, its entry, beside its exit (hiddify-app #2837)
-		out.ServerIpinfo = serverIpInfoMessage(url_test_history.ServerIpInfo, url_test_history.ServerIpInfoFromCache, protectedRun())
+		out.ServerIpinfo = writeServerIpInfo(&parts.serverIpinfo, url_test_history.ServerIpInfo, url_test_history.ServerIpInfoFromCache, protectedRun())
 	}
 	// a group shows the ping of a member, but the check went through the member
 	if !out.IsGroup {
@@ -281,22 +307,21 @@ func (h *HiddifyInstance) GetProxyInfo(url_test_history *adapter.URLTestHistory,
 	out.UploadSpeed, out.UploadTesting, out.UploadQueued, out.UploadSpeedCached = speedInfo(upload, key)
 	out.DownloadSpeed, out.DownloadTesting, out.DownloadQueued, out.DownloadSpeedCached = speedInfo(download, key)
 	// when the user last picked it; a group, an automatic mode or a list, never has one
-	if !out.IsGroup {
-		out.LastUse = lastUse(speedKey(out.Tag))
+	if !out.IsGroup { // its speeds are its own, so key is its key
+		out.LastUse = lastUse(key)
 	}
-	return out
 }
 
-func (h *HiddifyInstance) GetAllProxiesInfo(hismap map[string]*adapter.URLTestHistory, onlyGroupitems bool) *OutboundGroupList {
+// mainProxiesInfo is the main list: the proxy each group selected, for the home screen. The full list is
+// appendFullList's. readHistory is the monitoring's ReadHistory.
+func (h *HiddifyInstance) mainProxiesInfo(readHistory func(tag string, history *adapter.URLTestHistory) bool) *OutboundGroupList {
 	box, ctx := h.running()
 	if ctx == nil || box == nil {
 		return nil
 	}
 	cacheFile := service.FromContext[adapter.CacheFile](ctx)
 
-	// A proxy's info is made when a group lists it, once: every one for the full list, but for
-	// the main list only the one each group selected. It made them all for both, and of a big
-	// profile's hundreds the main list, sent as often as the full one, used a handful.
+	// A proxy's info is made when a group lists it, once.
 	converted := make(map[string]*OutboundInfo)
 	infoOf := func(tag string) *OutboundInfo {
 		if info, done := converted[tag]; done {
@@ -304,105 +329,35 @@ func (h *HiddifyInstance) GetAllProxiesInfo(hismap map[string]*adapter.URLTestHi
 		}
 		var info *OutboundInfo
 		if it, loaded := box.Outbound().Outbound(tag); loaded { // an outbound, or an endpoint
-			his := hismap[tag]
-			// a balancer spreading connections shows the ping of the member it stands for, its
-			// fastest, as its speeds do (speedTestTagOf), not of the one it picked last
-			if group, isGroup := it.(adapter.OutboundGroup); isGroup && connectedVia(group) == "" {
-				if member := resolveActiveOutbound(box, tag, h.UrlTestHistory()); member != tag {
-					if memberHis, ok := hismap[member]; ok && memberHis != nil {
-						his = memberHis
-					}
-				}
-			}
-			info = h.GetProxyInfo(his, it)
+			info = new(OutboundInfo)
+			h.writeProxyInfo(info, new(rowParts), h.rowHistory(box, it, new(adapter.URLTestHistory), readHistory), it)
 		}
 		converted[tag] = info
 		return info
 	}
-	var iGroups []adapter.OutboundGroup
-	for _, it := range box.Outbound().Outbounds() {
-		if group, isGroup := it.(adapter.OutboundGroup); isGroup {
-			iGroups = append(iGroups, group)
-
-			// up := 0
-			// down := 0
-			// for _, itemTag := range group.All() {
-			// 	if pinfo, ok := outbounds_converted[itemTag]; ok {
-			// 		up += int(pinfo.Upload)
-			// 		down += int(pinfo.Download)
-			// 	}
-			// }
-			// outbounds_converted[it.Tag()].Upload += int64(up)
-			// outbounds_converted[it.Tag()].Download += int64(down)
-		}
-	}
-
-	keepTopPicking := false
-	if ctx := h.Context(); ctx != nil {
-		if monitor := monitoring.Get(ctx); monitor != nil {
-			keepTopPicking = monitor.KeepTopPicking()
-		}
-	}
 	var groups OutboundGroupList
-	for _, iGroup := range iGroups {
-		var group OutboundGroup
-		group.KeepTopPicking = keepTopPicking
-		group.Tag = iGroup.Tag()
-		group.Type = iGroup.Type()
-		_, group.Selectable = iGroup.(*G.Selector)
-		selectedTag := groupNow(iGroup)
-		// a balancer spreading connections (round robin, ...) has no one member in use: the one it
-		// picks next turns with every connection and can be one whose ping failed, which the home
-		// screen took for the user's pick being down. It stands for the member it ranks first, as
-		// its ping and speeds do (spreadMember).
-		if connectedVia(iGroup) == "" {
-			if member := spreadMember(iGroup, h.UrlTestHistory()); member != "" {
-				selectedTag = member
-			}
-		}
-		group.Selected = selectedTag
-		if !onlyGroupitems {
-			// not in the main list: nothing there shows it, and a pool's change of slots would
-			// send that list again for nothing
-			group.InUse = membersInUse(iGroup)
-		}
-
-		// outbounds_converted[iGroup.Tag()].GroupSelectedOutbound = &group.Selected
-		if cacheFile != nil {
-			if isExpand, loaded := cacheFile.LoadGroupExpand(group.Tag); loaded {
-				group.IsExpand = isExpand
-			}
-		}
-
-		for _, itemTag := range iGroup.All() {
-			if onlyGroupitems && itemTag != selectedTag {
-				continue
-			}
+	for _, listed := range h.listedGroups(box, cacheFile, true) {
+		for _, itemTag := range listed.members {
 			pinfo := infoOf(itemTag)
 			if pinfo == nil {
 				continue
 			}
-			pinfo.IsSelected = itemTag == selectedTag
-			group.Items = append(group.Items, pinfo)
-			pinfo.IsVisible = !strings.Contains(itemTag, "§hide§")
-
+			pinfo.IsSelected = itemTag == listed.selectedTag
+			listed.Items = append(listed.Items, pinfo)
+			pinfo.IsVisible = isVisibleTag(itemTag)
 		}
-		if len(group.Items) == 0 {
+		if len(listed.Items) == 0 {
 			continue
 		}
-
-		groups.Items = append(groups.Items, &group)
-
+		groups.Items = append(groups.Items, listed.OutboundGroup)
 	}
-	if onlyGroupitems {
-		if hop := chainHop(box); hop != "" { // none with the chain off
-			groups.ChainHop = infoOf(hop)
-		}
-		listed := slices.Collect(maps.Keys(converted))
-		for _, tag := range detoursOf(box.Outbound().Outbound, listed) {
-			if info := infoOf(tag); info != nil {
-				groups.Detours = append(groups.Detours, info)
-			}
+	if hop := chainHop(box); hop != "" { // none with the chain off
+		groups.ChainHop = infoOf(hop)
+	}
+	listed := slices.Collect(maps.Keys(converted))
+	for _, tag := range detoursOf(box.Outbound().Outbound, listed) {
+		if info := infoOf(tag); info != nil {
+			groups.Detours = append(groups.Detours, info)
 		}
 	}
 
@@ -518,9 +473,18 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 	// it and draw the home screen again. The full list changes with every result, so comparing it
 	// would only cost.
 	var sent *OutboundGroupList
+	var full []byte // the full list, encoded; its memory serves the next one, as Send is done with it when it returns
 	send := func() error {
-		info := h.GetAllProxiesInfo(monitor.OutboundsHistory(""), onlyMain)
-		if onlyMain && sent != nil && info != nil && proto.Equal(sent, info) {
+		if !onlyMain {
+			list, err := h.appendFullList(full[:0], monitor.ReadHistory)
+			if err != nil {
+				return E.Cause(err, "encode the proxies")
+			}
+			full = list
+			return stream.Send(encodedList(full))
+		}
+		info := h.mainProxiesInfo(monitor.ReadHistory)
+		if sent != nil && info != nil && proto.Equal(sent, info) {
 			return nil
 		}
 		sent = info

@@ -201,8 +201,11 @@ func speedTestsFile() string {
 // loadSpeedTestsLocked reads the results of earlier runs, once, as cached; speedTests must be
 // locked.
 func loadSpeedTestsLocked() {
+	if speedTests.loaded {
+		return
+	}
 	path := speedTestsFile()
-	if speedTests.loaded || path == "" {
+	if path == "" {
 		return
 	}
 	speedTests.loaded = true

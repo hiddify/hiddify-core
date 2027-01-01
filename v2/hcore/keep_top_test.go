@@ -148,7 +148,7 @@ func TestKeepTopCountChangesInPlace(t *testing.T) {
 	require.Eventually(t, usedIs("proxy-2", "proxy-4", "proxy-5"), 60*time.Second, 20*time.Millisecond)
 	resting := func() []string {
 		var tags []string
-		for _, group := range static.GetAllProxiesInfo(monitoring.Get(static.Context()).OutboundsHistory(""), false).Items {
+		for _, group := range fullList(t, nil).Items {
 			require.False(t, group.KeepTopPicking)
 			if group.Tag != config.OutboundSelectTag {
 				continue

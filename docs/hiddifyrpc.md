@@ -84,6 +84,9 @@
     - [ExportDiagnosticsRequest.ExtraFilesEntry](#hcore-ExportDiagnosticsRequest-ExtraFilesEntry)
     - [ExportDiagnosticsRequest.GenericFilesEntry](#hcore-ExportDiagnosticsRequest-GenericFilesEntry)
     - [ExportDiagnosticsResponse](#hcore-ExportDiagnosticsResponse)
+    - [ExportLinksRequest](#hcore-ExportLinksRequest)
+    - [ExportLinksResponse](#hcore-ExportLinksResponse)
+    - [ExportedLink](#hcore-ExportedLink)
     - [FetchUrlRequest](#hcore-FetchUrlRequest)
     - [FetchUrlResponse](#hcore-FetchUrlResponse)
     - [FieldError](#hcore-FieldError)
@@ -1451,6 +1454,56 @@ The progress of a download; the last one has done set.
 
 
 
+<a name="hcore-ExportLinksRequest"></a>
+
+### ExportLinksRequest
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| content | [bytes](#bytes) |  |  |
+
+
+
+
+
+
+<a name="hcore-ExportLinksResponse"></a>
+
+### ExportLinksResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| links | [ExportedLink](#hcore-ExportedLink) | repeated |  |
+| skipped | [SkippedLink](#hcore-SkippedLink) | repeated | the proxies that have no link; the first 200 when there are more |
+| skipped_links | [int32](#int32) |  | how many they are |
+| error | [string](#string) |  | why the config could not be read; empty when it was |
+
+
+
+
+
+
+<a name="hcore-ExportedLink"></a>
+
+### ExportedLink
+A proxy as a share link, or as a chain of them (&#34;link -&gt; hop&#34;).
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| name | [string](#string) |  |  |
+| link | [string](#string) |  |  |
+| lost | [string](#string) | repeated | the options that are not the same when the link is read again, such as &#34;tls.min_version&#34; |
+
+
+
+
+
+
 <a name="hcore-FetchUrlRequest"></a>
 
 ### FetchUrlRequest
@@ -2784,6 +2837,7 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | EncodifyDecode | [EncodifyDecodeRequest](#hcore-EncodifyDecodeRequest) | [EncodifyDecodeResponse](#hcore-EncodifyDecodeResponse) |  |
 | ConfigEncrypt | [ConfigEncryptRequest](#hcore-ConfigEncryptRequest) | [ConfigEncryptResponse](#hcore-ConfigEncryptResponse) | Config encryption with the app key: encrypt, and inspect (protection, password, public key) without revealing the content. |
 | ConfigInspect | [ConfigInspectRequest](#hcore-ConfigInspectRequest) | [ConfigInspectResponse](#hcore-ConfigInspectResponse) |  |
+| ExportLinks | [ExportLinksRequest](#hcore-ExportLinksRequest) | [ExportLinksResponse](#hcore-ExportLinksResponse) | Writes the proxies of a config (sing-box JSON, or any content that Parse reads) as share links. An encrypted one is refused. What a link has no place for is told with it. |
 | ClearUsedMarks | [.hcommon.Empty](#hcommon-Empty) | [.hcommon.Response](#hcommon-Response) | Forgets which proxies the user picked before (OutboundInfo.last_use), of this run and the earlier ones. |
 | NetworkCheck | [.hcommon.Empty](#hcommon-Empty) | [NetworkCheckReport](#hcore-NetworkCheckReport) stream | Checks what the network lets through, from the device and without any proxy: plain HTTP (a login page answers instead), the system&#39;s DNS, DNS to public resolvers over UDP, TLS, QUIC and IPv6, then suggests the kind of protocol that can get out. Runs only when asked: a few seconds, about a dozen connections. Meant for when the VPN is off: while it is on, the probes may go through it. The report comes again as each check answers, the last one with done. |
 | FilternetReport | [FilternetReportRequest](#hcore-FilternetReportRequest) | [FilternetReportEvent](#hcore-FilternetReportEvent) stream | Runs FilterNet (github.com/v7lthronyx1/filternet, by Aiden Azad) and returns its report: DNS, QUIC and DoQ, TLS (SNI) and HTTP filtering, Fastly and cloud provider blocks, and a speed test of domestic against international servers, with a verdict that tells a bad modem or antenna from the operator&#39;s filtering. The device&#39;s IP is hidden in the report. Up to a few minutes, a few dozen connections plus the speed test downloads; runs only when asked. Like NetworkCheck it uses no proxy and is meant for when the VPN is off. The progress comes as it runs, the last one with done and the HTML report. |
