@@ -78,7 +78,7 @@ inside is carried as its bytes, not its base64.
   removed), no debug dump, no config in the last start request, no sing-box log file, and replaces
   its secrets with `***` in log lines, error texts, the web API (Clash) and what `cache.db`
   keeps of the URL tests, which also has no names of its servers and no IP addresses. `HiddifyCli run` protects it the same way.
-- Whatever gives out a config as text (`GenerateConfig`, `HiddifyCli parse`, `build` and `gen`)
+- Whatever gives out a config as text (`GenerateConfig`, `HiddifyCli parse`, `build`, `gen` and `export`)
   refuses an encrypted one, also inside an encodify text. "Open with password" always takes the
   password.
 - In fields mode, a config that lists several keys is stored with one new key that only the app

@@ -7,6 +7,12 @@ Changelog
 
 Added
 ~~~~~
+- `HiddifyCli export <config>` writes the proxies of a profile (share links, sing-box, Clash or Xray) as share links, and `--xray` as an Xray config
+  (`config.ExportLinks` and `config.ExportXray`). Each link is read again and compared first: what a link has no place for is told, and a proxy
+  that its link would not connect to has none. Encrypted profiles are refused. The app asks for them with the new RPC `ExportLinks`; its stubs
+  have to be generated again.
+- `http` outbounds of Xray configs are read.
+- The `downloadSettings.xhttpSettings` of an XHTTP link or Xray config are read in full; only the path, host and headers were.
 - Hysteria2 with the obfuscation `webrtc`, which looks like a browser's video call: from links (`obfs=webrtc&obfs-password=`), Clash configs and
   sing-box JSON, for servers of mihomo, Aetheria and Hiddify (hiddify-sing-box/docs/hiddify/features/protocols/hysteria2-webrtc.en.md).
 - Xray-core 26.12.31. The new finalmask `tsudoku` hides the traffic of Hysteria2 and other protocols; a server needs the same mask, Xray's or
