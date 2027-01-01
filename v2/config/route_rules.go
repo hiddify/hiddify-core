@@ -49,7 +49,8 @@ type appRouteRules struct {
 	fakeDNS   bool
 	blockQuic bool
 	hopt      *HiddifyOptions
-	proxies   []string // the select group's proxies, which a proxy filter picks from
+	proxies   []string   // the select group's proxies, which a proxy filter picks from
+	names     ProxyNames // what to read their names from
 	// with the extra security chain all proxied traffic must enter its hop, so no filter applies
 	chained bool
 
@@ -73,13 +74,14 @@ type appRouteRules struct {
 
 // buildAppRouteRules builds the app's rules for the config built so far (options), whose
 // selectable proxies a proxy filter picks from.
-func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options) (*appRouteRules, error) {
+func buildAppRouteRules(hopt *HiddifyOptions, options *option.Options, names ProxyNames) (*appRouteRules, error) {
 	b := &appRouteRules{
 		region:      hopt.Region,
 		fakeDNS:     hopt.EnableFakeDNS,
 		blockQuic:   hopt.BlockQuic,
 		hopt:        hopt,
 		proxies:     selectableProxies(options),
+		names:       names,
 		chained:     hopt.ChainStatus == ChainStatusExtraSecurity,
 		tagByURL:    map[string]string{},
 		usedTags:    map[string]bool{},
@@ -508,7 +510,7 @@ func (b *appRouteRules) proxyOutbound(filter string) string {
 		var members []string
 		for _, proxy := range b.proxies {
 			// without the numbering of repeated names (" § 2") and the markers (§default§)
-			if re.MatchString(ChainTagDisplay(proxy)) {
+			if re.MatchString(ChainTagDisplay(b.names.Of(proxy))) {
 				members = append(members, proxy)
 			}
 		}

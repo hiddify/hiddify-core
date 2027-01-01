@@ -112,6 +112,8 @@ Added
 
 Fixed
 ~~~~~
+- A server that the panel renamed kept its old name after an update of the subscription. The app shows the new one, and the filters of a profile and
+  of the rules go by it. The server keeps its connections, its ping and the user's choice (#280).
 - A subscription whose server the device's DNS does not find, or answers with the address of a filter's page (10.10.34.x), is looked up with an encrypted DNS (the user's direct DNS when it is an `https://` one
   with an IP, Cloudflare, Google, AliDNS) before the update fails with DNS_NOT_FOUND. Not with the direct DNS `local`, nor for names of the local
   network (hiddify-app #3226).

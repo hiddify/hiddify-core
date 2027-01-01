@@ -142,7 +142,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	if err := addPanel(&options, hopts); err != nil {
 		return nil, err
 	}
-	if err := setRoutingOptions(&options, hopts); err != nil {
+	if err := setRoutingOptions(&options, hopts, proxyNames(ctx)); err != nil {
 		return nil, err
 	}
 	if ipv6Only {
@@ -782,7 +782,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions) error {
 	return nil
 }
 
-func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
+func setRoutingOptions(options *option.Options, hopt *HiddifyOptions, names ProxyNames) error {
 	mainDetour := hopt.mainDetour()
 	dnsRules := []option.DefaultDNSRule{}
 	routeRules := []option.Rule{}
@@ -838,7 +838,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	}
 
 	// the app's rules, and the groups of their proxy filters, which the IPv6 rejects below need
-	appRules, err := buildAppRouteRules(hopt, options)
+	appRules, err := buildAppRouteRules(hopt, options, names)
 	if err != nil {
 		return err
 	}

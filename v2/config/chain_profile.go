@@ -148,7 +148,7 @@ func chainProfileHop(ctx context.Context, opt *HiddifyOptions, profile ChainProf
 	if profile.Filter != nil {
 		// the whole profile was noted above: a proxy left out still has its tag
 		hopt := profile.Filter.over(opt)
-		helpers, _ = RunOnlyChosen(ctx, input, &hopt, nil)
+		helpers, _ = RunOnlyChosen(WithProxyNames(ctx, nil), input, &hopt, nil)
 	}
 	withoutProfileResolvers(input)
 	withoutWay := settleDetours(input)

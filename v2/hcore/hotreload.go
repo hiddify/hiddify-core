@@ -10,6 +10,7 @@ import (
 
 	"github.com/hiddify/hiddify-core/v2/config"
 	service_manager "github.com/hiddify/hiddify-core/v2/service_manager"
+	"github.com/sagernet/sing-box/common/monitoring"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/hiddify/redact"
 )
@@ -116,8 +117,10 @@ func reloadRunning(ctx context.Context, in *StartRequest, hopt *config.HiddifyOp
 	// building a config hides its values instead of those of the one that runs, which goes on until the
 	// new one is applied, and for good when it is not: both are hidden meanwhile
 	hidden := redact.Current()
+	names := proxyNames.Load()
 	defer func() {
 		if err != nil {
+			proxyNames.Store(names)
 			err = redact.Error(err)
 			redact.Set(hidden)
 		}
@@ -141,6 +144,12 @@ func reloadRunning(ctx context.Context, in *StartRequest, hopt *config.HiddifyOp
 		static.previousStartRequest = in
 		saveLastStartRequest(in)
 		Log(LogLevel_INFO, LogType_CORE, "hot reload: the config did not change")
+		// the names may have, and nothing else tells the app's list
+		if monitor := monitoring.Get(static.Context()); monitor != nil && !sameNames(names, proxyNames.Load()) {
+			if err := monitor.SignalChange(config.OutboundSelectTag); err != nil {
+				Log(LogLevel_DEBUG, LogType_CORE, "signal new names: ", err.Error())
+			}
+		}
 		return MessageType_EMPTY, nil
 	}
 	// read before the check, which may rewrite an option: a start reads them from the same config

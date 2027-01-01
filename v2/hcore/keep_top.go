@@ -83,13 +83,20 @@ func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *co
 		return nil, errors.New("HiddifyOptions not initialized")
 	}
 	if in.EnableRawConfig { // a raw config keeps the tags the user wrote
+		proxyNames.Store(nil)
 		return buildConfigWith(ctx, in, hopt)
 	}
 	input, err := config.ReadSingOptions(ctx, &config.ReadOptions{Content: in.ConfigContent, Path: in.ConfigPath})
 	if err != nil {
 		return nil, err
 	}
-	stableProfileTags(ctx, profileKey(in), input)
+	names := config.NamesOf(stableProfileTags(ctx, profileKey(in), input))
+	ctx = config.WithProxyNames(ctx, names)
+	defer func() {
+		if err == nil {
+			proxyNames.Store(&names)
+		}
+	}()
 	// helpers run only for others to go through: in no group, so nothing picks them
 	helpers, byHand := config.RunOnlyChosen(ctx, input, hopt, func(warning bool, message string) {
 		level := LogLevel_INFO

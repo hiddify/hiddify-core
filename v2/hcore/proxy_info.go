@@ -241,7 +241,7 @@ func (h *HiddifyInstance) writeProxyInfo(out *OutboundInfo, parts *rowParts, url
 		gnow := groupNow(group)
 		out.GroupSelectedTag = &gnow
 	}
-	out.TagDisplay = TrimTagName(out.Tag)
+	out.TagDisplay = proxyName(out.Tag)
 	// why it can be read or changed on the way, from its options (option.InsecureReason); a group
 	// has none
 	if box, _ := h.running(); box != nil {
@@ -251,7 +251,7 @@ func (h *HiddifyInstance) writeProxyInfo(out *OutboundInfo, parts *rowParts, url
 	out.IsSecure = out.InsecureReason == ""
 
 	if tag := monitoring.RealTag(detour); tag != "" {
-		dtag := TrimTagName(tag)
+		dtag := proxyName(tag)
 		out.GroupSelectedTagDisplay = &dtag
 		if balancer, ok := detour.(*balancer.Balancer); ok {
 			if stg := balancer.Strategy(); !balancer.SendsThroughOne() {

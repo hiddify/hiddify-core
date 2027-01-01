@@ -77,12 +77,12 @@ func (h *HiddifyInstance) connectionInfo(last ConnectionInfo) ConnectionInfo {
 	}
 	server := picked
 	if isGroupTag(box, picked) {
-		info.Group = TrimTagName(picked)
+		info.Group = proxyName(picked)
 		if member := h.memberInUse(box, picked); member != "" {
 			server = member
 		}
 	}
-	info.Proxy = TrimTagName(server)
+	info.Proxy = proxyName(server)
 	info.Insecure = adapter.InsecureReason(box.Outbound(), server) != ""
 	if outbound, ok := box.Outbound().Outbound(server); ok {
 		info.Type = plainType(displayTypeWithDetail(outbound))
