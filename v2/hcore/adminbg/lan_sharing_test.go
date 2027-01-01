@@ -47,4 +47,8 @@ func TestSharedPortsOfTheUsers(t *testing.T) {
 	if ports := SharedPorts(`{` + users + `,"no-proxy":true,"page-port":9}}`); ports != (Ports{TCP: "9,2,3", UDP: "3,1"}) {
 		t.Fatalf("%+v", ports)
 	}
+	// the plain proxy stays on the local network
+	if ports := SharedPorts(`{` + users + `,"internet":true}}`); ports != (Ports{TCP: "12338", OpenTCP: "12342,2,3", OpenUDP: "3,1"}) {
+		t.Fatalf("%+v", ports)
+	}
 }

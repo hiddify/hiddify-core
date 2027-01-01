@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -49,6 +50,8 @@ var pages struct {
 	wanted, served *Page
 	certificate    *tls.Certificate
 	server         *http.Server
+	// failure is why the published page is not served
+	failure error
 }
 
 // Publish sets the page of the config being built; nil for none. SyncPage serves it.
@@ -59,9 +62,10 @@ func Publish(page *Page) {
 }
 
 // SyncPage serves the published page, now that its config runs.
-func SyncPage() error {
+func SyncPage() (err error) {
 	pages.Lock()
 	defer pages.Unlock()
+	defer func() { pages.failure = err }()
 	page := pages.wanted
 	if pages.server != nil && (page == nil || page.Port != pages.served.Port) {
 		closeLocked()
@@ -124,6 +128,28 @@ func (l localListener) Accept() (net.Conn, error) {
 	}
 }
 
+// PageFailure is why no page is served although there are users, with the port it was for and one that is free; an empty
+// reason for none.
+func PageFailure() (reason string, port, free uint16) {
+	pages.Lock()
+	page, failure := pages.wanted, pages.failure
+	pages.Unlock()
+	if page == nil || failure == nil {
+		return "", 0, 0
+	}
+	own := []uint16{page.Port, page.ProxyPort, page.Hysteria2Port, page.VLESSPort, page.ShadowsocksPort}
+	for next := page.Port + 1; next > page.Port && next < page.Port+100; next++ {
+		if slices.Contains(own, next) {
+			continue
+		}
+		if listener, err := net.Listen("tcp", net.JoinHostPort("", strconv.Itoa(int(next)))); err == nil {
+			_ = listener.Close()
+			return failure.Error(), page.Port, next
+		}
+	}
+	return failure.Error(), page.Port, 0
+}
+
 func closeLocked() {
 	if pages.server != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -144,7 +170,7 @@ func closePage() {
 	pages.Lock()
 	defer pages.Unlock()
 	closeLocked()
-	pages.served = nil
+	pages.served, pages.failure = nil, nil
 }
 
 // PageLink is where a user's page is, on the local network and for the internet; empty for none.

@@ -82,6 +82,11 @@ func preparePanel(hopt *config.HiddifyOptions) (*config.HiddifyOptions, error) {
 		hosts = append(hosts, public)
 	}
 	ikev2 := settings.IKEv2 && ikev2Available()
+	if settings.Keys != "" {
+		if err := panel.UseKeys(settings.Keys); err != nil {
+			return nil, err
+		}
+	}
 	certs, err := panel.LoadCertificates(hosts, public, ikev2)
 	if err != nil {
 		return nil, err
@@ -114,6 +119,7 @@ func preparePanel(hopt *config.HiddifyOptions) (*config.HiddifyOptions, error) {
 	return &prepared, nil
 }
 
+// panelUsers is the answer with the users and, when there are any, the keys their links are made of.
 func panelUsers(users []panel.User, err error) (*PanelUserList, error) {
 	if err != nil {
 		code := codes.InvalidArgument
@@ -125,6 +131,12 @@ func panelUsers(users []panel.User, err error) (*PanelUserList, error) {
 	list := &PanelUserList{}
 	for _, user := range users {
 		list.Users = append(list.Users, &PanelUser{Id: user.ID, Name: user.Name, Password: user.Password})
+	}
+	if len(users) > 0 {
+		// IKEv2 never runs on a phone, and its key takes a moment to make
+		if list.Keys, err = panel.Keys(!C.IsAndroid && !C.IsIos); err != nil {
+			return nil, err
+		}
 	}
 	return list, nil
 }
@@ -148,6 +160,8 @@ func (s *CoreService) PanelStatus(context.Context, *hcommon.Empty) (*PanelStatus
 	}
 	response := &PanelStatusResponse{Ikev2Available: ikev2Available(), PageKey: panel.PageKeyHash()}
 	response.Addresses, response.PublicAddresses = ownAddresses()
+	reason, port, free := panel.PageFailure()
+	response.PageError, response.PagePort, response.FreePagePort = reason, uint32(port), uint32(free)
 	links := panel.PageLinks()
 	for id := range links {
 		if _, counted := traffic[id]; !counted {

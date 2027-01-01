@@ -46,6 +46,8 @@ type PanelOptions struct {
 	Internet bool `json:"internet,omitempty"`
 	// Host is the address or name those users connect to.
 	Host string `json:"host,omitempty"`
+	// Keys are those of the app's core (panel.Keys), so that the links and passwords people have stay good in every mode.
+	Keys string `json:"keys,omitempty"`
 	// Certificates is what the core puts in for the servers; without it only the plain proxy opens.
 	// Its IKEv2 part is empty where that server's ports need rights the core has not.
 	Certificates *panel.Certificates `json:"-"`

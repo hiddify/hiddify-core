@@ -337,8 +337,11 @@ func deleteSetting(settings map[string]any, name string) {
 }
 
 // Ports are what the local network reaches of an engine, as the system's firewall takes them: port
-// numbers with commas between.
-type Ports struct{ TCP, UDP string }
+// numbers with commas between. Those of Open may be reached from the internet, the others from the local network alone.
+type Ports struct {
+	TCP, UDP         string
+	OpenTCP, OpenUDP string
+}
 
 // SharedPorts are the ports a root engine shares the VPN on, none for not sharing: the user turned
 // LAN sharing on (a profile cannot, see the app's ProfileParser.allowedOverrideConfigs), and every
@@ -350,14 +353,15 @@ func SharedPorts(settingsJSON string) Ports {
 		return Ports{}
 	}
 	users := len(options.Panel.Users) > 0
-	var tcp, udp []string
+	// the encrypted servers and the share pages may be for the internet; the plain proxy never is
+	var local, tcp, udp []string
 	add := func(list *[]string, port uint16) {
 		if port > 0 {
 			*list = append(*list, strconv.Itoa(int(port)))
 		}
 	}
 	if !options.Panel.NoProxy && (options.ProxySecret != "" || users) {
-		add(&tcp, options.LanSharingPort)
+		add(&local, options.LanSharingPort)
 	}
 	if users {
 		page := options.Panel.PagePort
@@ -374,7 +378,11 @@ func SharedPorts(settingsJSON string) Ports {
 			add(&udp, 4500)
 		}
 	}
-	return Ports{TCP: strings.Join(tcp, ","), UDP: strings.Join(udp, ",")}
+	list := func(ports []string) string { return strings.Join(ports, ",") }
+	if options.Panel.Internet {
+		return Ports{TCP: list(local), OpenTCP: list(tcp), OpenUDP: list(udp)}
+	}
+	return Ports{TCP: list(append(local, tcp...)), UDP: list(udp)}
 }
 
 // hardenLANSharing leaves the shared ports the only ones the local network reaches: redirect and
