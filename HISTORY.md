@@ -99,6 +99,8 @@ Added
 
 Fixed
 ~~~~~
+- WireGuard with a `listen_port` that another program has on IPv4 or IPv6 tells it in the log and tries again. It listened on the other one alone,
+  and peers reached the wrong program.
 - A server with the obfuscation `webrtc` (Hysteria2, or the finalmask) sends a client that connects again from the same port what it can read. After
   80 MB to the connection before, it could not.
 - MASQUE to a server that is not Cloudflare's (a `masque://` link or an Xray config) connects to that server over HTTP/2 too, and
