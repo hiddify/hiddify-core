@@ -42,6 +42,11 @@ type guardedPackets struct {
 	local bool        // the local network is allowed
 }
 
+// The room that the protocol needs around a packet: without it, writing the first answer ends the core. Nothing else of the
+// connection inside is told, as a copy would then read it past the guard.
+func (c *guardedPackets) FrontHeadroom() int { return N.CalculateFrontHeadroom(c.PacketConn) }
+func (c *guardedPackets) RearHeadroom() int  { return N.CalculateRearHeadroom(c.PacketConn) }
+
 func (c *guardedPackets) ReadPacket(buffer *buf.Buffer) (M.Socksaddr, error) {
 	start := buffer.Start()
 	for {
