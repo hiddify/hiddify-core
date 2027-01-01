@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/hiddify/hiddify-core/v2/config"
@@ -19,8 +21,8 @@ import (
 )
 
 // A network that blocks a subscription's server often does it in its own DNS, which answers that
-// the name does not exist. So the download's own ways (direct, fragment) ask an encrypted DNS when
-// the device's finds no address (hiddify-app#3226).
+// the name does not exist, or gives the address of its own page (injectedRanges). So the download's own
+// ways (direct, fragment) ask an encrypted DNS when the device's finds no address (hiddify-app#3226).
 
 const (
 	// fetchDNSTimeout bounds the fallback as a whole: the download still needs its time.
@@ -92,21 +94,46 @@ func isPublicName(host string) bool {
 	return true
 }
 
+// fetchResolver is the device's DNS. Swapped by tests.
+var fetchResolver = net.DefaultResolver
+
+// errInjectedAddress is the dial to an address that a filter gave for the name.
+var errInjectedAddress = errors.New("the DNS answered with a filter's address")
+
+// isInjected tells whether addr is one a filter answers with for a blocked name.
+func isInjected(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	return slices.ContainsFunc(injectedRanges, func(prefix netip.Prefix) bool { return prefix.Contains(addr) })
+}
+
 // dialDirect connects to address as any program of the device would; only when the device's DNS has
-// no address for its name are the fallback servers asked.
+// no address for its name, or a filter's alone, are the fallback servers asked.
 func dialDirect(ctx context.Context, address string) (net.Conn, error) {
-	dialer := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", address)
-	var dnsErr *net.DNSError
-	if err == nil || !errors.As(err, &dnsErr) {
-		return conn, err
-	}
-	host, port, splitErr := net.SplitHostPort(address)
-	if splitErr != nil {
+	dialer := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Resolver: fetchResolver}
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
 		return nil, err
+	}
+	first := dialer
+	if isPublicName(host) {
+		first.Control = func(_, address string, _ syscall.RawConn) error { // before it connects
+			if to, err := netip.ParseAddrPort(address); err == nil && isInjected(to.Addr()) {
+				return errInjectedAddress
+			}
+			return nil
+		}
+	}
+	conn, err := first.DialContext(ctx, "tcp", address)
+	var dnsErr *net.DNSError
+	injected := errors.Is(err, errInjectedAddress)
+	if err == nil || !injected && !errors.As(err, &dnsErr) {
+		return conn, err
 	}
 	addresses, err := lookupFallback(ctx, host, err)
 	if err != nil {
+		if injected { // nobody knows better: it may be a network that uses these addresses itself
+			return dialer.DialContext(ctx, "tcp", address)
+		}
 		return nil, err
 	}
 	return dialEach(ctx, addresses, port, func(ctx context.Context, address string) (net.Conn, error) {
@@ -132,11 +159,16 @@ func dialEach(ctx context.Context, addresses []netip.Addr, port string, dial fun
 
 // lookupForFetch looks host up as dialDirect does.
 func lookupForFetch(ctx context.Context, host string) ([]netip.Addr, error) {
-	addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err == nil {
-		return addresses, nil
+	addresses, err := fetchResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return lookupFallback(ctx, host, err)
 	}
-	return lookupFallback(ctx, host, err)
+	if isPublicName(host) && !slices.ContainsFunc(addresses, func(addr netip.Addr) bool { return !isInjected(addr) }) {
+		if others, err := lookupFallback(ctx, host, errInjectedAddress); err == nil {
+			return others, nil
+		}
+	}
+	return addresses, nil
 }
 
 // lookupFallback asks the fallback servers for host, which the device's DNS failed to find with

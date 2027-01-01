@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/hiddify/hiddify-core/v2/config"
 	"github.com/miekg/dns"
@@ -71,6 +72,61 @@ func TestDownloadAsksAnotherDNSWhenTheDevicesFindsNothing(t *testing.T) {
 	// the direct way gets past the name: what fails now is no longer the DNS
 	response := fetchBlocked(t, false)
 	require.NotEqual(t, FetchUrlError_FETCH_URL_ERROR_DNS, response.Error, response.ErrorDetail)
+}
+
+// A network that blocks a server answers with the address of its own page as often as with "no such host".
+func TestDownloadAsksAnotherDNSWhenTheDevicesLies(t *testing.T) {
+	const name = "sub.blocked.example"
+	site, err := net.Listen("tcp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer site.Close()
+	_, port, err := net.SplitHostPort(site.Addr().String())
+	require.NoError(t, err)
+	old := fetchResolver
+	defer func() { fetchResolver = old }()
+	resolver := func(address string) {
+		conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		require.NoError(t, err)
+		server := &dns.Server{PacketConn: conn, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, query *dns.Msg) {
+			answer := new(dns.Msg).SetReply(query)
+			if query.Question[0].Qtype == dns.TypeA {
+				answer.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: query.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.ParseIP(address)}}
+			}
+			_ = w.WriteMsg(answer)
+		})}
+		go server.ActivateAndServe()
+		t.Cleanup(func() { server.Shutdown() })
+		fetchResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, "udp", conn.LocalAddr().String())
+		}}
+	}
+	good, asked := fakeDoH(t, "good", "192.0.2.1")
+	useFetchDNS(t, good)
+
+	resolver("10.10.34.35")
+	addresses, err := lookupForFetch(t.Context(), name)
+	require.NoError(t, err)
+	require.Equal(t, []netip.Addr{netip.MustParseAddr("192.0.2.1")}, addresses)
+	require.Equal(t, 1, *asked)
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	_, err = dialDirect(ctx, net.JoinHostPort(name, port))
+	require.NotErrorIs(t, err, errInjectedAddress)
+	require.Equal(t, 2, *asked, "the direct way asks too")
+
+	// no other DNS knows it: the device's answer counts
+	useFetchDNS(t)
+	addresses, err = lookupForFetch(t.Context(), name)
+	require.NoError(t, err)
+	require.Equal(t, []netip.Addr{netip.MustParseAddr("10.10.34.35")}, addresses)
+
+	// an honest answer is used as it is, and nobody else learns the name
+	useFetchDNS(t, good)
+	resolver("127.0.0.1")
+	conn, err := dialDirect(t.Context(), net.JoinHostPort(name, port))
+	require.NoError(t, err)
+	conn.Close()
+	require.Equal(t, 2, *asked)
 }
 
 func TestDownloadTellsWhatEveryDNSSaid(t *testing.T) {

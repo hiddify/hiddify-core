@@ -112,7 +112,7 @@ Added
 
 Fixed
 ~~~~~
-- A subscription whose server the device's DNS does not find is looked up with an encrypted DNS (the user's direct DNS when it is an `https://` one
+- A subscription whose server the device's DNS does not find, or answers with the address of a filter's page (10.10.34.x), is looked up with an encrypted DNS (the user's direct DNS when it is an `https://` one
   with an IP, Cloudflare, Google, AliDNS) before the update fails with DNS_NOT_FOUND. Not with the direct DNS `local`, nor for names of the local
   network (hiddify-app #3226).
 - The debug log had the settings with the passwords in them each time the core was set up. It never has them now, and `data/current-config.json` can be read
