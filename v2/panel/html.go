@@ -180,7 +180,7 @@ func (v *visit) html() string {
 		row(tr("Server", "سرور"), v.host)
 		row(tr("Port", "پورت"), strconv.Itoa(int(v.page.ProxyPort)))
 		row(tr("User name", "نام کاربری"), v.user.Name)
-		row(tr("Password", "رمز عبور"), v.user.Password)
+		row(tr("Password", "رمز عبور"), v.page.Certificates.SOCKSPassword(v.user))
 		help("s", map[string][]string{
 			"ios": {
 				tr("In Settings → Wi-Fi, tap (i) beside this network.", "در <bdi>Settings → Wi-Fi</bdi> روی (i) کنار همین شبکه بزنید."),

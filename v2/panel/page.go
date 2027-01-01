@@ -35,10 +35,12 @@ type Page struct {
 	ProxyPort, Hysteria2Port, VLESSPort, ShadowsocksPort uint16
 	IKEv2                                                bool
 	Users                                                []User
-	// Address is this device's on the local network, Host the one for the internet when Internet.
-	Address, Host string
-	Internet      bool
-	Certificates  Certificates
+	// Address asks for this device's on the local network, empty for none: it changes with the network. Host is the one
+	// for the internet when Internet.
+	Address      func() string
+	Host         string
+	Internet     bool
+	Certificates Certificates
 }
 
 var pages struct {
@@ -81,6 +83,7 @@ func SyncPage() error {
 	if err != nil {
 		return fmt.Errorf("panel: the share page: %w", err)
 	}
+	listener = localListener{listener}
 	pages.served = page
 	server := &http.Server{
 		Handler:           http.HandlerFunc(servePage),
@@ -102,6 +105,23 @@ func SyncPage() error {
 	pages.server = server
 	go func() { _ = server.ServeTLS(listener, "", "") }()
 	return nil
+}
+
+// localListener closes the connections of strangers before the handshake, whose certificate would tell them what runs here.
+type localListener struct{ net.Listener }
+
+func (l localListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		remote, _ := netip.ParseAddrPort(conn.RemoteAddr().String())
+		if page := servedPage(); page != nil && (page.Internet || isLocal(remote.Addr())) {
+			return conn, nil
+		}
+		_ = conn.Close()
+	}
 }
 
 func closeLocked() {
@@ -137,10 +157,11 @@ func PageLinks() map[string]PageLink {
 	if page == nil {
 		return links
 	}
+	address := page.Address()
 	for _, user := range page.Users {
 		var link PageLink
-		if page.Address != "" {
-			link.Local = page.link(page.Address, user)
+		if address != "" {
+			link.Local = page.link(address, user)
 		}
 		if page.Internet && page.Host != "" {
 			link.Internet = page.link(page.Host, user)
@@ -203,7 +224,7 @@ func servePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	host := askedHost(r)
-	if user == nil || host == "" || r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if user == nil || host == "" || isCA && page.Certificates.CA == "" || r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.NotFound(w, r)
 		return
 	}

@@ -1238,7 +1238,7 @@ func setRoutingOptions(options *option.Options, hopt *HiddifyOptions) error {
 	routeRules = withResolveDestination(routeRules, userRulesAt, hopt)
 	// the tunnels' own connections and the LAN sharing guard first: a connection the user did not want is
 	// refused before anything
-	guard, err := lanSharingGuardRules(options.Inbounds, hopt)
+	guard, err := lanSharingGuardRules(options, hopt)
 	if err != nil {
 		return err
 	}

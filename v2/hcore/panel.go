@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/wlynxg/anet"
@@ -75,31 +76,34 @@ func preparePanel(hopt *config.HiddifyOptions) (*config.HiddifyOptions, error) {
 	}
 	settings := hopt.Panel
 	local, _ := ownAddresses()
-	hosts := local
+	hosts, public := slices.Clone(local), ""
 	if settings.Internet && settings.Host != "" {
-		hosts = append(hosts, settings.Host)
+		public = settings.Host
+		hosts = append(hosts, public)
 	}
-	certs, err := panel.LoadCertificates(hosts)
+	ikev2 := settings.IKEv2 && ikev2Available()
+	certs, err := panel.LoadCertificates(hosts, public, ikev2)
 	if err != nil {
 		return nil, err
 	}
-	if !ikev2Available() {
-		certs.IKEv2Cert, certs.IKEv2Key = "", ""
-		if settings.IKEv2 {
-			Log(LogLevel_WARNING, LogType_CORE, "sharing: IKEv2 is off, as this core can not open UDP port 500 (it needs the VPN mode's or administrator rights)")
-		}
+	if settings.IKEv2 && !ikev2 {
+		Log(LogLevel_WARNING, LogType_CORE, "sharing: IKEv2 is off, as this core can not open UDP port 500 (it needs the VPN mode's or administrator rights)")
 	}
 	panel.SetUsers(settings.Users)
+	panel.SetInternet(settings.Internet)
 	page := &panel.Page{
 		Port: settings.PagePort, Hysteria2Port: settings.Hysteria2Port, VLESSPort: settings.VLESSPort,
-		ShadowsocksPort: settings.ShadowsocksPort, IKEv2: settings.IKEv2 && certs.IKEv2Cert != "",
+		ShadowsocksPort: settings.ShadowsocksPort, IKEv2: ikev2,
 		Users: settings.Users, Host: settings.Host, Internet: settings.Internet, Certificates: certs,
 	}
 	if !settings.NoProxy {
 		page.ProxyPort = hopt.LanSharingPort
 	}
-	if len(local) > 0 {
-		page.Address = local[0]
+	page.Address = func() string {
+		if local, _ := ownAddresses(); len(local) > 0 {
+			return local[0]
+		}
+		return ""
 	}
 	if page.Port == 0 {
 		page.Port = panel.DefaultPagePort

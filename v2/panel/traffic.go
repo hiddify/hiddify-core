@@ -46,6 +46,18 @@ func SetUsers(users []User) {
 	}
 }
 
+// forget drops the user's counter: what its open connections still carry is not counted any more.
+func forget(id string) {
+	countAccess.Lock()
+	defer countAccess.Unlock()
+	for name, userID := range ids {
+		if userID == id {
+			delete(ids, name)
+			delete(counters, name)
+		}
+	}
+}
+
 func counterOf(name string) *counter {
 	countAccess.Lock()
 	defer countAccess.Unlock()
@@ -224,6 +236,7 @@ func (m *Meter) RoutedConnection(_ context.Context, conn net.Conn, metadata adap
 }
 
 func (m *Meter) RoutedPacketConnection(_ context.Context, conn N.PacketConn, metadata adapter.InboundContext, _ adapter.Rule, _ adapter.Outbound) N.PacketConn {
+	conn = guardPackets(conn, metadata)
 	c := counterFor(metadata)
 	if c == nil {
 		return conn

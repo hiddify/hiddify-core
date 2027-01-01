@@ -67,9 +67,29 @@ func open(run func(tx *bbolt.Tx) error) error {
 	})
 }
 
+// read is open for a look: it writes nothing, as the app asks every few seconds. A bucket is nil as long as nothing was
+// saved.
+func read(run func(tx *bbolt.Tx) error) error {
+	access.Lock()
+	defer access.Unlock()
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	store, err := bbolt.Open(path, 0o600, &bbolt.Options{Timeout: 5 * time.Second})
+	if err != nil {
+		return fmt.Errorf("panel: open %s: %w", path, err)
+	}
+	defer store.Close()
+	return store.View(run)
+}
+
 func readUsers(tx *bbolt.Tx) ([]User, error) {
 	var users []User
-	err := tx.Bucket(usersBucket).ForEach(func(_, value []byte) error {
+	bucket := tx.Bucket(usersBucket)
+	if bucket == nil {
+		return nil, nil
+	}
+	err := bucket.ForEach(func(_, value []byte) error {
 		var user User
 		if err := json.Unmarshal(value, &user); err != nil {
 			return err
@@ -83,7 +103,7 @@ func readUsers(tx *bbolt.Tx) ([]User, error) {
 
 // Users lists the users by name.
 func Users() (users []User, err error) {
-	err = open(func(tx *bbolt.Tx) error {
+	err = read(func(tx *bbolt.Tx) error {
 		users, err = readUsers(tx)
 		return err
 	})
@@ -151,6 +171,9 @@ func Save(user User) (users []User, err error) {
 
 // Delete removes the user and its traffic, and returns the users left.
 func Delete(id string) (users []User, err error) {
+	flushAccess.Lock()
+	defer flushAccess.Unlock()
+	defer forget(id) // else what is still counted would bring the traffic back
 	err = open(func(tx *bbolt.Tx) error {
 		if err := tx.Bucket(usersBucket).Delete([]byte(id)); err != nil {
 			return err
@@ -191,8 +214,12 @@ func addTraffic(add map[string]Traffic) error {
 
 func storedTraffic() (map[string]Traffic, error) {
 	traffic := make(map[string]Traffic)
-	err := open(func(tx *bbolt.Tx) error {
-		return tx.Bucket(trafficBucket).ForEach(func(id, value []byte) error {
+	err := read(func(tx *bbolt.Tx) error {
+		bucket := tx.Bucket(trafficBucket)
+		if bucket == nil {
+			return nil
+		}
+		return bucket.ForEach(func(id, value []byte) error {
 			traffic[string(id)] = decodeTraffic(value)
 			return nil
 		})
@@ -210,7 +237,8 @@ func weak(user User) bool {
 		different[r] = true
 	}
 	return len(user.Password) < minPassword || len(different) < 5 ||
-		strings.Contains(strings.ToLower(user.Password), strings.ToLower(user.Name))
+		// a shorter name is in many a good password by chance
+		len(user.Name) > 3 && strings.Contains(strings.ToLower(user.Password), strings.ToLower(user.Name))
 }
 
 // ReservedName is the user of the one password everyone may share (the LAN sharing secret).

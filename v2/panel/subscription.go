@@ -21,7 +21,7 @@ type place struct {
 func (v *visit) places() []place {
 	places := []place{{host: v.host, local: isLocalHost(v.host)}}
 	if v.page.Internet {
-		other := v.page.Address
+		other := v.page.Address()
 		if places[0].local {
 			other = v.page.Host
 		}
@@ -68,7 +68,7 @@ func (v *visit) config() []byte {
 		}
 		if p.ProxyPort > 0 && at.local {
 			outbounds = append(outbounds, server("socks", "SOCKS", p.ProxyPort, map[string]any{
-				"version": "5", "username": v.user.Name, "password": v.user.Password,
+				"version": "5", "username": v.user.Name, "password": certs.SOCKSPassword(v.user),
 			}))
 		}
 		if p.IKEv2 {
@@ -124,7 +124,7 @@ func (v *visit) links() []string {
 
 func (v *visit) socksLink(at place) string {
 	link := url.URL{
-		Scheme: "socks5", User: url.UserPassword(v.user.Name, v.user.Password),
+		Scheme: "socks5", User: url.UserPassword(v.user.Name, v.page.Certificates.SOCKSPassword(v.user)),
 		Host: net.JoinHostPort(at.host, strconv.Itoa(int(v.page.ProxyPort))), Fragment: "SOCKS" + at.mark,
 	}
 	return link.String()

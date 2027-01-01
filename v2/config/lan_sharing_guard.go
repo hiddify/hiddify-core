@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 
 	C "github.com/sagernet/sing-box/constant"
@@ -100,18 +101,29 @@ func lanSharingTrustedSSIDs(hopt *HiddifyOptions) []string {
 // stay open on a public network. They go before every other rule, so such a connection is
 // refused before it is sniffed or resolved. The Wi-Fi rule is checked for each connection against
 // the network of the moment, so moving to another network needs no reconnect.
-func lanSharingGuardRules(inbounds []option.Inbound, hopt *HiddifyOptions) ([]option.Rule, error) {
-	tags := lanFacingInbounds(inbounds, hopt)
-	if len(tags) == 0 {
+func lanSharingGuardRules(options *option.Options, hopt *HiddifyOptions) ([]option.Rule, error) {
+	tags := lanFacingInbounds(options.Inbounds, hopt)
+	// the IKEv2 server checks the addresses as it listens: here its clients have their address in the tunnel
+	var vpn []string
+	for _, endpoint := range options.Endpoints {
+		if endpoint.Tag == EndpointPanelIKEv2Tag && !hopt.Panel.Internet {
+			vpn = append(vpn, endpoint.Tag)
+		}
+	}
+	if len(tags) == 0 && len(vpn) == 0 {
 		return nil, nil
 	}
+	return sharingGuardRules(tags, vpn, hopt)
+}
+
+func sharingGuardRules(tags, vpn []string, hopt *HiddifyOptions) ([]option.Rule, error) {
 	allowed, err := lanSharingAllowedPrefixes(hopt.LanSharingAllowedIPs)
 	if err != nil {
 		return nil, err
 	}
 	var rules []option.Rule
 	// refuse rejects a connection to the shared ports that matches none of conditions
-	refuse := func(conditions ...option.DefaultRule) {
+	refuse := func(tags []string, conditions ...option.DefaultRule) {
 		and := []option.Rule{
 			{Type: C.RuleTypeDefault, DefaultOptions: option.DefaultRule{RawDefaultRule: option.RawDefaultRule{Inbound: tags}}},
 		}
@@ -133,12 +145,13 @@ func lanSharingGuardRules(inbounds []option.Inbound, hopt *HiddifyOptions) ([]op
 			},
 		})
 	}
-	if len(allowed) > 0 {
-		refuse(option.DefaultRule{RawDefaultRule: option.RawDefaultRule{SourceIPCIDR: prefixList(allowed)}})
+	if len(allowed) > 0 && len(tags) > 0 {
+		refuse(tags, option.DefaultRule{RawDefaultRule: option.RawDefaultRule{SourceIPCIDR: prefixList(allowed)}})
 	}
 	if ssids := lanSharingTrustedSSIDs(hopt); len(ssids) > 0 {
 		// this device's own connections are never refused for the network it is on
 		refuse(
+			append(slices.Clone(tags), vpn...),
 			option.DefaultRule{RawDefaultRule: option.RawDefaultRule{WIFISSID: ssids}},
 			option.DefaultRule{RawDefaultRule: option.RawDefaultRule{SourceIPCIDR: prefixList(loopbackPrefixes())}},
 		)

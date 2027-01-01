@@ -17,6 +17,7 @@ import (
 	"errors"
 	"math/big"
 	"net"
+	"slices"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -27,7 +28,8 @@ import (
 //
 // Hysteria2 clients pin its self-signed certificate, which never changes. IKEv2 clients trust the
 // CA once; the certificate it signs names the device's addresses and is made anew when they
-// change. The share page is served with a self-signed certificate of a key that never changes: the
+// change. The CA can sign for private addresses and the one host of the internet alone, so that nobody with its key can
+// pose as a website to those who trust it: another host needs another CA. The share page is served with a self-signed certificate of a key that never changes: the
 // app pins the key (PageKeyHash), and the certificate is made anew as the addresses change and
 // before it ends, as browsers refuse one that is valid for years.
 type Certificates struct {
@@ -55,6 +57,12 @@ func (c *Certificates) UUID(user User) string {
 	id.SetVersion(4)
 	id.SetVariant(uuid.VariantRFC9562)
 	return id.String()
+}
+
+// SOCKSPassword is the user's password for the SOCKS and HTTP port, which sends it in the clear: it is not the one that opens
+// the encrypted servers.
+func (c *Certificates) SOCKSPassword(user User) string {
+	return base64.RawURLEncoding.EncodeToString(c.derive("socks", user)[:15])
 }
 
 // ShadowsocksMethod is the method of the Shadowsocks server, whose keys are 16 bytes.
@@ -86,7 +94,9 @@ type certificate struct {
 	// hosts are the IP addresses and names of the server
 	hosts []string
 	ca    bool
-	years int
+	// permitted is the one host beside the private addresses that a CA may sign for; empty for none
+	permitted string
+	years     int
 	// key signs for itself when signer is nil
 	key          crypto.Signer
 	parent       *x509.Certificate
@@ -94,8 +104,8 @@ type certificate struct {
 }
 
 // LoadCertificates reads the certificates, making what is missing; hosts are the addresses and the
-// name clients reach this device by.
-func LoadCertificates(hosts []string) (certs Certificates, err error) {
+// name clients reach this device by, the last of them public, if any. Those of IKEv2 are made only with ikev2.
+func LoadCertificates(hosts []string, public string, ikev2 bool) (certs Certificates, err error) {
 	err = open(func(tx *bbolt.Tx) error {
 		bucket := tx.Bucket(certsBucket)
 		// pair reads the certificate and key called name, or makes them when usable says so
@@ -123,32 +133,7 @@ func LoadCertificates(hosts []string) (certs Certificates, err error) {
 		if err != nil {
 			return err
 		}
-		var caKey string
-		certs.CA, caKey, err = pair("ca", always, func() (certificate, error) {
-			// RSA: the IKEv2 clients built into the systems all take it
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			return certificate{name: "Hiddify CA", ca: true, years: 10, key: key}, err
-		})
-		if err != nil {
-			return err
-		}
-		certs.IKEv2Cert, certs.IKEv2Key, err = pair("ikev2", func(cert string) bool {
-			leaf, err := parse(cert)
-			ca, caErr := parse(certs.CA)
-			return current(cert) && err == nil && caErr == nil && leaf.CheckSignatureFrom(ca) == nil
-		}, func() (certificate, error) {
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			if err != nil {
-				return certificate{}, err
-			}
-			ca, err := parse(certs.CA)
-			if err != nil {
-				return certificate{}, err
-			}
-			signer, err := parseKey(caKey)
-			return certificate{name: "Hiddify", hosts: hosts, years: 2, key: key, parent: ca, parentSigner: signer}, err
-		})
-		if err != nil {
+		if err := loadIKEv2(&certs, hosts, public, ikev2, pair); err != nil {
 			return err
 		}
 		certs.PageCert, certs.PageKey, err = pair("page", current, func() (certificate, error) {
@@ -206,6 +191,75 @@ func LoadCertificates(hosts []string) (certs Certificates, err error) {
 	return certs, err
 }
 
+// pairOf reads the certificate and key called name, or makes them when usable refuses them.
+type pairOf func(name string, usable func(string) bool, make func() (certificate, error)) (string, string, error)
+
+func loadIKEv2(certs *Certificates, hosts []string, public string, wanted bool, pair pairOf) (err error) {
+	if !wanted {
+		return nil
+	}
+	var caKey string
+	certs.CA, caKey, err = pair("ca", func(cert string) bool { return limitedTo(cert, public) }, func() (certificate, error) {
+		// RSA: the IKEv2 clients built into the systems all take it
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		return certificate{name: "Hiddify CA", ca: true, permitted: public, years: 10, key: key}, err
+	})
+	if err != nil {
+		return err
+	}
+	certs.IKEv2Cert, certs.IKEv2Key, err = pair("ikev2", func(cert string) bool {
+		leaf, err := parse(cert)
+		ca, caErr := parse(certs.CA)
+		return covers(cert, hosts) && err == nil && caErr == nil && leaf.CheckSignatureFrom(ca) == nil
+	}, func() (certificate, error) {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return certificate{}, err
+		}
+		ca, err := parse(certs.CA)
+		if err != nil {
+			return certificate{}, err
+		}
+		signer, err := parseKey(caKey)
+		return certificate{name: "Hiddify", hosts: hosts, years: 2, key: key, parent: ca, parentSigner: signer}, err
+	})
+	return err
+}
+
+// privateNetworks are what ownAddresses can be in, and a CA may sign for.
+var privateNetworks = []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"}
+
+// limit has the CA sign for the private networks and the host alone. Without a name of its own it gets one that does not
+// exist: a kind of name that nothing is said about is free.
+func limit(template *x509.Certificate, host string) {
+	template.PermittedDNSDomainsCritical = true
+	template.PermittedDNSDomains = []string{"hiddify.invalid"}
+	for _, network := range privateNetworks {
+		_, parsed, _ := net.ParseCIDR(network)
+		template.PermittedIPRanges = append(template.PermittedIPRanges, parsed)
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if short := ip.To4(); short != nil {
+			ip = short
+		}
+		template.PermittedIPRanges = append(template.PermittedIPRanges, &net.IPNet{IP: ip, Mask: net.CIDRMask(len(ip)*8, len(ip)*8)})
+	} else if host != "" {
+		template.PermittedDNSDomains = []string{host}
+	}
+}
+
+// limitedTo says whether the CA has the limits that limit sets for host. The ones of before had none.
+func limitedTo(ca, host string) bool {
+	has, err := parse(ca)
+	if err != nil || !has.PermittedDNSDomainsCritical {
+		return false
+	}
+	want := &x509.Certificate{}
+	limit(want, host)
+	same := func(a, b *net.IPNet) bool { return a.String() == b.String() }
+	return slices.Equal(has.PermittedDNSDomains, want.PermittedDNSDomains) && slices.EqualFunc(has.PermittedIPRanges, want.PermittedIPRanges, same)
+}
+
 func parse(certificate string) (*x509.Certificate, error) {
 	block, _ := pem.Decode([]byte(certificate))
 	if block == nil {
@@ -261,6 +315,7 @@ func issue(wanted certificate) (string, string, error) {
 	}
 	if wanted.ca {
 		template.KeyUsage = x509.KeyUsageCertSign
+		limit(template, wanted.permitted)
 	} else {
 		template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
 	}

@@ -7,6 +7,8 @@ Changelog
 
 Added
 ~~~~~
+- Internal panel: people share this device's connection, on its network or from the internet, each with a password, a traffic count and one link
+  (Hysteria2, VLESS encryption, Shadowsocks, IKEv2, SOCKS). The LAN sharing port no longer answers a public address.
 - `HiddifyCli export <config>` writes the proxies of a profile (share links, sing-box, Clash or Xray) as share links, and `--xray` as an Xray config
   (`config.ExportLinks` and `config.ExportXray`). Each link is read again and compared first: what a link has no place for is told, and a proxy
   that its link would not connect to has none. Encrypted profiles are refused. The app asks for them with the new RPC `ExportLinks`; its stubs
@@ -108,6 +110,12 @@ Added
 
 Fixed
 ~~~~~
+- The list of the proxies takes a fraction of the memory: 2,000 proxies took 4 MB each second while they were tested, now 1 MB. iOS ends
+  the VPN when the servers of a long profile are opened; with 2,255 of them that now takes longer, but still happens. The full list (`OutboundsInfo`) had every proxy three times; now one that a
+  selector has is only in that one. The automatic groups still tell their selected proxy, `selected` and `in_use` (hiddify-app #3198).
+- A sleeping phone is no longer woken by the server of a QUIC proxy whose last connection is closed, before the sleep or during it (hiddify-app #3198, #3176).
+- No share link is given for a proxy that would take any server without its certificate pin, lose its login, or reach its handshake helper another way. An
+  `http` outbound of an Xray config inside REALITY or a transport is left out, as it was before; its login would have gone out in the clear.
 - Windows, proxy mode: when Windows shuts down or the user signs out, the core stops the connection and restores the system proxy. Windows ended it
   without a word, and the next start could tell of a crash.
 - Hysteria2 with the obfuscation `webrtc` takes about half the processor time and is two to four times as fast. Masks over UDP no longer lose packets in

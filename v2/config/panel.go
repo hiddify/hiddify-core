@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -55,11 +56,14 @@ func (h *HiddifyOptions) PanelActive() bool {
 	return h.AllowConnectionFromLAN && len(h.Panel.Users) > 0
 }
 
-// sharedUsers are the users of the LAN sharing port: the shared password's, and the panel's.
+// sharedUsers are the users of the LAN sharing port: the shared password's, and the panel's, each with a password that is
+// good for this port only, as it goes over the network in the clear.
 func sharedUsers(hopt *HiddifyOptions) []auth.User {
 	users := secretUsers(hopt.ProxySecret)
-	for _, user := range hopt.Panel.Users {
-		users = append(users, auth.User{Username: user.Name, Password: user.Password})
+	if certs := hopt.Panel.Certificates; certs != nil {
+		for _, user := range hopt.Panel.Users {
+			users = append(users, auth.User{Username: user.Name, Password: certs.SOCKSPassword(user)})
+		}
 	}
 	return users
 }
@@ -76,6 +80,9 @@ func addPanel(options *option.Options, hopt *HiddifyOptions) error {
 	}
 	if certs == nil {
 		return nil
+	}
+	if err := checkPanelPorts(hopt); err != nil {
+		return err
 	}
 	every := netip.MustParseAddr("0.0.0.0")
 	if shouldEnableIPv6() {
@@ -124,6 +131,15 @@ func addPanel(options *option.Options, hopt *HiddifyOptions) error {
 		})
 	}
 	if settings.IKEv2 && certs.IKEv2Cert != "" {
+		allowed, err := lanSharingAllowedPrefixes(hopt.LanSharingAllowedIPs)
+		if err != nil {
+			return err
+		}
+		ikev2Listen := listen(0)
+		if !settings.Internet && len(allowed) > 0 {
+			// in the tunnel a client has another address: the rules can not tell where it is (lanSharingGuardRules)
+			ikev2Listen.AllowedSourceIPs = (*badoption.Listable[netip.Prefix])(&allowed)
+		}
 		var users []option.VPNServerUser
 		for _, user := range settings.Users {
 			users = append(users, option.VPNServerUser{Username: user.Name, Password: user.Password})
@@ -132,7 +148,7 @@ func addPanel(options *option.Options, hopt *HiddifyOptions) error {
 			Type: C.TypeIKEv2Server,
 			Tag:  EndpointPanelIKEv2Tag,
 			Options: &option.IKEv2ServerEndpointOptions{
-				ListenOptions: listen(0),
+				ListenOptions: ikev2Listen,
 				Certificate:   badoption.Listable[string]{certs.IKEv2Cert},
 				Key:           badoption.Listable[string]{certs.IKEv2Key},
 				Users:         users,
@@ -141,6 +157,34 @@ func addPanel(options *option.Options, hopt *HiddifyOptions) error {
 				DNS: badoption.Listable[netip.Addr]{netip.MustParseAddr("1.1.1.1")},
 			},
 		})
+	}
+	return nil
+}
+
+// checkPanelPorts says which port two of this device's servers would share: the start would fail with the words of the
+// system, which name neither.
+func checkPanelPorts(hopt *HiddifyOptions) error {
+	settings := hopt.Panel
+	page := settings.PagePort
+	if page == 0 {
+		page = panel.DefaultPagePort
+	}
+	taken := map[uint16]string{}
+	for _, server := range []struct {
+		name string
+		port uint16
+	}{
+		{"this device's proxy", hopt.MixedPort}, {"the connection sharing", hopt.LanSharingPort},
+		{"the share pages", page}, {"VLESS", settings.VLESSPort}, {"Shadowsocks", settings.ShadowsocksPort},
+	} {
+		other, used := taken[server.port]
+		if server.port == 0 || used && server.name == "the connection sharing" { // it may be one with the proxy
+			continue
+		}
+		if used {
+			return fmt.Errorf("sharing: %s and %s have the same port, %d", other, server.name, server.port)
+		}
+		taken[server.port] = server.name
 	}
 	return nil
 }
