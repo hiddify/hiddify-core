@@ -99,6 +99,7 @@ Added
 
 Fixed
 ~~~~~
+- A `socks` proxy whose server is Xray 26.12 carries UDP to private addresses, such as the DNS server of the network behind it.
 - WireGuard with a `listen_port` that another program has on IPv4 or IPv6 tells it in the log and tries again. It listened on the other one alone,
   and peers reached the wrong program.
 - A server with the obfuscation `webrtc` (Hysteria2, or the finalmask) sends a client that connects again from the same port what it can read. After
