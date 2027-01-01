@@ -10,7 +10,7 @@ Added
 - Internal panel: people share this device's connection, on its network or from the internet, each with a password, a traffic count and one link
   (Hysteria2, VLESS encryption, Shadowsocks, IKEv2, SOCKS). The LAN sharing port no longer answers a public address. The links are the same in
   every mode: the settings carry their keys (`panel.keys`, from `PanelUsers`). `PanelStatus` tells when the port of the share pages is taken, and a
-  free one. The Windows firewall lets the local network in, and everyone only to what is for the internet.
+  free one. `PanelMergeTraffic` has the app's core count the traffic of every mode together. The Windows firewall lets the local network in, and everyone only to what is for the internet.
 - `HiddifyCli export <config>` writes the proxies of a profile (share links, sing-box, Clash or Xray) as share links, and `--xray` as an Xray config
   (`config.ExportLinks` and `config.ExportXray`). Each link is read again and compared first: what a link has no place for is told, and a proxy
   that its link would not connect to has none. Encrypted profiles are refused. The app asks for them with the new RPC `ExportLinks`; its stubs
@@ -114,6 +114,8 @@ Fixed
 ~~~~~
 - Kaspersky took the Linux and Android builds for a backdoor (`HEUR:Backdoor.Linux.Supershell.gen`), for Xray's own WebSocket code. Our fork of Xray has
   `gorilla/websocket` again.
+- Windows: AhnLab took `HiddifyCore.exe` of the portable zip for a trojan; it is built with a wide entry point, as the other launchers. Installed outside
+  Program Files, the VPN service's files are put in place by Setup, and no longer by `HiddifyAdmin.exe` copying itself (hiddify-app #3221).
 - The list of the proxies takes a fraction of the memory: 2,000 proxies took 4 MB each second while they were tested, now 1 MB. iOS ends
   the VPN when the servers of a long profile are opened; with 2,255 of them that now takes longer, but still happens. The full list (`OutboundsInfo`) had every proxy three times; now one that a
   selector has is only in that one. The automatic groups still tell their selected proxy, `selected` and `in_use` (hiddify-app #3198).

@@ -324,3 +324,68 @@ func TestPageTellsThatItsPortIsTaken(t *testing.T) {
 	reason, _, _ = PageFailure()
 	require.Empty(t, reason)
 }
+
+// The VPN of a desktop counts in a store of its own: the app's has the whole count, in every mode.
+func TestTrafficOfEveryCoreTogether(t *testing.T) {
+	old := path
+	defer func() { path = old }()
+	t.Chdir(t.TempDir())
+	folder := t.TempDir()
+	app, service := filepath.Join(folder, "app.db"), filepath.Join(folder, "service.db")
+	path = app
+	users, err := Save(User{Name: "Sara", Password: strong})
+	require.NoError(t, err)
+	sara := users[0].ID
+	in := func(store string, run func()) {
+		path = store
+		defer func() { path = app }()
+		run()
+	}
+	count := func(store string, up, down int64) {
+		in(store, func() { require.NoError(t, addTraffic(map[string]Traffic{sara: {up, down}, "deleted": {1, 1}})) })
+	}
+	merge := func() Traffic {
+		var id string
+		var counted map[string]Traffic
+		in(service, func() {
+			var err error
+			id, err = StoreID()
+			require.NoError(t, err)
+			counted, err = WrittenTraffic()
+			require.NoError(t, err)
+		})
+		require.NoError(t, MergeTraffic(id, counted))
+		traffic, err := TrafficByID()
+		require.NoError(t, err)
+		return traffic[sara]
+	}
+	count(app, 1, 10)
+	count(service, 100, 1000)
+	require.Equal(t, Traffic{101, 1010}, merge())
+	require.Equal(t, Traffic{101, 1010}, merge(), "nothing is counted twice")
+	count(app, 1, 10) // proxy mode
+	count(service, 100, 1000)
+	require.Equal(t, Traffic{202, 2020}, merge())
+
+	require.NoError(t, ResetTraffic(sara))
+	require.Equal(t, Traffic{}, merge(), "a reset stays one")
+	count(service, 5, 6)
+	require.Equal(t, Traffic{5, 6}, merge())
+
+	own, err := StoreID()
+	require.NoError(t, err)
+	require.NoError(t, MergeTraffic(own, map[string]Traffic{sara: {1000, 1000}}))
+	require.NoError(t, MergeTraffic("", map[string]Traffic{sara: {1000, 1000}}))
+	require.Equal(t, Traffic{5, 6}, merge(), "the same store adds nothing")
+
+	before, err := os.ReadFile(app)
+	require.NoError(t, err)
+	merge()
+	after, err := os.ReadFile(app)
+	require.NoError(t, err)
+	require.Equal(t, before, after, "nothing new writes nothing")
+
+	_, err = Delete(sara)
+	require.NoError(t, err)
+	require.Equal(t, Traffic{}, merge(), "a deleted user stays away")
+}

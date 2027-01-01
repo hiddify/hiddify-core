@@ -110,6 +110,7 @@
     - [OutboundGroupList](#hcore-OutboundGroupList)
     - [OutboundInfo](#hcore-OutboundInfo)
     - [PanelStatusResponse](#hcore-PanelStatusResponse)
+    - [PanelStoreTraffic](#hcore-PanelStoreTraffic)
     - [PanelTraffic](#hcore-PanelTraffic)
     - [PanelUser](#hcore-PanelUser)
     - [PanelUserID](#hcore-PanelUserID)
@@ -1949,6 +1950,23 @@ One server a check tried.
 | page_error | [string](#string) |  | Why the share pages are not served although the connection runs, such as a port that another program has, with that port and a free one (0 for none); empty for no problem. |
 | page_port | [uint32](#uint32) |  |  |
 | free_page_port | [uint32](#uint32) |  |  |
+| store | [string](#string) |  | Names the store the traffic was counted in, for PanelMergeTraffic. |
+
+
+
+
+
+
+<a name="hcore-PanelStoreTraffic"></a>
+
+### PanelStoreTraffic
+The users&#39; traffic as one core&#39;s store has it; only id, upload and download of each are set.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| store | [string](#string) |  |  |
+| traffic | [PanelTraffic](#hcore-PanelTraffic) | repeated |  |
 
 
 
@@ -2952,7 +2970,8 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | PanelSaveUser | [PanelUser](#hcore-PanelUser) | [PanelUserList](#hcore-PanelUserList) |  |
 | PanelDeleteUser | [PanelUserID](#hcore-PanelUserID) | [PanelUserList](#hcore-PanelUserList) |  |
 | PanelStatus | [.hcommon.Empty](#hcommon-Empty) | [PanelStatusResponse](#hcore-PanelStatusResponse) | The traffic the engine counted for the users, and what their clients need. Ask the core that runs the connection. |
-| PanelResetTraffic | [PanelUserID](#hcore-PanelUserID) | [.hcommon.Response](#hcommon-Response) |  |
+| PanelMergeTraffic | [PanelStoreTraffic](#hcore-PanelStoreTraffic) | [PanelStoreTraffic](#hcore-PanelStoreTraffic) | Gives the app&#39;s own core what the engine counted (PanelStatus), which may be another program, such as the VPN service of a desktop. It adds what is new to its own count and answers with the whole one, whichever core counted it. |
+| PanelResetTraffic | [PanelUserID](#hcore-PanelUserID) | [.hcommon.Response](#hcommon-Response) | Ask the app&#39;s own core, after PanelMergeTraffic. |
 
  
 

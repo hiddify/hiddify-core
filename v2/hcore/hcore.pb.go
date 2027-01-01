@@ -8185,6 +8185,8 @@ type PanelStatusResponse struct {
 	PageError    string `protobuf:"bytes,6,opt,name=page_error,json=pageError,proto3" json:"page_error,omitempty"`
 	PagePort     uint32 `protobuf:"varint,7,opt,name=page_port,json=pagePort,proto3" json:"page_port,omitempty"`
 	FreePagePort uint32 `protobuf:"varint,8,opt,name=free_page_port,json=freePagePort,proto3" json:"free_page_port,omitempty"`
+	// Names the store the traffic was counted in, for PanelMergeTraffic.
+	Store string `protobuf:"bytes,9,opt,name=store,proto3" json:"store,omitempty"`
 }
 
 func (x *PanelStatusResponse) Reset() {
@@ -8273,6 +8275,69 @@ func (x *PanelStatusResponse) GetFreePagePort() uint32 {
 		return x.FreePagePort
 	}
 	return 0
+}
+
+func (x *PanelStatusResponse) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+// The users' traffic as one core's store has it; only id, upload and download of each are set.
+type PanelStoreTraffic struct {
+	state         protoimpl.MessageState
+	sizeCache     protoimpl.SizeCache
+	unknownFields protoimpl.UnknownFields
+
+	Store   string          `protobuf:"bytes,1,opt,name=store,proto3" json:"store,omitempty"`
+	Traffic []*PanelTraffic `protobuf:"bytes,2,rep,name=traffic,proto3" json:"traffic,omitempty"`
+}
+
+func (x *PanelStoreTraffic) Reset() {
+	*x = PanelStoreTraffic{}
+	if protoimpl.UnsafeEnabled {
+		mi := &file_v2_hcore_hcore_proto_msgTypes[94]
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		ms.StoreMessageInfo(mi)
+	}
+}
+
+func (x *PanelStoreTraffic) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PanelStoreTraffic) ProtoMessage() {}
+
+func (x *PanelStoreTraffic) ProtoReflect() protoreflect.Message {
+	mi := &file_v2_hcore_hcore_proto_msgTypes[94]
+	if protoimpl.UnsafeEnabled && x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PanelStoreTraffic.ProtoReflect.Descriptor instead.
+func (*PanelStoreTraffic) Descriptor() ([]byte, []int) {
+	return file_v2_hcore_hcore_proto_rawDescGZIP(), []int{94}
+}
+
+func (x *PanelStoreTraffic) GetStore() string {
+	if x != nil {
+		return x.Store
+	}
+	return ""
+}
+
+func (x *PanelStoreTraffic) GetTraffic() []*PanelTraffic {
+	if x != nil {
+		return x.Traffic
+	}
+	return nil
 }
 
 var File_v2_hcore_hcore_proto protoreflect.FileDescriptor
@@ -9264,7 +9329,7 @@ var file_v2_hcore_hcore_proto_rawDesc = []byte{
 	0x04, 0x70, 0x61, 0x67, 0x65, 0x18, 0x04, 0x20, 0x01, 0x28, 0x09, 0x52, 0x04, 0x70, 0x61, 0x67,
 	0x65, 0x12, 0x23, 0x0a, 0x0d, 0x69, 0x6e, 0x74, 0x65, 0x72, 0x6e, 0x65, 0x74, 0x5f, 0x70, 0x61,
 	0x67, 0x65, 0x18, 0x05, 0x20, 0x01, 0x28, 0x09, 0x52, 0x0c, 0x69, 0x6e, 0x74, 0x65, 0x72, 0x6e,
-	0x65, 0x74, 0x50, 0x61, 0x67, 0x65, 0x22, 0xb3, 0x02, 0x0a, 0x13, 0x50, 0x61, 0x6e, 0x65, 0x6c,
+	0x65, 0x74, 0x50, 0x61, 0x67, 0x65, 0x22, 0xc9, 0x02, 0x0a, 0x13, 0x50, 0x61, 0x6e, 0x65, 0x6c,
 	0x53, 0x74, 0x61, 0x74, 0x75, 0x73, 0x52, 0x65, 0x73, 0x70, 0x6f, 0x6e, 0x73, 0x65, 0x12, 0x2d,
 	0x0a, 0x07, 0x74, 0x72, 0x61, 0x66, 0x66, 0x69, 0x63, 0x18, 0x01, 0x20, 0x03, 0x28, 0x0b, 0x32,
 	0x13, 0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x50, 0x61, 0x6e, 0x65, 0x6c, 0x54, 0x72, 0x61,
@@ -9283,7 +9348,14 @@ var file_v2_hcore_hcore_proto_rawDesc = []byte{
 	0x65, 0x5f, 0x70, 0x6f, 0x72, 0x74, 0x18, 0x07, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x08, 0x70, 0x61,
 	0x67, 0x65, 0x50, 0x6f, 0x72, 0x74, 0x12, 0x24, 0x0a, 0x0e, 0x66, 0x72, 0x65, 0x65, 0x5f, 0x70,
 	0x61, 0x67, 0x65, 0x5f, 0x70, 0x6f, 0x72, 0x74, 0x18, 0x08, 0x20, 0x01, 0x28, 0x0d, 0x52, 0x0c,
-	0x66, 0x72, 0x65, 0x65, 0x50, 0x61, 0x67, 0x65, 0x50, 0x6f, 0x72, 0x74, 0x2a, 0x7c, 0x0a, 0x0a,
+	0x66, 0x72, 0x65, 0x65, 0x50, 0x61, 0x67, 0x65, 0x50, 0x6f, 0x72, 0x74, 0x12, 0x14, 0x0a, 0x05,
+	0x73, 0x74, 0x6f, 0x72, 0x65, 0x18, 0x09, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x73, 0x74, 0x6f,
+	0x72, 0x65, 0x22, 0x58, 0x0a, 0x11, 0x50, 0x61, 0x6e, 0x65, 0x6c, 0x53, 0x74, 0x6f, 0x72, 0x65,
+	0x54, 0x72, 0x61, 0x66, 0x66, 0x69, 0x63, 0x12, 0x14, 0x0a, 0x05, 0x73, 0x74, 0x6f, 0x72, 0x65,
+	0x18, 0x01, 0x20, 0x01, 0x28, 0x09, 0x52, 0x05, 0x73, 0x74, 0x6f, 0x72, 0x65, 0x12, 0x2d, 0x0a,
+	0x07, 0x74, 0x72, 0x61, 0x66, 0x66, 0x69, 0x63, 0x18, 0x02, 0x20, 0x03, 0x28, 0x0b, 0x32, 0x13,
+	0x2e, 0x68, 0x63, 0x6f, 0x72, 0x65, 0x2e, 0x50, 0x61, 0x6e, 0x65, 0x6c, 0x54, 0x72, 0x61, 0x66,
+	0x66, 0x69, 0x63, 0x52, 0x07, 0x74, 0x72, 0x61, 0x66, 0x66, 0x69, 0x63, 0x2a, 0x7c, 0x0a, 0x0a,
 	0x43, 0x6f, 0x72, 0x65, 0x53, 0x74, 0x61, 0x74, 0x65, 0x73, 0x12, 0x0b, 0x0a, 0x07, 0x53, 0x54,
 	0x4f, 0x50, 0x50, 0x45, 0x44, 0x10, 0x00, 0x12, 0x0c, 0x0a, 0x08, 0x53, 0x54, 0x41, 0x52, 0x54,
 	0x49, 0x4e, 0x47, 0x10, 0x01, 0x12, 0x0b, 0x0a, 0x07, 0x53, 0x54, 0x41, 0x52, 0x54, 0x45, 0x44,
@@ -9480,7 +9552,7 @@ func file_v2_hcore_hcore_proto_rawDescGZIP() []byte {
 }
 
 var file_v2_hcore_hcore_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
-var file_v2_hcore_hcore_proto_msgTypes = make([]protoimpl.MessageInfo, 100)
+var file_v2_hcore_hcore_proto_msgTypes = make([]protoimpl.MessageInfo, 101)
 var file_v2_hcore_hcore_proto_goTypes = []any{
 	(CoreStates)(0),                      // 0: hcore.CoreStates
 	(MessageType)(0),                     // 1: hcore.MessageType
@@ -9593,21 +9665,22 @@ var file_v2_hcore_hcore_proto_goTypes = []any{
 	(*PanelUserID)(nil),                  // 108: hcore.PanelUserID
 	(*PanelTraffic)(nil),                 // 109: hcore.PanelTraffic
 	(*PanelStatusResponse)(nil),          // 110: hcore.PanelStatusResponse
-	nil,                                  // 111: hcore.AnswerAuthChallengeRequest.ValuesEntry
-	nil,                                  // 112: hcore.AuthBrowserResult.CookiesEntry
-	nil,                                  // 113: hcore.AuthBrowserResult.HeadersEntry
-	nil,                                  // 114: hcore.ExportDiagnosticsRequest.ExtraFilesEntry
-	nil,                                  // 115: hcore.ExportDiagnosticsRequest.GenericFilesEntry
-	nil,                                  // 116: hcore.EnsureAdminBgServiceRequest.ResourcesEntry
-	(*timestamppb.Timestamp)(nil),        // 117: google.protobuf.Timestamp
-	(hcommon.ResponseCode)(0),            // 118: hcommon.ResponseCode
+	(*PanelStoreTraffic)(nil),            // 111: hcore.PanelStoreTraffic
+	nil,                                  // 112: hcore.AnswerAuthChallengeRequest.ValuesEntry
+	nil,                                  // 113: hcore.AuthBrowserResult.CookiesEntry
+	nil,                                  // 114: hcore.AuthBrowserResult.HeadersEntry
+	nil,                                  // 115: hcore.ExportDiagnosticsRequest.ExtraFilesEntry
+	nil,                                  // 116: hcore.ExportDiagnosticsRequest.GenericFilesEntry
+	nil,                                  // 117: hcore.EnsureAdminBgServiceRequest.ResourcesEntry
+	(*timestamppb.Timestamp)(nil),        // 118: google.protobuf.Timestamp
+	(hcommon.ResponseCode)(0),            // 119: hcommon.ResponseCode
 }
 var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	0,   // 0: hcore.CoreInfoResponse.core_state:type_name -> hcore.CoreStates
 	1,   // 1: hcore.CoreInfoResponse.message_type:type_name -> hcore.MessageType
 	2,   // 2: hcore.CloseRequest.mode:type_name -> hcore.SetupMode
 	2,   // 3: hcore.SetupRequest.mode:type_name -> hcore.SetupMode
-	117, // 4: hcore.OutboundInfo.url_test_time:type_name -> google.protobuf.Timestamp
+	118, // 4: hcore.OutboundInfo.url_test_time:type_name -> google.protobuf.Timestamp
 	33,  // 5: hcore.OutboundInfo.ipinfo:type_name -> hcore.IpInfo
 	3,   // 6: hcore.OutboundInfo.status:type_name -> hcore.Status
 	32,  // 7: hcore.OutboundInfo.needs_upgrade:type_name -> hcore.ServerUpgrade
@@ -9618,19 +9691,19 @@ var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	26,  // 12: hcore.AuthChallenge.fields:type_name -> hcore.AuthField
 	25,  // 13: hcore.AuthChallenge.browser:type_name -> hcore.AuthBrowser
 	27,  // 14: hcore.AuthField.options:type_name -> hcore.AuthChoice
-	111, // 15: hcore.AnswerAuthChallengeRequest.values:type_name -> hcore.AnswerAuthChallengeRequest.ValuesEntry
+	112, // 15: hcore.AnswerAuthChallengeRequest.values:type_name -> hcore.AnswerAuthChallengeRequest.ValuesEntry
 	29,  // 16: hcore.AnswerAuthChallengeRequest.browser:type_name -> hcore.AuthBrowserResult
-	112, // 17: hcore.AuthBrowserResult.cookies:type_name -> hcore.AuthBrowserResult.CookiesEntry
-	113, // 18: hcore.AuthBrowserResult.headers:type_name -> hcore.AuthBrowserResult.HeadersEntry
-	117, // 19: hcore.ServerUpgrade.warn_from:type_name -> google.protobuf.Timestamp
-	117, // 20: hcore.ServerUpgrade.remove_at:type_name -> google.protobuf.Timestamp
+	113, // 17: hcore.AuthBrowserResult.cookies:type_name -> hcore.AuthBrowserResult.CookiesEntry
+	114, // 18: hcore.AuthBrowserResult.headers:type_name -> hcore.AuthBrowserResult.HeadersEntry
+	118, // 19: hcore.ServerUpgrade.warn_from:type_name -> google.protobuf.Timestamp
+	118, // 20: hcore.ServerUpgrade.remove_at:type_name -> google.protobuf.Timestamp
 	22,  // 21: hcore.OutboundGroup.items:type_name -> hcore.OutboundInfo
 	34,  // 22: hcore.OutboundGroupList.items:type_name -> hcore.OutboundGroup
 	22,  // 23: hcore.OutboundGroupList.chain_hop:type_name -> hcore.OutboundInfo
 	22,  // 24: hcore.OutboundGroupList.detours:type_name -> hcore.OutboundInfo
 	36,  // 25: hcore.WarpGenerationResponse.account:type_name -> hcore.WarpAccount
 	37,  // 26: hcore.WarpGenerationResponse.config:type_name -> hcore.WarpWireguardConfig
-	118, // 27: hcore.ParseResponse.response_code:type_name -> hcommon.ResponseCode
+	119, // 27: hcore.ParseResponse.response_code:type_name -> hcommon.ResponseCode
 	4,   // 28: hcore.ParseResponse.protection:type_name -> hcore.Protection
 	42,  // 29: hcore.ParseResponse.skipped:type_name -> hcore.SkippedLink
 	5,   // 30: hcore.EncodifyDecodeResponse.status:type_name -> hcore.EncodifyStatus
@@ -9639,15 +9712,15 @@ var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	42,  // 33: hcore.ExportLinksResponse.skipped:type_name -> hcore.SkippedLink
 	6,   // 34: hcore.LogMessage.level:type_name -> hcore.LogLevel
 	7,   // 35: hcore.LogMessage.type:type_name -> hcore.LogType
-	117, // 36: hcore.LogMessage.time:type_name -> google.protobuf.Timestamp
+	118, // 36: hcore.LogMessage.time:type_name -> google.protobuf.Timestamp
 	6,   // 37: hcore.LogRequest.level:type_name -> hcore.LogLevel
 	66,  // 38: hcore.CrashReportList.reports:type_name -> hcore.CrashReport
-	114, // 39: hcore.ExportDiagnosticsRequest.extra_files:type_name -> hcore.ExportDiagnosticsRequest.ExtraFilesEntry
-	115, // 40: hcore.ExportDiagnosticsRequest.generic_files:type_name -> hcore.ExportDiagnosticsRequest.GenericFilesEntry
+	115, // 39: hcore.ExportDiagnosticsRequest.extra_files:type_name -> hcore.ExportDiagnosticsRequest.ExtraFilesEntry
+	116, // 40: hcore.ExportDiagnosticsRequest.generic_files:type_name -> hcore.ExportDiagnosticsRequest.GenericFilesEntry
 	8,   // 41: hcore.NeedAdminBgServiceRequest.admin_preference:type_name -> hcore.AdminPreference
 	9,   // 42: hcore.NeedAdminBgServiceResponse.decision:type_name -> hcore.AdminBgServiceDecision
 	73,  // 43: hcore.NeedAdminBgServiceResponse.admin_needed_proxies:type_name -> hcore.AdminNeededProxy
-	116, // 44: hcore.EnsureAdminBgServiceRequest.resources:type_name -> hcore.EnsureAdminBgServiceRequest.ResourcesEntry
+	117, // 44: hcore.EnsureAdminBgServiceRequest.resources:type_name -> hcore.EnsureAdminBgServiceRequest.ResourcesEntry
 	10,  // 45: hcore.EnsureAdminBgServiceEvent.progress:type_name -> hcore.EnsureAdminBgServiceProgress
 	79,  // 46: hcore.FetchUrlRequest.headers:type_name -> hcore.HttpHeader
 	79,  // 47: hcore.FetchUrlResponse.headers:type_name -> hcore.HttpHeader
@@ -9669,11 +9742,12 @@ var file_v2_hcore_hcore_proto_depIdxs = []int32{
 	11,  // 63: hcore.DownloadFileProgress.error:type_name -> hcore.FetchUrlError
 	106, // 64: hcore.PanelUserList.users:type_name -> hcore.PanelUser
 	109, // 65: hcore.PanelStatusResponse.traffic:type_name -> hcore.PanelTraffic
-	66,  // [66:66] is the sub-list for method output_type
-	66,  // [66:66] is the sub-list for method input_type
-	66,  // [66:66] is the sub-list for extension type_name
-	66,  // [66:66] is the sub-list for extension extendee
-	0,   // [0:66] is the sub-list for field type_name
+	109, // 66: hcore.PanelStoreTraffic.traffic:type_name -> hcore.PanelTraffic
+	67,  // [67:67] is the sub-list for method output_type
+	67,  // [67:67] is the sub-list for method input_type
+	67,  // [67:67] is the sub-list for extension type_name
+	67,  // [67:67] is the sub-list for extension extendee
+	0,   // [0:67] is the sub-list for field type_name
 }
 
 func init() { file_v2_hcore_hcore_proto_init() }
@@ -10810,6 +10884,18 @@ func file_v2_hcore_hcore_proto_init() {
 				return nil
 			}
 		}
+		file_v2_hcore_hcore_proto_msgTypes[94].Exporter = func(v any, i int) any {
+			switch v := v.(*PanelStoreTraffic); i {
+			case 0:
+				return &v.state
+			case 1:
+				return &v.sizeCache
+			case 2:
+				return &v.unknownFields
+			default:
+				return nil
+			}
+		}
 	}
 	file_v2_hcore_hcore_proto_msgTypes[5].OneofWrappers = []any{}
 	file_v2_hcore_hcore_proto_msgTypes[7].OneofWrappers = []any{}
@@ -10821,7 +10907,7 @@ func file_v2_hcore_hcore_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: file_v2_hcore_hcore_proto_rawDesc,
 			NumEnums:      17,
-			NumMessages:   100,
+			NumMessages:   101,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -1062,4 +1062,12 @@ message PanelStatusResponse {
   string page_error = 6;
   uint32 page_port = 7;
   uint32 free_page_port = 8;
+  // Names the store the traffic was counted in, for PanelMergeTraffic.
+  string store = 9;
+}
+
+// The users' traffic as one core's store has it; only id, upload and download of each are set.
+message PanelStoreTraffic {
+  string store = 1;
+  repeated PanelTraffic traffic = 2;
 }

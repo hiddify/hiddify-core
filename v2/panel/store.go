@@ -181,6 +181,9 @@ func Delete(id string) (users []User, err error) {
 		if err := tx.Bucket(trafficBucket).Delete([]byte(id)); err != nil {
 			return err
 		}
+		if err := forgetSeen(tx, id); err != nil {
+			return err
+		}
 		users, err = readUsers(tx)
 		return err
 	})
@@ -202,9 +205,7 @@ func addTraffic(add map[string]Traffic) error {
 		bucket := tx.Bucket(trafficBucket)
 		for id, more := range add {
 			total := decodeTraffic(bucket.Get([]byte(id)))
-			value := binary.BigEndian.AppendUint64(nil, uint64(total.Upload+more.Upload))
-			value = binary.BigEndian.AppendUint64(value, uint64(total.Download+more.Download))
-			if err := bucket.Put([]byte(id), value); err != nil {
+			if err := bucket.Put([]byte(id), encodeTraffic(Traffic{total.Upload + more.Upload, total.Download + more.Download})); err != nil {
 				return err
 			}
 		}

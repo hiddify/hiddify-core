@@ -154,11 +154,15 @@ func (s *CoreService) PanelDeleteUser(_ context.Context, in *PanelUserID) (*Pane
 }
 
 func (s *CoreService) PanelStatus(context.Context, *hcommon.Empty) (*PanelStatusResponse, error) {
-	traffic, err := panel.TrafficByID()
+	traffic, err := panel.WrittenTraffic()
 	if err != nil {
 		return nil, err
 	}
-	response := &PanelStatusResponse{Ikev2Available: ikev2Available(), PageKey: panel.PageKeyHash()}
+	store, err := panel.StoreID()
+	if err != nil {
+		return nil, err
+	}
+	response := &PanelStatusResponse{Ikev2Available: ikev2Available(), PageKey: panel.PageKeyHash(), Store: store}
 	response.Addresses, response.PublicAddresses = ownAddresses()
 	reason, port, free := panel.PageFailure()
 	response.PageError, response.PagePort, response.FreePagePort = reason, uint32(port), uint32(free)
@@ -172,6 +176,29 @@ func (s *CoreService) PanelStatus(context.Context, *hcommon.Empty) (*PanelStatus
 		response.Traffic = append(response.Traffic, &PanelTraffic{
 			Id: id, Upload: bytes.Upload, Download: bytes.Download, Page: links[id].Local, InternetPage: links[id].Internet,
 		})
+	}
+	return response, nil
+}
+
+// PanelMergeTraffic is for the app's core, which has the users: in the engine's nobody asks for it (adminbg.AllowCoreMethod).
+func (s *CoreService) PanelMergeTraffic(_ context.Context, in *PanelStoreTraffic) (*PanelStoreTraffic, error) {
+	counted := make(map[string]panel.Traffic, len(in.Traffic))
+	for _, item := range in.Traffic {
+		counted[item.Id] = panel.Traffic{Upload: item.Upload, Download: item.Download}
+	}
+	if err := panel.MergeTraffic(in.Store, counted); err != nil {
+		return nil, err
+	}
+	traffic, err := panel.TrafficByID()
+	if err != nil {
+		return nil, err
+	}
+	response := &PanelStoreTraffic{}
+	if response.Store, err = panel.StoreID(); err != nil {
+		return nil, err
+	}
+	for id, bytes := range traffic {
+		response.Traffic = append(response.Traffic, &PanelTraffic{Id: id, Upload: bytes.Upload, Download: bytes.Download})
 	}
 	return response, nil
 }

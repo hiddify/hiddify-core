@@ -77,6 +77,7 @@ const (
 	Core_PanelSaveUser_FullMethodName           = "/hcore.Core/PanelSaveUser"
 	Core_PanelDeleteUser_FullMethodName         = "/hcore.Core/PanelDeleteUser"
 	Core_PanelStatus_FullMethodName             = "/hcore.Core/PanelStatus"
+	Core_PanelMergeTraffic_FullMethodName       = "/hcore.Core/PanelMergeTraffic"
 	Core_PanelResetTraffic_FullMethodName       = "/hcore.Core/PanelResetTraffic"
 )
 
@@ -228,6 +229,10 @@ type CoreClient interface {
 	// The traffic the engine counted for the users, and what their clients need. Ask the core that
 	// runs the connection.
 	PanelStatus(ctx context.Context, in *hcommon.Empty, opts ...grpc.CallOption) (*PanelStatusResponse, error)
+	// Gives the app's own core what the engine counted (PanelStatus), which may be another program, such as the VPN service of
+	// a desktop. It adds what is new to its own count and answers with the whole one, whichever core counted it.
+	PanelMergeTraffic(ctx context.Context, in *PanelStoreTraffic, opts ...grpc.CallOption) (*PanelStoreTraffic, error)
+	// Ask the app's own core, after PanelMergeTraffic.
 	PanelResetTraffic(ctx context.Context, in *PanelUserID, opts ...grpc.CallOption) (*hcommon.Response, error)
 }
 
@@ -926,6 +931,16 @@ func (c *coreClient) PanelStatus(ctx context.Context, in *hcommon.Empty, opts ..
 	return out, nil
 }
 
+func (c *coreClient) PanelMergeTraffic(ctx context.Context, in *PanelStoreTraffic, opts ...grpc.CallOption) (*PanelStoreTraffic, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PanelStoreTraffic)
+	err := c.cc.Invoke(ctx, Core_PanelMergeTraffic_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *coreClient) PanelResetTraffic(ctx context.Context, in *PanelUserID, opts ...grpc.CallOption) (*hcommon.Response, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(hcommon.Response)
@@ -1084,6 +1099,10 @@ type CoreServer interface {
 	// The traffic the engine counted for the users, and what their clients need. Ask the core that
 	// runs the connection.
 	PanelStatus(context.Context, *hcommon.Empty) (*PanelStatusResponse, error)
+	// Gives the app's own core what the engine counted (PanelStatus), which may be another program, such as the VPN service of
+	// a desktop. It adds what is new to its own count and answers with the whole one, whichever core counted it.
+	PanelMergeTraffic(context.Context, *PanelStoreTraffic) (*PanelStoreTraffic, error)
+	// Ask the app's own core, after PanelMergeTraffic.
 	PanelResetTraffic(context.Context, *PanelUserID) (*hcommon.Response, error)
 	mustEmbedUnimplementedCoreServer()
 }
@@ -1265,6 +1284,9 @@ func (UnimplementedCoreServer) PanelDeleteUser(context.Context, *PanelUserID) (*
 }
 func (UnimplementedCoreServer) PanelStatus(context.Context, *hcommon.Empty) (*PanelStatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PanelStatus not implemented")
+}
+func (UnimplementedCoreServer) PanelMergeTraffic(context.Context, *PanelStoreTraffic) (*PanelStoreTraffic, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PanelMergeTraffic not implemented")
 }
 func (UnimplementedCoreServer) PanelResetTraffic(context.Context, *PanelUserID) (*hcommon.Response, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method PanelResetTraffic not implemented")
@@ -2225,6 +2247,24 @@ func _Core_PanelStatus_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Core_PanelMergeTraffic_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PanelStoreTraffic)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CoreServer).PanelMergeTraffic(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Core_PanelMergeTraffic_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CoreServer).PanelMergeTraffic(ctx, req.(*PanelStoreTraffic))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Core_PanelResetTraffic_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(PanelUserID)
 	if err := dec(in); err != nil {
@@ -2425,6 +2465,10 @@ var Core_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PanelStatus",
 			Handler:    _Core_PanelStatus_Handler,
+		},
+		{
+			MethodName: "PanelMergeTraffic",
+			Handler:    _Core_PanelMergeTraffic_Handler,
 		},
 		{
 			MethodName: "PanelResetTraffic",
