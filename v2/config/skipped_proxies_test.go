@@ -117,8 +117,8 @@ func TestXrayServersWithoutALinkAreTold(t *testing.T) {
 	tags, skipped, err = parseSkipping(t, config(xrayGood+","+helpers+","+unsupported+","+broken))
 	require.NoError(t, err)
 	require.Len(t, tags, 1)
-	require.Equal(t, ray2sing.SkippedLinks{Count: 2, FirstReason: "not supported: wireguard", Links: []ray2sing.SkippedLink{
-		{Name: "secret", Reason: "not supported: wireguard"},
+	require.Equal(t, ray2sing.SkippedLinks{Count: 2, FirstReason: "wireguard: its settings could not be read", Links: []ray2sing.SkippedLink{
+		{Name: "secret", Reason: "wireguard: its settings could not be read"},
 		{Name: "secret § 2", Reason: "trojan: its settings could not be read"},
 	}}, skipped)
 
@@ -135,7 +135,7 @@ func TestXrayServersWithoutALinkAreTold(t *testing.T) {
 	require.Equal(t, 1, skipped.Count)
 
 	_, _, err = parseSkipping(t, config(unsupported+","+helpers))
-	require.ErrorContains(t, err, "none of the outbounds could be read, the first: not supported: wireguard")
+	require.ErrorContains(t, err, "none of the outbounds could be read, the first: wireguard: its settings could not be read")
 }
 
 // Each one left out is listed, with its place among the proxies (hiddify-core#284).

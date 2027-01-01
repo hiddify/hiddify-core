@@ -17,7 +17,7 @@ import (
 // An Xray JSON config, or a list of them (an Xray subscription), is read through share links: libxray writes a
 // link for each proxy outbound and ray2sing reads it like any other link.
 
-var xrayShareProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "socks": true, "hysteria": true}
+var xrayShareProtocols = map[string]bool{"vless": true, "vmess": true, "trojan": true, "shadowsocks": true, "socks": true, "hysteria": true, "wireguard": true, "masque": true}
 
 // The outbounds a serverless config may have: none of them reaches a server. "direct" and "block" are Xray's
 // aliases of freedom and blackhole.
@@ -124,12 +124,12 @@ func xrayJSONShareLinks(parsed any) (text string, skipped ray2sing.SkippedLinks,
 				skip(config, outbound, protocol+": "+reason)
 				continue
 			}
-			chain, ok := xrayChain(hops)
+			chain, ok := xrayChain(byTag, hops)
 			if !ok {
 				skip(config, outbound, protocol+": "+xrayHopLeft)
 				continue
 			}
-			link := xrayOutboundShareLink(outbound)
+			link := withKnockerFakeHost(xrayOutboundShareLink(outbound), byTag, outbound)
 			if link == "" {
 				skip(config, outbound, protocol+": its settings could not be read") // libxray does not tell why
 				continue
@@ -372,6 +372,10 @@ func xrayAggregateConfig(config map[string]any) bool {
 }
 
 func xrayOutboundShareLink(outbound map[string]any) string {
+	protocol, _ := outbound["protocol"].(string)
+	if tunnel := xrayTunnelProtocols[protocol]; tunnel != nil {
+		return tunnel(outbound)
+	}
 	flattened := make(map[string]any, len(outbound))
 	for key, value := range outbound {
 		flattened[key] = value
@@ -386,7 +390,7 @@ func xrayOutboundShareLink(outbound map[string]any) string {
 		flattened["streamSettings"] = stream
 	}
 	var link string
-	if protocol, _ := outbound["protocol"].(string); protocol == "hysteria" && stream != nil {
+	if protocol == "hysteria" && stream != nil {
 		link = xrayHysteriaShareLink(flattened, stream)
 	} else {
 		link = xrayShareLink(flattened)

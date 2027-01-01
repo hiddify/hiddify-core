@@ -100,10 +100,11 @@ func xrayDialerProxy(stream map[string]any) string {
 }
 
 // xrayChain returns what follows the link of an outbound with these hops: " -> " and the link of each,
-// hidden, as the hop is a proxy of its own beside it. ok is false when a hop has no link.
-func xrayChain(hops []map[string]any) (chain string, ok bool) {
+// hidden, as the hop is a proxy of its own beside it. byTag are the outbounds of the config.
+// ok is false when a hop has no link.
+func xrayChain(byTag map[string]map[string]any, hops []map[string]any) (chain string, ok bool) {
 	for _, hop := range hops {
-		link := xrayOutboundShareLink(hop)
+		link := withKnockerFakeHost(xrayOutboundShareLink(hop), byTag, hop)
 		if link == "" {
 			return "", false
 		}

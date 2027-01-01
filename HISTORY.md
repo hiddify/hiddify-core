@@ -7,11 +7,34 @@ Changelog
 
 Added
 ~~~~~
+- Hysteria2 with the obfuscation `webrtc`, which looks like a browser's video call: from links (`obfs=webrtc&obfs-password=`), Clash configs and
+  sing-box JSON, for servers of mihomo, Aetheria and Hiddify (hiddify-sing-box/docs/hiddify/features/protocols/hysteria2-webrtc.en.md).
+- Xray-core 26.12.31. The new finalmask `tsudoku` hides the traffic of Hysteria2 and other protocols; a server needs the same mask, Xray's or
+  Hiddify's. `sudoku`, which Xray took out, still works with older servers. XDRIVE can keep its data in a database (MySQL, PostgreSQL, Redis), and
+  reads the new form of its S3 settings next to the old one.
+- With a Firefox or Safari fingerprint XHTTP looks like that browser inside the TLS too, as in Xray 26.12.31. It looked like Chrome.
+- The finalmask `decoy222` is that of patterniha's Xray-core 26.12.30: it measures the distance to a server better, `embed` looks for a TTL that
+  works and tries again, and a connection that the filter stopped is closed after some seconds, so that the app can open a new one.
 - `spoof-method` can be `embed`: the SNI spoof's fake ClientHello is inside the real one, so it needs no root and works on every
   system, iOS too. It is the finalmask `decoy222` with `embed` (hiddify-app #3212).
 - Xray configs with GFW-knocker's `tlsSettings.sniSpoof` (methods `ghost` and `decoy`) or `sockopt.tcpReset` are read: they become the
   finalmasks `ghost`, `decoy222` and `tcp-reset`, which a link can have in `fm=` too. `tcp-reset` works on Linux and Android only and is slow
   to open (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#316).
+- The finalmask `noise` of GFW-knocker's Xray configs is read in full: `gen` (`stun`, `sip`, `rtp`, `srtp`, `quicinit`, `quic`, `quicv1`) makes the start of
+  a UDP flow look like a call or QUIC, and `count` sends several packets. `wireguard://` links take every `wnoise` of it, and `masque://` links too.
+  A `sniSpoof` method that is not known is told in the proxy's details; the proxy used its real server name and nothing told it (#317).
+- WireGuard `port_rotation` (`wrotation` in GFW-knocker's Xray-core and in links): after that many packets the tunnel goes on from a new local
+  port, for filters that cut long UDP flows (hiddify-sing-box/docs/hiddify/features/protocols/wireguard-hiddify.en.md) (#317).
+- MASQUE over HTTP/2 can send the ClientHello of a browser (`fp=` of a `masque://` link), and hides its server name with the finalmask `ghost` or
+  `decoy222` (#317).
+- A `masque-server` endpoint takes the clients made for WARP, known by their key: `private_key` and `users[].public_key`
+  (hiddify-sing-box/docs/hiddify/features/protocols/warp-masque.en.md) (#317).
+- The finalmask `tcp-reset` works on Windows, when Npcap is installed (#317).
+- The finalmask `fakehost2` for servers over plain HTTP (WebSocket, HTTPUpgrade or XHTTP without TLS): a filter reads an allowed `Host`. Xray
+  configs that dial through a freedom outbound with GFW-knocker's `"packets": "fakehost2"` are read; the setting was dropped
+  (hiddify-sing-box/docs/hiddify/features/transports/finalmask.en.md) (#318).
+- WARP over MASQUE with HTTP/2 connects again at once when it meets a server of Cloudflare that refuses the TLS handshake (#318).
+- WireGuard and MASQUE outbounds of an Xray JSON config are read. They were left out (#317).
 - `HiddifyCli srun` applies a changed config on `SIGHUP` without a restart where it can. A change of only the users of an inbound
   or an OpenVPN server, or of the peers of a WireGuard or AmneziaWG server, cuts nobody else: a removed user is disconnected, a new
   one can connect, and the others keep their connections. What cannot be changed that way restarts as before
@@ -76,10 +99,21 @@ Added
 
 Fixed
 ~~~~~
-- The list of the proxies takes a fraction of the memory: 2,000 proxies took 4 MB each second while they were tested, now 1 MB. iOS ends
-  the VPN when the servers of a long profile are opened; with 2,255 of them that now takes longer, but still happens. The full list (`OutboundsInfo`) had every proxy three times; now one that a
-  selector has is only in that one. The automatic groups still tell their selected proxy, `selected` and `in_use` (hiddify-app #3198).
-- A sleeping phone is no longer woken by the server of a QUIC proxy whose last connection is closed (hiddify-app #3198, #3176).
+- Hysteria2 with the obfuscation `webrtc` takes about half the processor time and is two to four times as fast. Masks over UDP no longer lose packets in
+  fast downloads for lack of a large socket buffer.
+- A Hysteria2 server gets UDP packets of all sizes from Xray clients of v26.3.27 to v26.7.28. Large ones were lost. Behind a mask, such as `salamander`,
+  the client gets them from such servers too.
+- Hysteria2: a UDP packet above 4,096 bytes, the most that Hysteria2 carries, is lost alone. It ended the UDP session of the application.
+- MASQUE outbounds of XTLS's own Xray-core (v26.12.31) in an Xray JSON config are read, with a user and a password, with a key, and to WARP. Only
+  GFW-knocker's form was.
+- VMess without TLS downloads about 60 % faster from an Xray server, close to Xray's own client.
+- A `socks` proxy whose server is Xray 26.12 carries UDP to private addresses, such as the DNS server of the network behind it.
+- WireGuard with a `listen_port` that another program has on IPv4 or IPv6 tells it in the log and tries again. It listened on the other one alone,
+  and peers reached the wrong program.
+- A server with the obfuscation `webrtc` (Hysteria2, or the finalmask) sends a client that connects again from the same port what it can read. After
+  80 MB to the connection before, it could not.
+- MASQUE to a server that is not Cloudflare's (a `masque://` link or an Xray config) connects to that server over HTTP/2 too, and
+  over IPv6 when it has only such an address. HTTP/2 went to Cloudflare's address and never connected. The WARP scanner is off for it (#317).
 - A finalmask `ghost`, `decoy222` or `tcp-reset` that can not be used, such as a strict `tcp-reset` outside Linux and Android, is
   left out alone and named in `field_errors`. It took the other masks of the `fm` along, and the proxy connected with the real
   server name that a `ghost` hides (#316).
