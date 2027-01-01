@@ -109,6 +109,11 @@
     - [OutboundGroup](#hcore-OutboundGroup)
     - [OutboundGroupList](#hcore-OutboundGroupList)
     - [OutboundInfo](#hcore-OutboundInfo)
+    - [PanelStatusResponse](#hcore-PanelStatusResponse)
+    - [PanelTraffic](#hcore-PanelTraffic)
+    - [PanelUser](#hcore-PanelUser)
+    - [PanelUserID](#hcore-PanelUserID)
+    - [PanelUserList](#hcore-PanelUserList)
     - [ParseRequest](#hcore-ParseRequest)
     - [ParseResponse](#hcore-ParseResponse)
     - [RouteTestDnsRule](#hcore-RouteTestDnsRule)
@@ -1520,6 +1525,7 @@ A proxy as a share link, or as a chain of them (&#34;link -&gt; hop&#34;).
 | proxy | [string](#string) |  | The running connection&#39;s local SOCKS5 port, socks5://user:password@127.0.0.1:port (the user info only when the port asks for it); empty when not connected. The first way when given: the download goes where the user&#39;s other apps go, and the name is looked up by the connection, not by this device. Proxy and system proxy mode; in VPN mode, vpn instead. |
 | vpn | [bool](#bool) |  | The running connection is a VPN of this device; false when not connected. The first way then goes through it without a local port: through its engine when that runs in this process (Android, which leaves the app out of its own VPN), else directly, the VPN carrying the connection, with the name looked up by a DNS query sent into the VPN (the connection&#39;s DNS, not the device&#39;s). |
 | other_user_agents | [string](#string) | repeated | For a subscription: other clients to ask as when the answer to user_agent has fewer than 3 usable proxies, none, or is refused (4xx, but 401, 407 and 429). The answer with the most usable proxies is returned, that of user_agent on a tie. Empty to ask as user_agent only. |
+| trusted_key | [string](#string) |  | SHA-256 (hex) of the public key the user trusts for this URL: a server with that key is taken whatever its certificate says, and no other. Empty: the certificate must be valid. |
 
 
 
@@ -1540,6 +1546,7 @@ A proxy as a share link, or as a chain of them (&#34;link -&gt; hop&#34;).
 | error | [FetchUrlError](#hcore-FetchUrlError) |  |  |
 | error_detail | [string](#string) |  | the error in technical words, without the URL (it carries the user&#39;s token) |
 | via | [string](#string) |  | How the body came: &#34;direct&#34;, &#34;fragment&#34; (directly, with the TLS ClientHello fragmented), &#34;jsdelivr&#34; or &#34;github-proxy&#34;; empty on an error. After more than one way, the error is that of the direct download and error_detail tells every way tried. |
+| certificate_key | [string](#string) |  | With FETCH_URL_ERROR_CERTIFICATE, the SHA-256 (hex) of the public key of a server whose certificate is self-signed: what trusted_key takes once the user trusts it. Empty for a certificate that is wrong in another way. |
 
 
 
@@ -1920,6 +1927,95 @@ One server a check tried.
 | auth_challenge | [AuthChallenge](#hcore-AuthChallenge) | optional | its VPN server waits for more than the user name and password: the app asks the user and answers with AnswerAuthChallenge |
 | transfer_check | [TransferCheck](#hcore-TransferCheck) | optional | what the automatic transfer check (setting transfer-check, or the goal speed) last told of it, in this run; unset when it was not checked, which is so for all but the fastest few, and for a group |
 | field_errors | [FieldError](#hcore-FieldError) | repeated | the fields of its link that could not be read: it runs without them; told also while it works |
+
+
+
+
+
+
+<a name="hcore-PanelStatusResponse"></a>
+
+### PanelStatusResponse
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| traffic | [PanelTraffic](#hcore-PanelTraffic) | repeated |  |
+| addresses | [string](#string) | repeated | This device&#39;s addresses on its local networks, what a client connects to. |
+| page_key | [string](#string) |  | SHA-256 of the public key the share pages are served with, in hex. The app of a user shows it when it asks to trust the page, and this one shows it to compare. |
+| public_addresses | [string](#string) | repeated | This device&#39;s own public addresses: where users can reach it from the internet with no port forwarding. |
+| ikev2_available | [bool](#bool) |  | This core can open the IKEv2 ports (500 and 4500). |
+| page_error | [string](#string) |  | Why the share pages are not served although the connection runs, such as a port that another program has, with that port and a free one (0 for none); empty for no problem. |
+| page_port | [uint32](#uint32) |  |  |
+| free_page_port | [uint32](#uint32) |  |  |
+
+
+
+
+
+
+<a name="hcore-PanelTraffic"></a>
+
+### PanelTraffic
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  |  |
+| upload | [int64](#int64) |  | bytes the user sent |
+| download | [int64](#int64) |  | bytes the user received |
+| page | [string](#string) |  | The address of the user&#39;s share page on the local network, what its QR code carries; empty while none is served. It is a secret: the page shows the password. |
+| internet_page | [string](#string) |  | The same page for the internet; empty when the users may not come from there. |
+
+
+
+
+
+
+<a name="hcore-PanelUser"></a>
+
+### PanelUser
+The small panel: proxy servers on the local network with their own users (HiddifyOptions.panel).
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  | empty for a new user |
+| name | [string](#string) |  |  |
+| password | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-PanelUserID"></a>
+
+### PanelUserID
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| id | [string](#string) |  |  |
+
+
+
+
+
+
+<a name="hcore-PanelUserList"></a>
+
+### PanelUserList
+
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| users | [PanelUser](#hcore-PanelUser) | repeated |  |
+| keys | [string](#string) |  | The keys their links are made of (HiddifyOptions.panel.keys), for the engine to serve the same links as this core would. As secret as the passwords. |
 
 
 
@@ -2852,6 +2948,11 @@ Connection state of an outbound or endpoint (mirrors adapter.Status).
 | AnswerAuthChallenge | [AnswerAuthChallengeRequest](#hcore-AnswerAuthChallengeRequest) | [.hcommon.Response](#hcommon-Response) | Answers the form the VPN server of a proxy waits with (OutboundInfo.auth_challenge). The outcome comes with the outbounds info: the proxy connects, or shows the next form. A failure, such as a form the server no longer waits for, is a response with code FAILED, not a gRPC error. |
 | SignInProxy | [SignInProxyRequest](#hcore-SignInProxyRequest) | [SignInProxyInfo](#hcore-SignInProxyInfo) stream | Opens an HTTP proxy on 127.0.0.1 for the page of AuthChallenge.browser, for as long as the call is open. The page takes the way of the VPN&#39;s own login: without it, it would go into the VPN that waits for it. |
 | TagInProfile | [TagInProfileRequest](#hcore-TagInProfileRequest) | [TagInProfileResponse](#hcore-TagInProfileResponse) | Tells the tag a running proxy has in its profile as saved, to share or edit it: a proxy keeps the tag it runs with when an update of the profile renames or renumbers it. For a proxy a chain hop took from another profile, that profile&#39;s content is given. A proxy not found is a response with its error set, not a gRPC error. |
+| PanelUsers | [.hcommon.Empty](#hcommon-Empty) | [PanelUserList](#hcore-PanelUserList) | The small panel&#39;s users, kept by this core. The app sends them back in the settings (HiddifyOptions.panel.users), which the engine serves. A refused change (a name or password taken) is a gRPC error with code InvalidArgument. |
+| PanelSaveUser | [PanelUser](#hcore-PanelUser) | [PanelUserList](#hcore-PanelUserList) |  |
+| PanelDeleteUser | [PanelUserID](#hcore-PanelUserID) | [PanelUserList](#hcore-PanelUserList) |  |
+| PanelStatus | [.hcommon.Empty](#hcommon-Empty) | [PanelStatusResponse](#hcore-PanelStatusResponse) | The traffic the engine counted for the users, and what their clients need. Ask the core that runs the connection. |
+| PanelResetTraffic | [PanelUserID](#hcore-PanelUserID) | [.hcommon.Response](#hcommon-Response) |  |
 
  
 

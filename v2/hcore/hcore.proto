@@ -1025,6 +1025,9 @@ message PanelUser {
 
 message PanelUserList {
   repeated PanelUser users = 1;
+  // The keys their links are made of (HiddifyOptions.panel.keys), for the engine to serve the same links as this core would.
+  // As secret as the passwords.
+  string keys = 2;
 }
 
 message PanelUserID {
@@ -1054,4 +1057,9 @@ message PanelStatusResponse {
   repeated string public_addresses = 4;
   // This core can open the IKEv2 ports (500 and 4500).
   bool ikev2_available = 5;
+  // Why the share pages are not served although the connection runs, such as a port that another program has, with that port
+  // and a free one (0 for none); empty for no problem.
+  string page_error = 6;
+  uint32 page_port = 7;
+  uint32 free_page_port = 8;
 }

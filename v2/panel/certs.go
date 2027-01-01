@@ -3,8 +3,6 @@ package panel
 import (
 	"crypto"
 	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/rsa"
@@ -17,7 +15,7 @@ import (
 	"errors"
 	"math/big"
 	"net"
-	"slices"
+	"strconv"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -97,6 +95,8 @@ type certificate struct {
 	// permitted is the one host beside the private addresses that a CA may sign for; empty for none
 	permitted string
 	years     int
+	// made is when, for a CA: with it everything in the certificate is fixed, and each core makes the same one
+	made time.Time
 	// key signs for itself when signer is nil
 	key          crypto.Signer
 	parent       *x509.Certificate
@@ -108,52 +108,11 @@ type certificate struct {
 func LoadCertificates(hosts []string, public string, ikev2 bool) (certs Certificates, err error) {
 	err = open(func(tx *bbolt.Tx) error {
 		bucket := tx.Bucket(certsBucket)
-		// pair reads the certificate and key called name, or makes them when usable says so
-		pair := func(name string, usable func(string) bool, make func() (certificate, error)) (string, string, error) {
-			cert, key := string(bucket.Get([]byte(name))), string(bucket.Get([]byte(name+"-key")))
-			if cert != "" && key != "" && usable(cert) {
-				return cert, key, nil
-			}
-			wanted, err := make()
-			if err != nil {
-				return "", "", err
-			}
-			if cert, key, err = issue(wanted); err != nil {
-				return "", "", err
-			}
-			return cert, key, errors.Join(bucket.Put([]byte(name), []byte(cert)), bucket.Put([]byte(name+"-key"), []byte(key)))
-		}
-		always := func(string) bool { return true }
-		current := func(cert string) bool { return covers(cert, hosts) }
-
-		certs.Hysteria2Cert, certs.Hysteria2Key, err = pair("hysteria2", always, func() (certificate, error) {
-			key, err := rsa.GenerateKey(rand.Reader, 2048)
-			return certificate{name: "Hiddify", hosts: []string{"hiddify.panel"}, years: 10, key: key}, err
-		})
-		if err != nil {
+		if err := makeKeys(bucket, ikev2); err != nil {
 			return err
 		}
-		if err := loadIKEv2(&certs, hosts, public, ikev2, pair); err != nil {
-			return err
-		}
-		certs.PageCert, certs.PageKey, err = pair("page", current, func() (certificate, error) {
-			wanted := certificate{name: "Hiddify", hosts: hosts, years: 2}
-			if stored := bucket.Get([]byte("page-key")); stored != nil {
-				wanted.key, err = parseKey(string(stored))
-			} else {
-				wanted.key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-			}
-			return wanted, err
-		})
-		if err != nil {
-			return err
-		}
-		page, err := parse(certs.PageCert)
-		if err != nil {
-			return err
-		}
-		keyHash := sha256.Sum256(page.RawSubjectPublicKeyInfo)
-		certs.PageKeyHash = hex.EncodeToString(keyHash[:])
+		text := func(name string) string { return string(bucket.Get([]byte(name))) }
+		certs.Hysteria2Cert, certs.Hysteria2Key = text(hysteria2Cert), text(hysteria2CertKey)
 		hysteria, err := parse(certs.Hysteria2Cert)
 		if err != nil {
 			return err
@@ -161,69 +120,71 @@ func LoadCertificates(hosts []string, public string, ikev2 bool) (certs Certific
 		pin := sha256.Sum256(hysteria.Raw)
 		certs.Hysteria2Pin = hex.EncodeToString(pin[:])
 
-		random := func(name string) ([]byte, error) {
-			if stored := bucket.Get([]byte(name)); len(stored) == 32 {
-				return append([]byte(nil), stored...), nil
+		certs.PageCert, certs.PageKey = text(pageCert), text(pageCertKey)
+		if !covers(certs.PageCert, hosts) {
+			key, err := parseKey(certs.PageKey)
+			if err != nil {
+				return err
 			}
-			value := make([]byte, 32)
-			if _, err := rand.Read(value); err != nil {
-				return nil, err
+			if certs.PageCert, _, err = issue(certificate{name: "Hiddify", hosts: hosts, years: 2, key: key}); err != nil {
+				return err
 			}
-			return value, bucket.Put([]byte(name), value)
+			if err := bucket.Put([]byte(pageCert), []byte(certs.PageCert)); err != nil {
+				return err
+			}
 		}
-		secret, err := random("secret")
+		page, err := parse(certs.PageCert)
 		if err != nil {
 			return err
 		}
-		certs.Secret = hex.EncodeToString(secret)
-		private, err := random("vless")
-		if err != nil {
-			return err
-		}
+		keyHash := sha256.Sum256(page.RawSubjectPublicKeyInfo)
+		certs.PageKeyHash = hex.EncodeToString(keyHash[:])
+
+		certs.Secret = hex.EncodeToString(bucket.Get([]byte(secretKey)))
+		private := bucket.Get([]byte(vlessKey))
 		key, err := ecdh.X25519().NewPrivateKey(private)
 		if err != nil {
 			return err
 		}
 		certs.VLESSPrivate = base64.RawURLEncoding.EncodeToString(private)
 		certs.VLESSPublic = base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
-		return nil
+		if !ikev2 {
+			return nil
+		}
+		return certs.loadIKEv2(bucket, hosts, public)
 	})
 	return certs, err
 }
 
-// pairOf reads the certificate and key called name, or makes them when usable refuses them.
-type pairOf func(name string, usable func(string) bool, make func() (certificate, error)) (string, string, error)
-
-func loadIKEv2(certs *Certificates, hosts []string, public string, wanted bool, pair pairOf) (err error) {
-	if !wanted {
-		return nil
-	}
-	var caKey string
-	certs.CA, caKey, err = pair("ca", func(cert string) bool { return limitedTo(cert, public) }, func() (certificate, error) {
-		// RSA: the IKEv2 clients built into the systems all take it
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		return certificate{name: "Hiddify CA", ca: true, permitted: public, years: 10, key: key}, err
-	})
+// loadIKEv2 makes the CA, which comes out the same in every core with the key, and the certificate it signs.
+func (c *Certificates) loadIKEv2(bucket *bbolt.Bucket, hosts []string, public string) error {
+	signer, err := parseKey(string(bucket.Get([]byte(caKey))))
 	if err != nil {
 		return err
 	}
-	certs.IKEv2Cert, certs.IKEv2Key, err = pair("ikev2", func(cert string) bool {
-		leaf, err := parse(cert)
-		ca, caErr := parse(certs.CA)
-		return covers(cert, hosts) && err == nil && caErr == nil && leaf.CheckSignatureFrom(ca) == nil
-	}, func() (certificate, error) {
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			return certificate{}, err
-		}
-		ca, err := parse(certs.CA)
-		if err != nil {
-			return certificate{}, err
-		}
-		signer, err := parseKey(caKey)
-		return certificate{name: "Hiddify", hosts: hosts, years: 2, key: key, parent: ca, parentSigner: signer}, err
-	})
-	return err
+	made, err := strconv.ParseInt(string(bucket.Get([]byte(caMade))), 10, 64)
+	if err != nil {
+		return err
+	}
+	if c.CA, _, err = issue(certificate{name: "Hiddify CA", ca: true, permitted: public, years: 10, key: signer, made: time.Unix(made, 0)}); err != nil {
+		return err
+	}
+	ca, err := parse(c.CA)
+	if err != nil {
+		return err
+	}
+	c.IKEv2Cert, c.IKEv2Key = string(bucket.Get([]byte("ikev2"))), string(bucket.Get([]byte("ikev2-key")))
+	if leaf, err := parse(c.IKEv2Cert); err == nil && c.IKEv2Key != "" && covers(c.IKEv2Cert, hosts) && leaf.CheckSignatureFrom(ca) == nil {
+		return nil
+	}
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return err
+	}
+	if c.IKEv2Cert, c.IKEv2Key, err = issue(certificate{name: "Hiddify", hosts: hosts, years: 2, key: key, parent: ca, parentSigner: signer}); err != nil {
+		return err
+	}
+	return errors.Join(bucket.Put([]byte("ikev2"), []byte(c.IKEv2Cert)), bucket.Put([]byte("ikev2-key"), []byte(c.IKEv2Key)))
 }
 
 // privateNetworks are what ownAddresses can be in, and a CA may sign for.
@@ -246,18 +207,6 @@ func limit(template *x509.Certificate, host string) {
 	} else if host != "" {
 		template.PermittedDNSDomains = []string{host}
 	}
-}
-
-// limitedTo says whether the CA has the limits that limit sets for host. The ones of before had none.
-func limitedTo(ca, host string) bool {
-	has, err := parse(ca)
-	if err != nil || !has.PermittedDNSDomainsCritical {
-		return false
-	}
-	want := &x509.Certificate{}
-	limit(want, host)
-	same := func(a, b *net.IPNet) bool { return a.String() == b.String() }
-	return slices.Equal(has.PermittedDNSDomains, want.PermittedDNSDomains) && slices.EqualFunc(has.PermittedIPRanges, want.PermittedIPRanges, same)
 }
 
 func parse(certificate string) (*x509.Certificate, error) {
@@ -299,16 +248,30 @@ func covers(certificate string, hosts []string) bool {
 }
 
 func issue(wanted certificate) (string, string, error) {
+	made := wanted.made
+	if made.IsZero() {
+		made = time.Now()
+	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	if err != nil {
 		return "", "", err
 	}
+	if !wanted.made.IsZero() {
+		public, err := x509.MarshalPKIXPublicKey(wanted.key.Public())
+		if err != nil {
+			return "", "", err
+		}
+		// another one for another host: systems take two certificates of one issuer and number for the same
+		sum := sha256.Sum256(append(public, wanted.permitted...))
+		sum[0] &= 0x7f
+		serial.SetBytes(sum[:16])
+	}
 	template := &x509.Certificate{
 		SerialNumber: serial,
 		Subject:      pkix.Name{CommonName: wanted.name},
-		NotBefore:    time.Now().Add(-48 * time.Hour),
+		NotBefore:    made.Add(-48 * time.Hour),
 		// Apple refuses a server certificate valid longer than 825 days
-		NotAfter:              time.Now().AddDate(wanted.years, 0, 0),
+		NotAfter:              made.AddDate(wanted.years, 0, 0),
 		BasicConstraintsValid: true,
 		IsCA:                  wanted.ca,
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
@@ -334,10 +297,15 @@ func issue(wanted certificate) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	private, err := x509.MarshalPKCS8PrivateKey(wanted.key)
+	private, err := encodeKey(wanted.key)
 	if err != nil {
 		return "", "", err
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
-		string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: private})), nil
+		private, nil
+}
+
+func encodeKey(key crypto.Signer) (string, error) {
+	private, err := x509.MarshalPKCS8PrivateKey(key)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: private})), err
 }

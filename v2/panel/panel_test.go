@@ -254,3 +254,73 @@ func status(t *testing.T, url string) int {
 	defer response.Body.Close()
 	return response.StatusCode
 }
+
+// The VPN of a desktop runs in a service with a store of its own, the proxy mode in the app's core: what people were given
+// has to work in both.
+func TestEveryCoreServesTheSameLinks(t *testing.T) {
+	user := User{ID: "1", Name: "Sara", Password: strong}
+	hosts := []string{"192.168.1.5", "home.example.com"}
+	type given struct{ page, pageKey, uuid, shadowsocks, socks, vless, hysteria2, ca string }
+	of := func() given {
+		certs, err := LoadCertificates(hosts, "home.example.com", true)
+		require.NoError(t, err)
+		leaf, err := parse(certs.IKEv2Cert)
+		require.NoError(t, err)
+		ca, err := parse(certs.CA)
+		require.NoError(t, err)
+		require.NoError(t, leaf.CheckSignatureFrom(ca))
+		_, err = tls.X509KeyPair([]byte(certs.PageCert), []byte(certs.PageKey))
+		require.NoError(t, err)
+		return given{certs.token(user), certs.PageKeyHash, certs.UUID(user), certs.shadowsocksPassword(user), certs.SOCKSPassword(user), certs.VLESSEncryption(), certs.Hysteria2Pin, certs.CA}
+	}
+	old := path
+	defer func() { path = old }()
+	t.Chdir(t.TempDir())
+	folder := t.TempDir()
+	app, service := filepath.Join(folder, "app.db"), filepath.Join(folder, "service.db")
+
+	path = app
+	keys, err := Keys(true)
+	require.NoError(t, err)
+	inApp := of()
+	again, err := Keys(true)
+	require.NoError(t, err)
+	require.Equal(t, keys, again)
+
+	path = service
+	require.NotEqual(t, inApp, of(), "a service that had keys of its own")
+	require.NoError(t, UseKeys(keys))
+	require.Equal(t, inApp, of())
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, UseKeys(keys))
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, before, after, "the same keys write nothing")
+
+	for _, wrong := range []string{"?", "e30=", keys[:len(keys)/2]} {
+		require.Error(t, UseKeys(wrong))
+	}
+	require.Equal(t, inApp, of(), "wrong ones change nothing")
+}
+
+func TestPageTellsThatItsPortIsTaken(t *testing.T) {
+	inEmptyStore(t)
+	certs, err := LoadCertificates([]string{"127.0.0.1"}, "", false)
+	require.NoError(t, err)
+	other, err := net.Listen("tcp", ":0")
+	require.NoError(t, err)
+	taken := uint16(other.Addr().(*net.TCPAddr).Port)
+	Publish(&Page{Port: taken, VLESSPort: taken + 1, Address: func() string { return "127.0.0.1" }, Certificates: certs})
+	defer closePage()
+	defer Publish(nil)
+	require.Error(t, SyncPage())
+	reason, port, free := PageFailure()
+	require.NotEmpty(t, reason)
+	require.Equal(t, taken, port)
+	require.Greater(t, free, taken+1)
+	require.NoError(t, other.Close())
+	require.NoError(t, SyncPage())
+	reason, _, _ = PageFailure()
+	require.Empty(t, reason)
+}

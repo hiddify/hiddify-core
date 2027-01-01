@@ -8,7 +8,9 @@ Changelog
 Added
 ~~~~~
 - Internal panel: people share this device's connection, on its network or from the internet, each with a password, a traffic count and one link
-  (Hysteria2, VLESS encryption, Shadowsocks, IKEv2, SOCKS). The LAN sharing port no longer answers a public address.
+  (Hysteria2, VLESS encryption, Shadowsocks, IKEv2, SOCKS). The LAN sharing port no longer answers a public address. The links are the same in
+  every mode: the settings carry their keys (`panel.keys`, from `PanelUsers`). `PanelStatus` tells when the port of the share pages is taken, and a
+  free one. The Windows firewall lets the local network in, and everyone only to what is for the internet.
 - `HiddifyCli export <config>` writes the proxies of a profile (share links, sing-box, Clash or Xray) as share links, and `--xray` as an Xray config
   (`config.ExportLinks` and `config.ExportXray`). Each link is read again and compared first: what a link has no place for is told, and a proxy
   that its link would not connect to has none. Encrypted profiles are refused. The app asks for them with the new RPC `ExportLinks`; its stubs
