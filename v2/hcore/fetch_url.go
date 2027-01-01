@@ -122,7 +122,8 @@ func fetchURLWith(ctx context.Context, request *http.Request, transport http.Rou
 	return result, nil
 }
 
-var fetchURLTransport http.RoundTripper = chromeTransport{}
+// fetchURLTransport is the direct way's: on a connection of dialDirect.
+var fetchURLTransport http.RoundTripper = chromeTransport{dial: dialDirect}
 
 // chromeTransport sends each request on a connection of its own: https with the ClientHello of
 // Chrome, then HTTP/2 or HTTP/1.1 as the server picks by ALPN, the way Chrome would.

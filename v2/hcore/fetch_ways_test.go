@@ -15,6 +15,7 @@ func TestFailedDownloadOfAnEncryptedLinkHidesItsServer(t *testing.T) {
 	require.NoError(t, err)
 	address := closed.Addr().String()
 	closed.Close()
+	useFetchDNS(t) // the device's DNS alone
 	for _, tc := range []struct {
 		name, server string
 		want         FetchUrlError

@@ -134,22 +134,13 @@ var fragmentTransport = func() (http.RoundTripper, error) {
 			return nil, err
 		}
 		// the dialer takes addresses; the name is looked up the way a direct download does
-		addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		addresses, err := lookupForFetch(ctx, host)
 		if err != nil {
 			return nil, err
 		}
-		var errs []error
-		for _, addr := range addresses {
-			conn, err := fragmentDialer.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddrHostPortStr(addr.Unmap().String(), port))
-			if err == nil {
-				return conn, nil
-			}
-			errs = append(errs, err)
-			if ctx.Err() != nil {
-				break
-			}
-		}
-		return nil, errors.Join(errs...)
+		return dialEach(ctx, addresses, port, func(ctx context.Context, address string) (net.Conn, error) {
+			return fragmentDialer.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddr(address))
+		})
 	}}, nil
 }
 
@@ -319,8 +310,10 @@ func runFetchWays(ctx context.Context, direct *http.Request, encrypted bool, git
 			response.Via = w.name
 			if response.Error != FetchUrlError_FETCH_URL_ERROR_NONE {
 				response.Via = ""
-			}
-			if i > 0 {
+				if len(details) > 0 { // the ways before it failed as well
+					response.ErrorDetail = strings.Join(append(details, w.name+": "+describeFetchFailure(response)), "; ")
+				}
+			} else if i > 0 {
 				Log(LogLevel_INFO, LogType_CORE, "download came ", w.name, " after: ", strings.Join(details, "; "))
 			}
 			return response, nil

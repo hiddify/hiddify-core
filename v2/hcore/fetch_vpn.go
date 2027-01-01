@@ -53,18 +53,9 @@ var vpnTransport = func() (http.RoundTripper, error) {
 		if err != nil {
 			return nil, err
 		}
-		var errs []error
-		for _, addr := range addresses {
-			conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(addr.String(), port))
-			if err == nil {
-				return conn, nil
-			}
-			errs = append(errs, err)
-			if ctx.Err() != nil {
-				break
-			}
-		}
-		return nil, errors.Join(errs...)
+		return dialEach(ctx, addresses, port, func(ctx context.Context, address string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "tcp", address)
+		})
 	}
 	return transport, nil
 }
@@ -92,20 +83,7 @@ func lookupThroughVPN(ctx context.Context, server string, host string) ([]netip.
 			errs = append(errs, fmt.Errorf("%s: %s", dns.TypeToString[qtype], dns.RcodeToString[answer.Rcode]))
 			continue
 		}
-		var addresses []netip.Addr
-		for _, record := range answer.Answer {
-			switch r := record.(type) {
-			case *dns.A:
-				if addr, ok := netip.AddrFromSlice(r.A.To4()); ok {
-					addresses = append(addresses, addr)
-				}
-			case *dns.AAAA:
-				if addr, ok := netip.AddrFromSlice(r.AAAA); ok {
-					addresses = append(addresses, addr)
-				}
-			}
-		}
-		if len(addresses) > 0 {
+		if addresses := answerAddresses(answer); len(addresses) > 0 {
 			return addresses, nil
 		}
 	}
