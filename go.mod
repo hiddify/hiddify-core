@@ -373,6 +373,8 @@ replace github.com/sagernet/sing-openconnect => ./hiddify-sing-box/replace/sing-
 
 replace github.com/sagernet/sing-sstp => ./hiddify-sing-box/replace/sing-sstp
 
+replace github.com/sagernet/sing-ikev2 => ./hiddify-sing-box/replace/sing-ikev2
+
 // turns on hardware AES on iOS, which Go does by itself from 1.28 (go.dev/issue/80931)
 replace github.com/sagernet/sing-ffi => ./third_party/sing-ffi
 

@@ -28,6 +28,8 @@ var (
 	globalCtx         context.Context
 	configPaths       []string
 	configDirectories []string
+	// allowPrograms: this config is the own one of whoever runs the server, so its Tor outbound may run tor.
+	allowPrograms bool
 )
 var commandRun = &cobra.Command{
 	Use:   "srun",
@@ -45,7 +47,15 @@ func init() {
 	mainCommand.AddCommand(commandRun)
 	commandRun.Flags().StringArrayVarP(&configPaths, "config", "c", nil, "set configuration file path")
 	commandRun.Flags().StringArrayVarP(&configDirectories, "config-directory", "C", nil, "set configuration directory path")
+	allowProgramsFlag(commandRun)
 	commandRun.Flags().StringVar(&runStateFile, "state-file", "", "write to this file (JSON) how often the service started, applied a config on SIGHUP without a restart, and refused one")
+}
+
+const allowProgramsName = "allow-programs"
+
+// allowProgramsFlag: without it a config runs no program, also here, because srun can run one that somebody else wrote.
+func allowProgramsFlag(command *cobra.Command) {
+	command.Flags().BoolVar(&allowPrograms, allowProgramsName, false, "let this config run programs of this device, such as tor for a Tor outbound; only for a config you wrote yourself")
 }
 
 var runStateFile string
@@ -58,7 +68,7 @@ type runState struct {
 	Reloads int `json:"reloads"`
 	// Refused configs. The one before them still runs.
 	Refused int `json:"refused"`
-	// Error says why the last config was refused, or why it needed a restart.
+	// Error says why the last config was refused, why it needed a restart, or what of it cannot be used while the rest runs.
 	Error string `json:"error,omitempty"`
 }
 
@@ -225,9 +235,10 @@ func run() error {
 // hotReload applies the config to the running instance, so the connections of everything that did not change stay.
 // It returns false when this change needs a restart.
 func hotReload(instance *box.Box) bool {
+	var result box.HotReloadResult
 	options, err := readRunOptions()
 	if err == nil {
-		err = instance.HotReload(globalCtx, &options)
+		result, err = instance.HotReloadWithResult(globalCtx, &options)
 	}
 	if err != nil {
 		log.Info("restarting: ", err)
@@ -236,7 +247,14 @@ func hotReload(instance *box.Box) bool {
 	}
 	state.Reloads++
 	state.Error = ""
+	if len(result.Invalid) > 0 {
+		state.Error = E.Errors(result.Invalid...).Error()
+	}
 	state.save()
+	if state.Error != "" {
+		log.Error("config reloaded without a restart, but not all of it can be used: ", state.Error)
+		return true
+	}
 	log.Info("config reloaded without a restart")
 	return true
 }

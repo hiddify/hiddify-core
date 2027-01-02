@@ -793,8 +793,6 @@ github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1 h1:ZzcpfoMH6J
 github.com/sagernet/sing-anytls v0.0.0-20261130041010-3d7db6ab4eb1/go.mod h1:VRKLnj0ObEsN228h+zuzf91p+6sjtYE8SBaLPVsBy5o=
 github.com/sagernet/sing-cloudflared v0.1.4-0.20261228133244-51adfce56aec h1:/5SoTquI/hxaxJqxNS+pkFvFgGaaNIh2aH6a8pHDUl8=
 github.com/sagernet/sing-cloudflared v0.1.4-0.20261228133244-51adfce56aec/go.mod h1:Rw6qYJKp25KTivH5E6FyOuh1faJEIkFVRWE6FduYUVA=
-github.com/sagernet/sing-ikev2 v0.0.0-20261228091829-f5e460948da9 h1:BXgBdjhlUgFTZCo6WXabJBjLMvq4/zhl4DeJ/yYU+y4=
-github.com/sagernet/sing-ikev2 v0.0.0-20261228091829-f5e460948da9/go.mod h1:kHl0bBqg0L/IWwA8eNZPFfsz0pc9jB9i8tdecH53aYE=
 github.com/sagernet/sing-netbird v0.0.0-20261228130444-6569766d03f4 h1:xGj6+kIJNQ119XjdDNWzdSLNMJxc+TAgaIml2MOjSPE=
 github.com/sagernet/sing-netbird v0.0.0-20261228130444-6569766d03f4/go.mod h1:hEhPO1bsMCCpP4KwDUJZSPXTDb42nVgvCze/eVGaVmc=
 github.com/sagernet/sing-shadowsocks v0.2.9-0.20261222105445-c2a6315dad87 h1:PQ78t8uEfzCGGBoAxv3gBSUHEdwufMLsE/U4N41jT80=

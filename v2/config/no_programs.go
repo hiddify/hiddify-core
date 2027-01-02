@@ -26,15 +26,21 @@ import (
 // outbound (it runs a tor program, with the path, arguments and torrc of the config), the wrappers
 // of OpenConnect and Tailscale's ssh_server. A profile comes from somebody else, and on a desktop
 // the core may run as root.
-type noPrograms struct{}
+type noPrograms struct {
+	// allow is what the user of a command can add to allow it, if there is such a thing.
+	allow string
+}
 
 // harmlessFeatures are what the engine asks about that starts no program. Anything else is refused,
 // also what a later engine adds.
 var harmlessFeatures = map[string]bool{"NTP `write_to_system`": true}
 
-func (noPrograms) CheckFeature(_ context.Context, feature string) error {
+func (n noPrograms) CheckFeature(_ context.Context, feature string) error {
 	if harmlessFeatures[feature] {
 		return nil
+	}
+	if n.allow != "" {
+		return fmt.Errorf("%s is refused: a config can not run a program on this device, unless you wrote it yourself and add %s", feature, n.allow)
 	}
 	return fmt.Errorf("%s is refused: a config can not run a program on this device", feature)
 }
@@ -42,7 +48,12 @@ func (noPrograms) CheckFeature(_ context.Context, feature string) error {
 // WithoutPrograms returns ctx for an engine whose config can not run a program. The proxy that
 // needs one is there and shows the reason; it, and what connects through it, carry nothing.
 func WithoutPrograms(ctx context.Context) context.Context {
-	return service.ContextWith[adapter.SecurityPolicy](ctx, noPrograms{})
+	return WithoutProgramsUnless(ctx, "")
+}
+
+// WithoutProgramsUnless is WithoutPrograms for a command: the reason names allow, the flag that allows them.
+func WithoutProgramsUnless(ctx context.Context, allow string) context.Context {
+	return service.ContextWith[adapter.SecurityPolicy](ctx, noPrograms{allow})
 }
 
 // KeepInItsPlace takes from a config what reaches into this device. A profile comes from somebody else, and the

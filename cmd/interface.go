@@ -82,5 +82,10 @@ func preRun(cmd *cobra.Command, args []string) {
 	// if len(configPaths) == 0 && len(configDirectories) == 0 {
 	// 	configPaths = append(configPaths, "config.json")
 	// }
-	globalCtx = config.WithoutPrograms(include.Context(service.ContextWith(globalCtx, deprecated.NewStderrManager(log.StdLogger()))))
+	globalCtx = include.Context(service.ContextWith(globalCtx, deprecated.NewStderrManager(log.StdLogger())))
+	if flag := cmd.Flags().Lookup(allowProgramsName); flag == nil {
+		globalCtx = config.WithoutPrograms(globalCtx)
+	} else if !allowPrograms {
+		globalCtx = config.WithoutProgramsUnless(globalCtx, "--"+allowProgramsName)
+	}
 }
