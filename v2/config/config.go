@@ -22,6 +22,9 @@ func ReadSingOptions(ctx context.Context, opt *ReadOptions) (*option.Options, er
 	if opt.Options != nil {
 		return opt.Options, nil
 	}
+	if err := context.Cause(ctx); err != nil { // reading a long profile takes seconds
+		return nil, err
+	}
 	content, err := ReadContent(ctx, opt)
 	if err != nil {
 		return nil, err

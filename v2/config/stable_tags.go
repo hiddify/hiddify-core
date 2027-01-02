@@ -30,18 +30,17 @@ func StableProxyTags(ctx context.Context, input *option.Options, previous []Prox
 	if input == nil {
 		return nil, 0, nil
 	}
-	raw, err := input.MarshalJSONContext(ctx)
+	tree, err := optionsTree(ctx, input)
 	if err != nil {
-		return nil, 0, err
-	}
-	var tree map[string]any
-	if err := json.Unmarshal(raw, &tree); err != nil {
 		return nil, 0, err
 	}
 	items := ProxyItems(tree)
 	rename := stableRenaming(previous, items)
 	if len(rename) == 0 {
 		return items, 0, nil
+	}
+	if err := context.Cause(ctx); err != nil {
+		return nil, 0, err
 	}
 	renameReferences(tree, rename)
 	renamed, err := json.Marshal(tree)
@@ -83,15 +82,33 @@ func Fingerprints(items []ProxyItem) map[string]string {
 
 // profileItems are ProxyItems of a profile's options.
 func profileItems(ctx context.Context, input *option.Options) ([]ProxyItem, error) {
-	raw, err := input.MarshalJSONContext(ctx)
+	tree, err := optionsTree(ctx, input)
 	if err != nil {
 		return nil, err
 	}
-	var tree map[string]any
-	if err := json.Unmarshal(raw, &tree); err != nil {
+	return ProxyItems(tree), nil
+}
+
+// optionsTree is options as a JSON tree.
+func optionsTree(ctx context.Context, options *option.Options) (map[string]any, error) {
+	rest, outbounds, endpoints, err := eachItemJSON(ctx, options, func(content []byte) (item any, err error) {
+		err = json.Unmarshal(content, &item)
+		return item, err
+	})
+	if err != nil {
 		return nil, err
 	}
-	return ProxyItems(tree), nil
+	tree := map[string]any{}
+	if err := json.Unmarshal(rest, &tree); err != nil {
+		return nil, err
+	}
+	if len(outbounds) > 0 {
+		tree["outbounds"] = outbounds
+	}
+	if len(endpoints) > 0 {
+		tree["endpoints"] = endpoints
+	}
+	return tree, nil
 }
 
 // ProxyItems are the profile's proxies in tree, the profile's options as a JSON tree.

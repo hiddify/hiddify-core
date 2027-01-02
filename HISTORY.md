@@ -112,6 +112,8 @@ Added
 
 Fixed
 ~~~~~
+- With a profile of many thousand proxies, a disconnect during a hot reload waited until the whole new config was built, and was reported as a hang
+  (hiddify-app #3231). The build now gives up at a stop, and takes about half the time. A hang report names the step of the hot reload.
 - With the first test URL blocked, a proxy that works could be shown as failed: it got the result of the blocked one.
 - An upload over Hysteria2 or another QUIC protocol could take up to four times the memory it had use for, on iOS and routers, after a short stall.
 - Closing a QUIC connection that goes through another proxy could hang, and a multiplexed connection that ended at once could end the core.

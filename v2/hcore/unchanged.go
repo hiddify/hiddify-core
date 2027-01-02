@@ -65,16 +65,17 @@ func asksWhatRuns(in *StartRequest, hopt *config.HiddifyOptions) bool {
 }
 
 // runningConfigKey tells a built config, and the system proxy taken out of it, from another one; nil
-// when the config can not be written, which counts as changed. It is a hash: the text itself of a long
-// profile is 700 KB, kept as long as the engine runs.
+// when the config can not be written, or a stop is asked for meanwhile, which counts as changed. It is a
+// hash: the text itself of a long profile is 700 KB, kept as long as the engine runs.
 func runningConfigKey(ctx context.Context, options *option.Options, delegated *config.SystemProxyTarget) []byte {
-	content, err := options.MarshalJSONContext(ctx)
+	ctx, release := untilStopped(ctx)
+	defer release()
+	key, err := config.HashOptions(ctx, options)
 	if err != nil {
 		return nil
 	}
 	if delegated != nil {
-		content = fmt.Appendf(content, "\n%+v", *delegated)
+		key = fmt.Appendf(key, "\n%+v", *delegated)
 	}
-	key := sha256.Sum256(content)
-	return key[:]
+	return key
 }

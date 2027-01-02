@@ -29,8 +29,11 @@ import (
 
 // buildRunningConfig builds the config the core runs. A core that delegates the system proxy (see
 // config.InboundOptions.DelegateSystemProxy) takes it out of the config here and returns its
-// address, which is recorded (recordDelegatedSystemProxy) once the engine runs the config.
+// address, which is recorded (recordDelegatedSystemProxy) once the engine runs the config. It gives up
+// with an error once the operation running with ctx should (contextErr): a long profile takes seconds.
 func buildRunningConfig(ctx context.Context, in *StartRequest, hopt *config.HiddifyOptions) (*option.Options, *config.SystemProxyTarget, error) {
+	ctx, release := untilStopped(ctx)
+	defer release()
 	hopt, err := preparePanel(hopt)
 	if err != nil {
 		return nil, nil, err
@@ -85,11 +88,20 @@ func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *co
 	if in.EnableRawConfig { // a raw config keeps the tags the user wrote
 		return buildConfigWith(ctx, in, hopt)
 	}
+	watch := newStopwatch("config")
 	input, err := config.ReadSingOptions(ctx, &config.ReadOptions{Content: in.ConfigContent, Path: in.ConfigPath})
 	if err != nil {
 		return nil, err
 	}
+	watch.step("reading the profile")
+	if err := contextErr(ctx); err != nil {
+		return nil, err
+	}
 	stableProfileTags(ctx, profileKey(in), input)
+	watch.step("keeping the tags")
+	if err := contextErr(ctx); err != nil {
+		return nil, err
+	}
 	// helpers run only for others to go through: in no group, so nothing picks them
 	helpers, byHand := config.RunOnlyChosen(ctx, input, hopt, func(warning bool, message string) {
 		level := LogLevel_INFO
@@ -102,8 +114,15 @@ func buildConfigToRunUnprotected(ctx context.Context, in *StartRequest, hopt *co
 	if !byHand { // the ones the user chose all run, whatever keep top says
 		candidates = config.LazyProxyTags(input)
 	}
+	if err := contextErr(ctx); err != nil {
+		return nil, err
+	}
 	options, err := config.BuildConfig(ctx, hopt, &config.ReadOptions{Options: input, Helpers: helpers})
 	if err != nil {
+		return nil, err
+	}
+	watch.step("building")
+	if err := contextErr(ctx); err != nil {
 		return nil, err
 	}
 	if managed := config.ApplyKeepTop(options, hopt, candidates, helpers); managed > 0 {

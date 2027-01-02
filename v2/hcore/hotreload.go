@@ -122,11 +122,16 @@ func reloadRunning(ctx context.Context, in *StartRequest, hopt *config.HiddifyOp
 			redact.Set(hidden)
 		}
 	}()
+	watch := newStopwatch("hotreload") // a hang report names the last step
 	requestKey := startRequestKey(in, hopt)
 	options, delegatedProxy, err := buildRunningConfig(ctx, in, hopt)
+	if reason := contextErr(ctx); reason != nil { // also why the build failed
+		return MessageType_HOT_RELOAD_FAILED, fmt.Errorf("hot reload cancelled: %w", reason)
+	}
 	if err != nil {
 		return MessageType_ERROR_BUILDING_CONFIG, err
 	}
+	watch.step("building the config")
 	newHidden := redact.Current()
 	redact.Set(redact.Join(hidden, newHidden))
 	// extensions may change the config at start; apply them the same way
@@ -134,6 +139,10 @@ func reloadRunning(ctx context.Context, in *StartRequest, hopt *config.HiddifyOp
 		return MessageType_ERROR_EXTENSION, err
 	}
 	key := runningConfigKey(ctx, options, delegatedProxy)
+	if err := contextErr(ctx); err != nil {
+		return MessageType_HOT_RELOAD_FAILED, fmt.Errorf("hot reload cancelled: %w", err)
+	}
+	watch.step("comparing it with the running one")
 	if key != nil && bytes.Equal(key, appliedConfig) {
 		redact.Set(newHidden)
 		appliedRequest = requestKey
@@ -151,6 +160,7 @@ func reloadRunning(ctx context.Context, in *StartRequest, hopt *config.HiddifyOp
 	if err := contextErr(ctx); err != nil {
 		return MessageType_HOT_RELOAD_FAILED, fmt.Errorf("hot reload cancelled: %w", err)
 	}
+	watch.step("checking the config")
 	tunChanged, err := static.startedService.Load().IsTunChanged(ctx, options)
 	if err != nil {
 		return MessageType_HOT_RELOAD_FAILED, err
@@ -169,6 +179,7 @@ func reloadRunning(ctx context.Context, in *StartRequest, hopt *config.HiddifyOp
 	hidden = redact.Current()
 	result, err := static.startedService.Load().HotReload(serviceContext(ctx), options)
 	engineApplied(err == nil)
+	watch.step("applying the config")
 	if err != nil {
 		return MessageType_HOT_RELOAD_FAILED, err
 	}
@@ -220,7 +231,7 @@ func needsRoomToReload(in *StartRequest) bool {
 func hotReloadError(messageType MessageType, err error) (*CoreInfoResponse, error) {
 	err = redact.Error(err)
 	level := LogLevel_ERROR
-	if errors.Is(err, errTunChanged) || errors.Is(err, errNoRoomToReload) {
+	if errors.Is(err, errTunChanged) || errors.Is(err, errNoRoomToReload) || errors.Is(err, errStopped) {
 		level = LogLevel_INFO
 	}
 	Log(level, LogType_CORE, "hot reload: ", err.Error())

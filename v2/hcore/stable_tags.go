@@ -42,7 +42,9 @@ func stableProfileTags(ctx context.Context, key string, input *option.Options) [
 	}
 	items, renamed, err := config.StableProxyTags(ctx, input, previous)
 	if err != nil {
-		Log(LogLevel_WARNING, LogType_CORE, "stable tags: ", err.Error())
+		if contextErr(ctx) == nil { // else the build gives up
+			Log(LogLevel_WARNING, LogType_CORE, "stable tags: ", err.Error())
+		}
 		return nil
 	}
 	if renamed > 0 {

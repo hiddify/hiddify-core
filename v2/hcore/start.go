@@ -205,13 +205,13 @@ func startServiceLocked(ctx context.Context, in *StartRequest, hopt *config.Hidd
 	watch.step("loading the request")
 	requestKey := startRequestKey(in, hopt)
 	options, delegatedProxy, err := buildRunningConfig(ctx, in, hopt)
+	if reason := contextErr(ctx); reason != nil { // also why the build failed
+		return cancelledStart(reason)
+	}
 	if err != nil {
 		return errorWrapper(MessageType_ERROR_BUILDING_CONFIG, err)
 	}
 	watch.step("building the config")
-	if err := contextErr(ctx); err != nil {
-		return cancelledStart(err)
-	}
 	saveLastStartRequest(in)
 
 	Log(LogLevel_DEBUG, LogType_CORE, "Main Service pre start")
@@ -224,6 +224,9 @@ func startServiceLocked(ctx context.Context, in *StartRequest, hopt *config.Hidd
 	}
 	// what was asked for, before the engine or the auto-redirect fallback changes it
 	key := runningConfigKey(ctx, options, delegatedProxy)
+	if err := contextErr(ctx); err != nil {
+		return cancelledStart(err)
+	}
 	currentBuildConfigPath := filepath.Join(sWorkingPath, "data/current-config.json")
 	Log(LogLevel_DEBUG, LogType_CORE, "Saving config to ", currentBuildConfigPath)
 

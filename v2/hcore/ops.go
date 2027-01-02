@@ -171,11 +171,29 @@ func startInterrupt(ctx context.Context) (interrupt <-chan struct{}, release fun
 	}
 }
 
+// untilStopped is ctx that is also done, with the cause errStopped, once a stop wants the operation running
+// with it to give up: for the work of packages that know only contexts. release ends the watch.
+func untilStopped(ctx context.Context) (stoppable context.Context, release func()) {
+	stop := stopSignal(ctx)
+	if stop == nil {
+		return ctx, func() {}
+	}
+	stoppable, cancel := context.WithCancelCause(ctx)
+	go func() {
+		select {
+		case <-stop:
+			cancel(errStopped)
+		case <-stoppable.Done():
+		}
+	}()
+	return stoppable, func() { cancel(nil) }
+}
+
 var errStopped = errors.New("stop requested")
 
 // contextErr reports why the operation running with ctx should give up; nil while it goes on.
 func contextErr(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
+	if err := context.Cause(ctx); err != nil {
 		return err
 	}
 	if stop, _ := ctx.Value(stopSignalKey{}).(<-chan struct{}); stop != nil {
