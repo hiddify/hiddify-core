@@ -58,7 +58,7 @@ type runState struct {
 	Reloads int `json:"reloads"`
 	// Refused configs. The one before them still runs.
 	Refused int `json:"refused"`
-	// Error says why the last config was refused, or why it needed a restart.
+	// Error says why the last config was refused, why it needed a restart, or what of it cannot be used while the rest runs.
 	Error string `json:"error,omitempty"`
 }
 
@@ -225,9 +225,10 @@ func run() error {
 // hotReload applies the config to the running instance, so the connections of everything that did not change stay.
 // It returns false when this change needs a restart.
 func hotReload(instance *box.Box) bool {
+	var result box.HotReloadResult
 	options, err := readRunOptions()
 	if err == nil {
-		err = instance.HotReload(globalCtx, &options)
+		result, err = instance.HotReloadWithResult(globalCtx, &options)
 	}
 	if err != nil {
 		log.Info("restarting: ", err)
@@ -236,7 +237,14 @@ func hotReload(instance *box.Box) bool {
 	}
 	state.Reloads++
 	state.Error = ""
+	if len(result.Invalid) > 0 {
+		state.Error = E.Errors(result.Invalid...).Error()
+	}
 	state.save()
+	if state.Error != "" {
+		log.Error("config reloaded without a restart, but not all of it can be used: ", state.Error)
+		return true
+	}
 	log.Info("config reloaded without a restart")
 	return true
 }

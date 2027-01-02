@@ -54,6 +54,8 @@ Added
   (hiddify-sing-box/docs/hiddify/features/live-users.en.md).
 - `HiddifyCli srun --state-file FILE` writes how often the service started, applied a config without a restart, and refused one, and
   why, so the program that sends `SIGHUP` knows what it did.
+- The users of an SSTP, IKEv2 or MASQUE server change that way too: the tunnel of a removed user ends, also in the middle of a download, and the others
+  keep theirs, with their addresses.
 - `HiddifyCli scheck -c FILE` checks a config of `srun` without running it.
 - `fragment-packets` can be `sni`: the TLS ClientHello goes out in small pieces up to the end of the server name and the rest in
   one write, with pauses of at most `fragment-max-delay` milliseconds together (150 when unset). A proxy can have it for itself
@@ -112,6 +114,8 @@ Added
 
 Fixed
 ~~~~~
+- After a reload (`SIGHUP`) that replaced an SSTP or IKEv2 server nobody got into it any more, and `srun` said that all went well. The old one closes its port
+  first now. A server that does not start makes `srun` restart and say why, and what cannot be created from its options is in the state file.
 - With the first test URL blocked, a proxy that works could be shown as failed: it got the result of the blocked one.
 - An upload over Hysteria2 or another QUIC protocol could take up to four times the memory it had use for, on iOS and routers, after a short stall.
 - Closing a QUIC connection that goes through another proxy could hang, and a multiplexed connection that ended at once could end the core.
