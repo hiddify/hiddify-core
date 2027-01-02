@@ -28,6 +28,8 @@ var (
 	globalCtx         context.Context
 	configPaths       []string
 	configDirectories []string
+	// allowPrograms: this config is the own one of whoever runs the server, so its Tor outbound may run tor.
+	allowPrograms bool
 )
 var commandRun = &cobra.Command{
 	Use:   "srun",
@@ -45,7 +47,15 @@ func init() {
 	mainCommand.AddCommand(commandRun)
 	commandRun.Flags().StringArrayVarP(&configPaths, "config", "c", nil, "set configuration file path")
 	commandRun.Flags().StringArrayVarP(&configDirectories, "config-directory", "C", nil, "set configuration directory path")
+	allowProgramsFlag(commandRun)
 	commandRun.Flags().StringVar(&runStateFile, "state-file", "", "write to this file (JSON) how often the service started, applied a config on SIGHUP without a restart, and refused one")
+}
+
+const allowProgramsName = "allow-programs"
+
+// allowProgramsFlag: without it a config runs no program, also here, because srun can run one that somebody else wrote.
+func allowProgramsFlag(command *cobra.Command) {
+	command.Flags().BoolVar(&allowPrograms, allowProgramsName, false, "let this config run programs of this device, such as tor for a Tor outbound; only for a config you wrote yourself")
 }
 
 var runStateFile string

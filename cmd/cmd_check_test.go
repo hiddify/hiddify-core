@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sagernet/sing-box/include"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,4 +36,20 @@ func TestH_CheckIsStrict(t *testing.T) {
 	configPaths = []string{filepath.Join(t.TempDir(), "config.json")}
 	require.NoError(t, os.WriteFile(configPaths[0], []byte(`{"inbounds": [{"type": "nonsense"}], "outbounds": [`+good+`]}`), 0o600))
 	require.Error(t, check(false), "srun does not start with it")
+}
+
+// A config runs no program, so a Tor outbound that needs one is refused. Whoever runs a server with a config of their own can allow it.
+func TestH_ProgramsOnlyWhenAllowed(t *testing.T) {
+	t.Cleanup(func() { allowPrograms = false })
+	configPaths = []string{filepath.Join(t.TempDir(), "config.json")}
+	require.NoError(t, os.WriteFile(configPaths[0], []byte(`{"outbounds": [{"type": "direct", "tag": "direct"}, {"type": "tor", "tag": "tor", "executable_path": "tor"}]}`), 0o600))
+	for _, command := range []*cobra.Command{commandRun, commandCheck} {
+		require.NoError(t, command.ParseFlags(nil))
+		allowPrograms = false
+		preRun(command, nil)
+		require.ErrorContains(t, check(true), "--allow-programs")
+		require.NoError(t, command.ParseFlags([]string{"--allow-programs"}))
+		preRun(command, nil)
+		require.NoError(t, check(true))
+	}
 }

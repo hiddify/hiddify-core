@@ -114,6 +114,8 @@ Added
 
 Fixed
 ~~~~~
+- A Tor outbound was refused in every config, also in that of a server's own owner. `srun --allow-programs` and `scheck --allow-programs` let a config that you wrote
+  yourself run `tor`, and the reason of the refusal says so. Without it, and in the apps, a config still runs no program.
 - After a reload (`SIGHUP`) that replaced an SSTP or IKEv2 server nobody got into it any more, and `srun` said that all went well. The old one closes its port
   first now. A server that does not start makes `srun` restart and say why, and what cannot be created from its options is in the state file.
 - With the first test URL blocked, a proxy that works could be shown as failed: it got the result of the blocked one.

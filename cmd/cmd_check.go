@@ -27,6 +27,7 @@ func init() {
 	mainCommand.AddCommand(commandCheck)
 	commandCheck.Flags().StringArrayVarP(&configPaths, "config", "c", nil, "set configuration file path")
 	commandCheck.Flags().StringArrayVarP(&configDirectories, "config-directory", "C", nil, "set configuration directory path")
+	allowProgramsFlag(commandCheck)
 }
 
 // check makes an instance of the config without starting it. When strict, a broken outbound or endpoint is an error too. srun
